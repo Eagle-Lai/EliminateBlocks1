@@ -36,5 +36,26 @@
         }
       }
     }
-  }
+  },
+  "splash-setting": {
+    "totalTime": 500,
+    "background": {
+      "image": "project://assets/resources/art/bg/boot_workshop.jpg",
+      "type": "custom",
+      "color": {
+        "w": 1,
+        "z": 0.39216,
+        "y": 0.10196,
+        "x": 0.15686
+      }
+    },
+    "logo": {
+      "type": "custom",
+      "image": "project://assets/resources/art/ui/logo.png"
+    },
+    "autoFit": true,
+    "watermarkLocation": "none",
+    "displayRatio": 1
+  },
+  "hasSetSplash": true
 }

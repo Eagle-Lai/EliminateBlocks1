@@ -31,7 +31,21 @@ function check() {
     const src = path.join(root, 'src');
     const settingsName = fs.readdirSync(src).find(name => /^settings(?:\.[a-z\d_-]+)?\.json$/i.test(name));
     assert.ok(settingsName, '缺少 Cocos src/settings.json');
-    const settings = readJson(path.join(src, settingsName)).assets;
+    const runtimeConfig = readJson(path.join(src, settingsName));
+    const splash = runtimeConfig.splashScreen;
+    const firstScreen = fs.readFileSync(path.join(root, 'first-screen.js'), 'utf8');
+    assert.doesNotMatch(firstScreen, /\buseDefaultLogo\s*=\s*true\b/, '微信首屏仍会绘制 Cocos Logo 和标语');
+    assert.notEqual(splash?.logo?.type, 'default', '构建保留了默认引擎启动图');
+    const projectSplash = readJson(path.join(__dirname, '../settings/v2/packages/builder.json'))['splash-setting'];
+    for (const key of ['logo', 'background']) {
+        const source = projectSplash[key];
+        if (source.type !== 'custom') continue;
+        assert.equal(splash?.[key]?.type, 'custom', '构建未应用自定义首屏 ' + key);
+        const sourceFile = path.resolve(__dirname, '..', source.image.replace(/^project:\/\//, ''));
+        const packedFile = path.join(root, path.win32.basename(splash[key].image));
+        assert.ok(fs.readFileSync(sourceFile).equals(fs.readFileSync(packedFile)), '首屏素材与工程配置不一致 ' + key);
+    }
+    const settings = runtimeConfig.assets;
     const runtime = new Set(settings.subpackages);
     const roots = [];
     const names = new Set();
