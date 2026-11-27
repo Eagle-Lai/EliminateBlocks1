@@ -19,6 +19,7 @@ class AudioServiceImpl {
     private _fadeToken = 0;
     private _trackRequest = 0;
     private _gain = 1;
+    private _adVisible = false;
     private _hidden = false;
     private _clips = new Map<SfxKey, AudioClip>();
 
@@ -47,12 +48,12 @@ class AudioServiceImpl {
     async preload(onLoaded?: () => void): Promise<void> {
         const keys = Object.keys(SFX_PATHS) as SfxKey[];
         if (USE_BUNDLES) {
-            await assets.loadBundle('audio-sfx');
-            for (const key of keys) {
-                const clip = await assets.loadClipFromBundle('audio-sfx', SFX_PATHS[key]);
+            const bundle = await assets.loadBundle('audio-sfx');
+            await Promise.all(keys.map(async key => {
+                const clip = bundle && await assets.loadClipFromBundle('audio-sfx', key);
                 if (clip) this._clips.set(key, clip);
                 onLoaded?.();
-            }
+            }));
             return;
         }
         await assets.preloadClips(keys.map((k) => SFX_PATHS[k]), onLoaded);
@@ -82,7 +83,7 @@ class AudioServiceImpl {
     }
 
     play(key: SfxKey, volumeScale = 1): void {
-        if (this._muted || !this._unlocked || !this._sfx) return;
+        if (this._hidden || this._adVisible || this._muted || !this._unlocked || !this._sfx) return;
         const clip: AudioClip | null = this._clips.get(key) ?? assets.getClip(SFX_PATHS[key]);
         if (!clip) return;
         try {
@@ -111,7 +112,7 @@ class AudioServiceImpl {
         this._bgm.loop = true;
         this._bgm.volume = 0;
         this._gain = 0;
-        if (!this._hidden) this._bgm.play();
+        if (!this._hidden && !this._adVisible) this._bgm.play();
         this._fadeTo(this._ducked ? 0.6 : 1, fadeMs);
     }
 
@@ -129,7 +130,13 @@ class AudioServiceImpl {
 
     resumeBgm(): void {
         this._hidden = false;
-        if (this._bgm && this._current && !this._bgm.playing) this._bgm.play();
+        if (!this._adVisible && this._bgm && this._current && !this._bgm.playing) this._bgm.play();
+    }
+
+    setAdVisible(visible: boolean): void {
+        this._adVisible = visible;
+        if (visible) this._bgm?.pause();
+        else if (!this._hidden) this.resumeBgm();
     }
 
     /** 弹窗打开时压低 BGM */

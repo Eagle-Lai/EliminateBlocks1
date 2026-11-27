@@ -37,6 +37,7 @@ export class UIButton extends Component {
     @property skin: string = 'primary';
 
     onClick: (() => void) | null = null;
+    playClickSound = true;
     onPressStart: (() => void) | null = null;
 
     private _hold: { delayMs: number; repeatMs: number } | null = null;
@@ -202,7 +203,7 @@ export class UIButton extends Component {
 
     private _fire(): void {
         if (!this._interactable) return;
-        audio.play('ui_click', 0.8);
+        if (this.playClickSound) audio.play('ui_click', 0.8);
         this.onClick?.();
     }
 

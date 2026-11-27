@@ -91,7 +91,7 @@ export const PRELOAD_FRAMES: readonly string[] = [
     ART.fx('confetti'),
 ];
 
-/** 56 个音效 key → 路径 */
+/** key 是 audio-sfx 分包内的相对路径，值是 resources 模式下的路径。 */
 export const SFX_PATHS = {
     ui_click: 'audio/sfx/ui_click',
     ui_back: 'audio/sfx/ui_back',
@@ -108,6 +108,10 @@ export const SFX_PATHS = {
     move: 'audio/sfx/move',
     rotate: 'audio/sfx/rotate',
     lock: 'audio/sfx/lock',
+    hard_drop: 'audio/sfx/hard_drop',
+    shield: 'audio/sfx/shield',
+    chain_2: 'audio/sfx/chain_2',
+    chain_3: 'audio/sfx/chain_3',
     pop_low: 'audio/sfx/pop_low',
     pop_mid: 'audio/sfx/pop_mid',
     pop_high: 'audio/sfx/pop_high',

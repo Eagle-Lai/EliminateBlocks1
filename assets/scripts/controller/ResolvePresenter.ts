@@ -84,12 +84,13 @@ export class ResolvePresenter {
                     this._pending = planSpecials(this.model, info.groups, this._anchor ?? info.anchor, true);
                 }
                 const expanded = expandSpecial(this.model, baseCells);
+                const firstTrigger = expanded.triggers[0];
+                if (firstTrigger) audio.play(SPECIAL_TABLE[firstTrigger.special].triggerSfx, 0.8);
                 for (const trigger of expanded.triggers) {
                     const def = SPECIAL_TABLE[trigger.special];
                     const pos = this.view.board?.cellToLocal(trigger.at.r, trigger.at.c) ?? new Vec3(0, 0, 0);
                     const fxKey = def.fx === 'shockwave' ? 'shockwaveFx' : def.fx === 'prism' ? 'prismFx' : def.fx === 'frost' ? 'frostFx' : 'burstFx';
                     this.pool.play(fxKey, pos.x, pos.y, 320);
-                    audio.play(def.triggerSfx as never, 0.8);
                 }
                 this._recolors = expanded.recolors;
                 return expanded.cells;
@@ -108,18 +109,13 @@ export class ResolvePresenter {
                     const first = this._pending[0];
                     const pos = this.view.board?.cellToLocal(first.cell.r, first.cell.c) ?? new Vec3(0, 0, 0);
                     this.pool.play('burstFx', pos.x, pos.y, 280);
-                    audio.play('special_spawn_stripe', 0.8);
+                    audio.play(SPECIAL_TABLE[first.special].spawnSfx, 0.8);
                     this._pending = [];
                 }
                 const broken = breakAdjacentBlockers(this.model, removedCells);
                 if (broken.length > 0) {
                     this._stats.removedCells += broken.length;
-                    for (const item of broken) {
-                        if (item.block.kind === 'stone') {
-
-                            audio.play('stone_break', 0.7);
-                        }
-                    }
+                    if (broken.some(item => item.block.kind === 'stone')) audio.play('stone_break', 0.7);
                     run.recordCleared(broken.map(b => b.block));
                 }
             },
@@ -159,11 +155,12 @@ export class ResolvePresenter {
                 if (info.biggest >= 5) this.view.banner?.show(`同色 ×${info.biggest}`, 'combo');
                 else if (info.chain >= 2) this.view.banner?.show(`连锁 ×${info.chain}`, 'chain');
 
-                audio.play(info.biggest >= 6 ? 'pop_high' : info.biggest >= 4 ? 'pop_mid' : 'pop_low');
                 if (info.chain >= 2) {
+                    audio.play(info.chain === 2 ? 'chain_2' : 'chain_3', 0.78);
                     this.shake(6);
                     haptic.medium();
                 } else {
+                    audio.play(info.biggest >= 6 ? 'pop_high' : info.biggest >= 4 ? 'pop_mid' : 'pop_low');
                     haptic.light();
                 }
             },

@@ -1,5 +1,6 @@
 /** 特殊块表：5 种特殊块 + 生成/触发表现配置。 */
 import type { SpecialKind } from '../core/BoardModel';
+import type { SfxKey } from './AssetKeys';
 
 export interface SpecialDef {
     kind: SpecialKind;
@@ -7,9 +8,9 @@ export interface SpecialDef {
     desc: string;
     icon: string;
     /** 生成音效 key */
-    spawnSfx: string;
+    spawnSfx: SfxKey;
     /** 触发音效 key */
-    triggerSfx: string;
+    triggerSfx: SfxKey;
     /** 触发特效 prefab 键 */
     fx: 'shockwave' | 'burst' | 'prism' | 'frost';
 }

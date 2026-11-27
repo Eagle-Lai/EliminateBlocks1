@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-音频生产管线：合成 56 个 SFX + 8 首 BGM。
+音频生产管线：合成游戏音效与 8 首 BGM。
 SFX：44.1k / 16bit / mono WAV，指数衰减 + 噪声瞬态。
 BGM：45s 循环，96kbps stereo MP3（lameenc）；循环点对齐小节线，不淡入淡出。
 
 用法：python scripts/audio/synth.py
+只生成指定音效：python scripts/audio/synth.py --sfx hard_drop chain_2 chain_3 shield
 """
+import argparse
 import math
 import os
 import struct
@@ -15,8 +17,8 @@ import wave
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT_SFX = os.path.join(ROOT, "assets", "resources", "audio", "sfx")
-OUT_BGM = os.path.join(ROOT, "assets", "resources", "audio", "bgm")
+BUNDLES = os.path.join(ROOT, "assets", "bundles")
+OUT_SFX = os.path.join(BUNDLES, "audio-sfx")
 SR = 44100
 rng = np.random.default_rng(20271124)
 
@@ -80,9 +82,9 @@ def mix(*parts):
     return out
 
 
-def write_wav(path, x):
+def write_wav(path, x, peak=0.9):
     ensure(os.path.dirname(path))
-    x = np.clip(normalize(x, 0.9), -1, 1)
+    x = np.clip(normalize(x, peak), -1, 1)
     data = (x * 32767).astype(np.int16)
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
@@ -167,6 +169,37 @@ def sfx_rotate():
 def sfx_lock():
     return mix(sine(160, 0.09, 0.5) * env_ad(int(0.09 * SR), 0.001, 0.09),
                noise(0.03, 0.35, 0.4))
+
+
+def delayed(samples, seconds):
+    return np.pad(samples, (round(seconds * SR), 0))
+
+
+def crystal(freq, dur):
+    # A bright attack settles into a round fundamental as the modulation fades.
+    t = np.arange(int(dur * SR)) / SR
+    phase = 2 * np.pi * freq * t
+    voice = np.sin(phase + 0.65 * np.exp(-65 * t) * np.sin(phase * 2.01))
+    return voice * env_ad(len(t), attack=0.005, power=2.8)
+
+
+def sfx_hard_drop():
+    glide = sweep(890, 290, 0.048) * env_ad(int(0.048 * SR), attack=0.012, power=1.4)
+    body = sweep(220, 125, 0.085) * env_ad(int(0.085 * SR), attack=0.003)
+    impact = mix(body, 0.20 * crystal(490, 0.046))
+    return mix(0.48 * glide, delayed(impact, 0.037))
+
+
+def sfx_chain(notes):
+    return mix(*(delayed(crystal(freq, 0.132), i * 0.054) for i, freq in enumerate(notes)))
+
+
+def sfx_shield():
+    dur = 0.32
+    t = np.arange(int(dur * SR)) / SR
+    bloom = mix(sine(294, dur), sine(440, dur, 0.28), sine(444, dur, 0.12))
+    bloom *= env_ad(len(t), attack=0.055, power=2.3)
+    return mix(bloom, delayed(0.32 * crystal(880, 0.18), 0.078))
 
 
 def sfx_pop(i):
@@ -328,6 +361,13 @@ SFX = {
 for i in range(8):
     SFX[f"mutation_{i + 1}"] = (lambda idx: lambda: sfx_mutation(idx))(i)
 
+# Leave room for special-block hits and the music beneath these board cues.
+BOARD_CUES = {
+    "hard_drop": (sfx_hard_drop, 0.78),
+    "chain_2": (lambda: sfx_chain((587, 784)), 0.69),
+    "chain_3": (lambda: sfx_chain((659, 880, 1047)), 0.69),
+    "shield": (sfx_shield, 0.78),
+}
 
 # ─────────────────────────── BGM ───────────────────────────
 def note_freq(semi):
@@ -426,16 +466,22 @@ BGM = {
 
 
 def main():
-    ensure(OUT_SFX)
-    ensure(OUT_BGM)
-    for name, fn in SFX.items():
-        write_wav(os.path.join(OUT_SFX, f"{name}.wav"), fn())
+    parser = argparse.ArgumentParser(description=__doc__)
+    recipes = {**{name: (recipe, 0.9) for name, recipe in SFX.items()}, **BOARD_CUES}
+    parser.add_argument("--sfx", nargs="+", choices=recipes, help="只生成指定 WAV")
+    args = parser.parse_args()
+    names = args.sfx or recipes
+    for name in names:
+        recipe, peak = recipes[name]
+        write_wav(os.path.join(OUT_SFX, f"{name}.wav"), recipe(), peak)
+    print(f"[audio] SFX {len(names)}")
+    if args.sfx:
+        return
     for name, cfg in BGM.items():
         buf = bgm_track(cfg["prog"], cfg["melody"], cfg["bpm"], cfg["bars"], cfg["style"])
-        write_mp3(os.path.join(OUT_BGM, f"{name}.mp3"), buf)
-    n_sfx = len([f for f in os.listdir(OUT_SFX) if f.endswith(".wav")])
-    n_bgm = len([f for f in os.listdir(OUT_BGM) if f.endswith(".mp3")])
-    print(f"[audio] SFX {n_sfx} / BGM {n_bgm}")
+        bundle = name.split("_")[0] if name.startswith("ch") else "audio-bgm"
+        write_mp3(os.path.join(BUNDLES, bundle, f"{name}.mp3"), buf)
+    print(f"[audio] BGM {len(BGM)}")
 
 
 if __name__ == "__main__":
