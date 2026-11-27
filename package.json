@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx tests/core.test.ts && tsx tests/gameplay.test.ts && tsx tests/content.test.ts && node tests/storage.test.cjs && node tests/controller.test.cjs",
+    "test": "tsx tests/cloud-ad-config.test.ts && tsx tests/ads.test.ts && tsx tests/core.test.ts && tsx tests/gameplay.test.ts && tsx tests/content.test.ts && node tests/storage.test.cjs && node tests/controller.test.cjs",
     "smoke": "node scripts/smoke.cjs",
     "serve:build": "python -m http.server 8123 --directory build/web-mobile",
     "mcp:check": "node scripts/mcp-check.cjs",

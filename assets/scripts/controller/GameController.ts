@@ -29,7 +29,9 @@ import { LevelService } from '../core/LevelService';
 import type { PieceSource } from '../core/PieceSource';
 import type { LayoutInfo } from '../ui/LayoutAdapter';
 import { GameScreenView } from '../view/GameScreenView';
-import { DialogView } from '../view/DialogView';
+import { platform } from '../service/PlatformAdapter';
+import { WECHAT_ADS } from '../config/WechatAds';
+import { DialogView, type DialogOptions } from '../view/DialogView';
 import { UIManager } from '../ui/UIManager';
 import { BurstPool } from '../fx/BurstPool';
 import { audio } from '../service/AudioService';
@@ -85,6 +87,8 @@ export class GameController extends Component {
     private _nextPiece: PieceModel | null = null;
     private _dropAcc = 0;
     private _pauseRequested = false;
+    private _appHidden = false;
+    private _resumeRevive: (() => void) | null = null;
     private _backgroundRequest = 0;
     private _elapsed = 0;
     private _lastSample = 0;
@@ -132,8 +136,10 @@ export class GameController extends Component {
         });
         input.off(Input.EventType.KEY_DOWN, this._onKeyDown, this);
         game.off(Game.EVENT_HIDE, this._onAppHide, this);
+        game.off(Game.EVENT_SHOW, this._onAppShow, this);
         input.on(Input.EventType.KEY_DOWN, this._onKeyDown, this);
         game.on(Game.EVENT_HIDE, this._onAppHide, this);
+        game.on(Game.EVENT_SHOW, this._onAppShow, this);
         void this.startRun(this._config);
     }
 
@@ -165,11 +171,15 @@ export class GameController extends Component {
 
     async startRun(config: RunConfig = this._config): Promise<void> {
         if (this._run) this._run.cancel();
+        this._resumeRevive = null;
         this._fsm.force('ready');
         this._input?.cancel();
         this._clearHints();
         this._pauseRequested = false;
         this._config = config;
+        platform.ads.prepare('interstitial');
+        if (config.mode === 'endless') platform.ads.prepare('revive');
+        if (config.mode === 'level') platform.ads.prepare('bonus');
         this._locking = false;
         const boot = RunBootstrapper.create(config);
         const run = this._run = boot.run;
@@ -237,12 +247,12 @@ export class GameController extends Component {
         this._nextTurn();
     }
 
-    private _nextTurn(): void {
+    private _nextTurn(retryPiece?: PieceModel): void {
         this._fsm.force('playing');
         this._view.pad?.setEnabled(true);
         this._locking = false;
         this._dropAcc = 0;
-        this.spawnNext();
+        this.spawnNext(retryPiece);
         if (this._pauseRequested) this.requestPause();
     }
 
@@ -251,11 +261,11 @@ export class GameController extends Component {
         this._highlightNodes = [];
     }
 
-    private spawnNext(): void {
+    private spawnNext(retryPiece?: PieceModel): void {
         const run = this._run;
         if (!run || run.cancelled) return;
-        const piece = this._nextPiece ?? this._source.next();
-        this._nextPiece = this._source.next();
+        const piece = retryPiece ?? this._nextPiece ?? this._source.next();
+        if (!retryPiece) this._nextPiece = this._source.next();
         if (!piece) {
             this._fail('步数用尽');
             return;
@@ -267,7 +277,7 @@ export class GameController extends Component {
         piece.y = dir === 1 ? 0 : this._model.rows - 1;
         this._piece = piece;
         this._mirrorColor = run.mutation?.params.independentColor ? run.rng.int(run.config.colorCount) : piece.color;
-        run.pieces++;
+        if (!retryPiece) run.pieces++;
 
         const valid = () => legalPose(this._model, piece.cells, piece.x, piece.y, run.mutation);
         if (!valid() && run.shieldsUsed < run.mods.shieldCharges) {
@@ -282,7 +292,7 @@ export class GameController extends Component {
         if (!valid()) {
             this._piece = null;
             this._view.piece?.setVisible(false);
-            this._fail('堆到顶了');
+            this._fail('堆到顶了', true, piece);
             return;
         }
         if (run.mutation?.fogRows) this._view.board?.setFog(this._model, this._fogOpts(piece.color));
@@ -303,6 +313,7 @@ export class GameController extends Component {
         this._model.clearRows(rows, dir);
         this._refreshProgress(run);
         this._view.banner?.show('护盾生效', 'level');
+        audio.play('shield', 0.65);
     }
 
     private syncPiece(): void {
@@ -353,12 +364,13 @@ export class GameController extends Component {
         const run = this._run;
         if (!piece || !run || !this._fsm.canAcceptInput()) return;
         const targetY = dropYForPose(this._model, piece.cells, piece.x, piece.y, run.mutation);
-        if (targetY !== piece.y) {
+        const fell = targetY !== piece.y;
+        if (fell) {
             this._view.board?.showDropTrail(piece, targetY);
             piece.y = targetY;
             this.syncPiece();
         }
-        void this.lock();
+        void this.lock(fell);
     }
 
     update(dt: number): void {
@@ -405,7 +417,7 @@ export class GameController extends Component {
         }
     }
 
-    private async lock(): Promise<void> {
+    private async lock(hardDropped = false): Promise<void> {
         const run = this._run;
         const piece = this._piece;
         if (!run || !piece || this._fsm.state !== 'playing' || this._locking) return;
@@ -451,18 +463,18 @@ export class GameController extends Component {
             }
         }
 
-        audio.play('lock', 0.7);
+        audio.play(hardDropped ? 'hard_drop' : 'lock', 0.7);
         this._view.piece?.playLock();
         try {
             await this._view.board?.rebuild(this._model, 0, this._fogOpts(piece.color));
             if (run.cancelled) return;
             if (overflow && TUNING.rules.gameOverOnLockAboveTop) {
                 if (run.goal?.done) await this._complete(run);
-                else this._fail(dir === 1 ? '堆到顶了' : '触顶了');
+                else this._fail(dir === 1 ? '堆到顶了' : '触顶了', true);
                 return;
             }
             await this._settle(run, piece);
-            if (!run.cancelled) this._nextTurn();
+            if (!run.cancelled && !this._fsm.isOver) this._nextTurn();
         } catch (err) {
             if (run.cancelled) return;
             Logger.error('GameController', '结算异常', err);
@@ -548,7 +560,7 @@ export class GameController extends Component {
         } else if (this._nextPiece && run.shieldsUsed >= run.mods.shieldCharges &&
             !legalPose(this._model, this._nextPiece.cells, this._nextPiece.x,
                 mutation?.dir === -1 ? this._model.rows - 1 : 0, mutation)) {
-            this._fail('堆到顶了');
+            this._fail('堆到顶了', true);
         } else {
             await this._maybeTalent(run);
         }
@@ -600,14 +612,15 @@ export class GameController extends Component {
         this._piece = null;
         this._view.piece?.setVisible(false);
         this._view.pad?.setEnabled(false);
-        audio.play('ui_star');
+        audio.play(run.config.mode === 'daily' ? 'daily_done' : 'ui_star');
+        platform.ads.finishRound();
+        let baseCoins = 0;
         let saved = true;
         try {
-            if (run.config.mode === 'level' && run.config.levelId) this._saveLevel(run.config.levelId, stars ?? 1);
+            if (run.config.mode === 'level' && run.config.levelId) baseCoins = this._saveLevel(run.config.levelId, stars ?? 1);
             if (run.config.mode === 'daily' && run.config.dailyId) {
                 replayStore.markDailyDone(run.config.dailyId, run.lockCount, new Date(),
                     run.config.dailyYear ?? run.startedAt.getFullYear());
-                audio.play('daily_done');
             }
             this._saveRun(run);
         } catch (err) {
@@ -617,7 +630,7 @@ export class GameController extends Component {
         const dialog = await UIManager.instance?.open<DialogView>('dialog');
         if (this._run !== run) return;
         if (!dialog) { nav.toHome(); return; }
-        dialog.show({
+        this._showResult(dialog, run, baseCoins, {
             tag: run.config.mode === 'daily' ? '每日挑战' : '关卡结算',
             title: stars === 3 ? '完美通关' : '通关成功',
             score: String(this._score.score),
@@ -629,7 +642,7 @@ export class GameController extends Component {
                     kind: 'primary',
                     onClick: () => {
                         if (run.config.mode === 'level' && run.config.levelId && run.config.levelId < 120) {
-                            nav.startLevel(run.config.levelId + 1);
+                            return nav.startLevel(run.config.levelId + 1);
                         } else if (run.config.mode === 'daily') {
                             UIManager.instance?.close('dialog');
                             nav.toDaily();
@@ -644,15 +657,56 @@ export class GameController extends Component {
         });
     }
 
-    private _saveLevel(id: number, stars: number): void {
+    private _showResult(dialog: DialogView, run: RunContext, baseCoins: number, opts: DialogOptions): void {
+        let busy = false;
+        let claimed = false;
+        const current = () => this._run === run && isValid(this, true);
+        const leave = async (action: () => void, offerInterstitial: boolean) => {
+            if (busy || !current()) return;
+            busy = true;
+            dialog.setActionsEnabled(false);
+            if (offerInterstitial) await platform.ads.leaveResult(run.rewardAdShown);
+            if (!current()) return;
+            try { await action(); }
+            catch (err) { Logger.warn('GameController', '结算页跳转失败', err); }
+            // 分包下载失败时玩家仍在原结算页，可再次进入或返回首页。
+            if (current() && UIManager.instance?.get('dialog') === dialog) {
+                busy = false;
+                dialog.restoreNavigation();
+            }
+        };
+        const extra = Math.floor(baseCoins * WECHAT_ADS.bonus.multiplier);
+        const claim = async () => {
+            if (claimed || busy || !current()) return;
+            busy = true;
+            dialog.setActionsEnabled(false);
+            const result = await platform.ads.present('bonus');
+            if (!current()) return;
+            run.rewardAdShown ||= result.shown;
+            if (result.ended) {
+                claimed = true;
+                storage.set(StorageKey.Coins, storage.getNumber(StorageKey.Coins) + extra);
+            }
+            busy = false;
+            dialog.setActionsEnabled(true);
+            void UIManager.instance?.toast(claimed ? `已额外领取 ${extra} 金币` : '未获得额外金币');
+        };
+        dialog.show({ ...opts,
+            onReplay: opts.onReplay ? () => void leave(opts.onReplay, false) : undefined,
+            buttons: opts.buttons.map(button => ({ ...button, onClick: () => void leave(button.onClick, true) })),
+            reward: extra > 0 && platform.ads.ready('bonus')
+                ? { text: `看视频额外领 ${extra} 金币`, onClick: () => void claim() } : undefined,
+        });
+    }
+
+    private _saveLevel(id: number, stars: number): number {
         const data = storage.levelProgress();
         data.stars[id] = Math.max(data.stars[id] ?? 0, stars);
         data.unlocked = Math.max(data.unlocked, Math.min(120, id + 1));
         storage.setJson(StorageKey.LevelStars, data);
-        if (stars > 0) {
-            const coins = storage.getNumber(StorageKey.Coins, 0) + stars * 5;
-            storage.set(StorageKey.Coins, coins);
-        }
+        const reward = stars * 5;
+        if (reward > 0) storage.set(StorageKey.Coins, storage.getNumber(StorageKey.Coins) + reward);
+        return reward;
     }
 
     private _saveRun(run: RunContext): void {
@@ -670,11 +724,74 @@ export class GameController extends Component {
         }
     }
 
-    private _fail(reason: string): void {
-        if (this._fsm.state === 'over') return;
-        this._fsm.force('over');
+    private _fail(reason: string, topOut = false, retryPiece?: PieceModel): void {
         const run = this._run;
-        if (run) run.cancel();
+        if (!run || run.cancelled || this._fsm.isOver) return;
+        this._fsm.force('over');
+        this._input?.cancel();
+        this._piece = null;
+        this._view.piece?.setVisible(false);
+        this._view.pad?.setEnabled(false);
+        if (topOut && run.config.mode === 'endless' && run.adRevives < WECHAT_ADS.revive.maxPerRun &&
+            platform.ads.ready('revive')) {
+            void this._offerRevive(run, reason, retryPiece).catch(err => {
+                Logger.warn('GameController', '复活失败', err);
+                this._finishFailure(run, reason);
+            });
+        } else this._finishFailure(run, reason);
+    }
+
+    private async _offerRevive(run: RunContext, reason: string, retryPiece?: PieceModel): Promise<void> {
+        const dialog = await UIManager.instance?.open<DialogView>('dialog');
+        if (run.cancelled || this._run !== run) return;
+        if (!dialog) { this._finishFailure(run, reason); return; }
+        const rows = Math.min(this._model.rows, WECHAT_ADS.revive.clearRows);
+        let chosen = false;
+        const choose = async (watch: boolean) => {
+            if (chosen || run.cancelled || this._run !== run) return;
+            chosen = true;
+            dialog.setActionsEnabled(false);
+            if (watch) {
+                const result = await platform.ads.present('revive');
+                if (run.cancelled || this._run !== run || !isValid(this, true)) return;
+                run.rewardAdShown ||= result.shown;
+                if (result.ended) {
+                    run.adRevives++;
+                    run.recorder?.recordFrame(this._model, this._score.score);
+                    run.recorder?.recordRevive();
+                    this._model.clearRows(Array.from({ length: rows }, (_, i) => this._model.rows - 1 - i));
+                    run.recorder?.recordFrame(this._model, this._score.score);
+                    this._undoSnapshot = null;
+                    this._undoRun = null;
+                    this._view.sugarRail?.setUndoEnabled(false);
+                    await this._view.board?.rebuild(this._model, 0, this._fogOpts());
+                    if (run.cancelled || this._run !== run) return;
+                    const resume = () => {
+                        if (run.cancelled || this._run !== run) return;
+                        UIManager.instance?.close('dialog');
+                        this._nextTurn(retryPiece);
+                    };
+                    if (this._appHidden) this._resumeRevive = resume;
+                    else resume();
+                    return;
+                }
+            }
+            this._finishFailure(run, reason);
+        };
+        const select = (watch: boolean) => void choose(watch).catch(err => {
+            Logger.warn('GameController', '复活失败', err);
+            this._finishFailure(run, reason);
+        });
+        dialog.show({ title: reason, subtitle: `看完视频清除底部 ${rows} 行，继续本局`, buttons: [
+            { text: '看视频复活', onClick: () => select(true) },
+            { text: '直接结算', onClick: () => select(false) },
+        ] });
+    }
+
+    private _finishFailure(run: RunContext, reason: string): void {
+        if (this._run !== run || run.cancelled) return;
+        platform.ads.finishRound();
+        run.cancel();
         this._piece = null;
         this._view.piece?.setVisible(false);
         this._view.pad?.setEnabled(false);
@@ -688,7 +805,7 @@ export class GameController extends Component {
             const dialog = await UIManager.instance?.open<DialogView>('dialog');
             if (this._run !== run) return;
             if (!dialog) { nav.toHome(); return; }
-            dialog.show({
+            this._showResult(dialog, run, 0, {
                 onReplay: run?.config.mode === 'endless' && replayStore.best() ? () => {
                     UIManager.instance?.close('dialog');
                     UIManager.instance?.close('gameScreen');
@@ -729,7 +846,7 @@ export class GameController extends Component {
             if (run.goal?.done) await this._complete(run);
             else {
                 if (this._piece && !legalPose(this._model, this._piece.cells, this._piece.x, this._piece.y, run.mutation)) {
-                    this._fail('堆到顶了');
+                    this._fail('堆到顶了', true);
                     return;
                 }
                 this._view.board?.setFog(this._model, this._fogOpts());
@@ -741,7 +858,7 @@ export class GameController extends Component {
                 this._fail('结算中断，请重试');
             }
         } finally {
-            if (!run.cancelled) {
+            if (!run.cancelled && !this._fsm.isOver) {
                 this._view.pad?.setEnabled(true);
                 this._fsm.force('playing');
                 this._dropAcc = 0;
@@ -945,15 +1062,26 @@ export class GameController extends Component {
         }
     }
 
+    private _onAppShow(): void {
+        this._appHidden = false;
+        const resume = this._resumeRevive;
+        this._resumeRevive = null;
+        resume?.();
+    }
+
     private _onAppHide(): void {
+        this._appHidden = true;
+        if (this._fsm.isOver) return;
         if (this._fsm.state === 'playing') this.requestPause();
         else if (this._run && !this._run.cancelled && this._fsm.state !== 'paused') this._pauseRequested = true;
     }
 
     onDestroy(): void {
         this._backgroundRequest++;
+        this._resumeRevive = null;
         input.off(Input.EventType.KEY_DOWN, this._onKeyDown, this);
         game.off(Game.EVENT_HIDE, this._onAppHide, this);
+        game.off(Game.EVENT_SHOW, this._onAppShow, this);
         this._input?.destroy();
         if (this._run) this._run.cancel();
         this._run = null;

@@ -15,6 +15,7 @@ export interface ReplayPlacement {
 
 export type ReplayAction =
     | ({ t: 'lock'; lock: number } & ReplayPlacement)
+    | { t: 'revive'; lock: number }
     | { t: 'burst'; lock: number; level: number }
     | { t: 'talent'; lock: number; id: number };
 
@@ -119,6 +120,7 @@ export function isReplayData(value: unknown): value is ReplayData {
         Number.isSafeInteger(n) && n >= low && n <= high;
     if (!data.actions.every(action => {
         if (!action || !integer(action.lock, 0)) return false;
+        if (action.t === 'revive') return data.version === 2;
         if (action.t === 'burst') return integer(action.level, 1, 3);
         if (action.t === 'talent') return integer(action.id, 1, 30);
         return action.t === 'lock' && integer(action.shape, 0, 6) && integer(action.color, 0, 4)
@@ -174,6 +176,10 @@ export class InputRecorder {
 
     recordBurst(level: number): void {
         this._actions.push({ t: 'burst', lock: this._locks, level });
+    }
+
+    recordRevive(): void {
+        this._actions.push({ t: 'revive', lock: this._locks });
     }
 
     recordTalent(id: number): void {

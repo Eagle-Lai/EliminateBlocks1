@@ -118,6 +118,7 @@ export const StorageKey = {
     BestScore: 'tm.best',
     BestLevel: 'tm.best.level',
     Muted: 'tm.muted',
+    LastInterstitial: 'tm.ads.interstitial.last',
     PlayCount: 'tm.plays',
     Coins: 'tm.coins',
     LevelStars: 'tm.level',

@@ -3,7 +3,7 @@ export interface NavigatorHandlers {
     toHome: (fresh?: boolean) => void;
     toChapter: (chapter?: number) => void;
     toDaily: () => void;
-    startLevel: (id: number) => void;
+    startLevel: (id: number) => void | Promise<void>;
     startDaily: (dayOfYear: number) => void;
     startEndless: () => void;
     openReplay: () => void;

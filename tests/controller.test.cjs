@@ -7,12 +7,14 @@ const dialogs = [];
 let selectedColor = 3;
 const manager = {
     open: async key => {
-        if (key === 'dialog') return { show: opts => dialogs.push(opts) };
+        if (key === 'dialog') return { show: opts => dialogs.push(opts), setActionsEnabled() {} };
         if (key === 'colorPicker') return { play: async () => selectedColor };
         if (key === 'talentPicker') return { play: async () => null };
         return null;
     },
     close() {},
+    get: () => null,
+    toast: async () => {},
 };
 const presentation = {
     'cc': { _decorator: { ccclass: () => type => type, property: () => () => {} }, Component: class {}, Vec3: class {}, sys: {}, instantiate: prefab => prefab, isValid: obj => !!obj && obj.valid !== false },
@@ -35,6 +37,7 @@ const { UIManager } = require('../assets/scripts/ui/UIManager.ts');
 const { GameEntry } = require('../assets/scripts/app/GameEntry.ts');
 const { GameController } = require('../assets/scripts/controller/GameController.ts');
 const { dailyConfig, levelConfig, endlessConfig } = require('../assets/scripts/app/GameMode.ts');
+const { platform } = require('../assets/scripts/service/PlatformAdapter.ts');
 const { LEVELS } = require('../assets/scripts/config/LevelTable.ts');
 const { dropYForPose } = require('../assets/scripts/core/CollisionService.ts');
 const { ReplayPlayer } = require('../assets/scripts/core/ReplayPlayer.ts');
@@ -117,6 +120,110 @@ async function main() {
     }
     assert.deepEqual(unlimited._run.recorder.actions.map(a => a.level), [1, 2, 3]);
     assert.equal(unlimited._fsm.state, 'playing');
+
+    // Drive real result buttons, the same-run guard, recording, and wallet writes.
+    const ads = platform.ads;
+    const originalPresent = ads.present;
+    const originalReady = ads.ready;
+    const originalLeave = ads.leaveResult;
+    let finishAd;
+    let presentations = 0;
+    let exits = 0;
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    ads.ready = () => true;
+    ads.present = () => { presentations++; return new Promise(resolve => { finishAd = resolve; }); };
+    ads.leaveResult = async rewarded => { assert.ok(rewarded); exits++; };
+    try {
+        const game = await start(endlessConfig(44));
+        game._model.set(5, 1, { type: 3, pid: 67 });
+        game._model.set(15, 1, { type: 4, pid: 68 });
+        await place(game, 0, 5);
+        const run = game._run;
+        const expected = game._model.clone();
+        expected.clearRows([12, 13, 14, 15]);
+        const previousRecord = replayStore.latest()?.id;
+        game._fail('堆到顶了', true);
+        await tick();
+        assert.equal(run.cancelled, false);
+        assert.equal(replayStore.latest()?.id, previousRecord);
+        const offer = dialogs.at(-1);
+        offer.buttons[0].onClick();
+        offer.buttons[0].onClick();
+        offer.buttons[1].onClick();
+        assert.equal(presentations, 1);
+        game._onAppHide();
+        finishAd({ ended: true, shown: true });
+        await tick();
+        assert.equal(game._fsm.canAcceptInput(), false);
+        game._onAppShow();
+        assert.equal(game._fsm.canAcceptInput(), true);
+        assert.deepEqual(game._model.grid, expected.grid);
+        assert.equal(run.adRevives, 1);
+        assert.equal(game._run, run);
+        assert.equal(run.recorder.actions.at(-1).t, 'revive');
+        game._fail('堆到顶了', true);
+        await tick();
+        assert.equal(run.cancelled, true);
+        const replay = replayStore.latest();
+        assert.ok(ReplayPlayer.verify(replay));
+        assert.deepEqual(ReplayPlayer.renderAt(replay, replay.actions.length).board.grid, expected.grid);
+        assert.equal(dialogs.at(-1).buttons[0].text, '再来一局');
+        dialogs.at(-1).buttons[0].onClick();
+        dialogs.at(-1).buttons[1].onClick();
+        await tick();
+        assert.equal(exits, 1);
+
+        // A failed bundle load can leave the same run and result dialog visible.
+        let navigations = 0;
+        const retryDialog = { setActionsEnabled() {}, restoreNavigation() {}, show: opts => dialogs.push(opts) };
+        game._showResult(retryDialog, game._run, 0, { title: '测试', buttons: [] ,
+            onReplay: () => { navigations++; } });
+        dialogs.at(-1).onReplay();
+        dialogs.at(-1).onReplay();
+        await tick();
+        assert.equal(navigations, 1);
+
+        const level = await start(original112);
+        const coinsBefore = storage.getNumber(StorageKey.Coins);
+        await level._complete(level._run);
+        const base = storage.getNumber(StorageKey.Coins) - coinsBefore;
+        const result = dialogs.at(-1);
+        assert.ok(base > 0);
+        assert.ok(result.reward.text.includes(String(base)));
+        result.reward.onClick();
+        result.buttons[0].onClick();
+        result.reward.onClick();
+        assert.equal(presentations, 2);
+        assert.equal(exits, 1);
+        finishAd({ shown: true, ended: true });
+        await tick();
+        result.reward.onClick();
+        assert.equal(storage.getNumber(StorageKey.Coins), coinsBefore + 2 * base);
+        assert.equal(presentations, 2);
+        await level.startRun(original112);
+        await level._complete(level._run);
+        dialogs.at(-1).reward.onClick();
+        const wallet = storage.getNumber(StorageKey.Coins);
+        await level.startRun(original112);
+        finishAd({ shown: true, ended: true });
+        await tick();
+        assert.equal(storage.getNumber(StorageKey.Coins), wallet);
+
+        for (const watch of [false, true]) {
+            await game.startRun(endlessConfig(55));
+            game._fail('堆到顶了', true);
+            await tick();
+            dialogs.at(-1).buttons[watch ? 0 : 1].onClick();
+            if (watch) finishAd({ shown: true, ended: false });
+            await tick();
+            assert.equal(game._run.cancelled, true);
+            assert.equal(game._run.adRevives, 0);
+        }
+    } finally {
+        ads.present = originalPresent;
+        ads.ready = originalReady;
+        ads.leaveResult = originalLeave;
+    }
 
     const mirror = await start(levelConfig(LEVELS[20]));
     mirror._piece.cells = [{ r: 0, c: 0 }, { r: 0, c: 1 }, { r: 1, c: 0 }, { r: 1, c: 1 }];

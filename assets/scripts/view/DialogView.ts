@@ -17,6 +17,7 @@ export interface DialogButton {
 
 export interface DialogOptions {
     onReplay?: () => void;
+    reward?: DialogButton;
     tag?: string;
     title: string;
     score?: string;
@@ -40,6 +41,7 @@ export class DialogView extends UIView {
     @property(Label) subtitleLabel: Label | null = null;
     @property(StarRowView) starRow: StarRowView | null = null;
     @property(UIButton) primaryBtn: UIButton | null = null;
+    @property(UIButton) rewardBtn: UIButton | null = null;
     @property(UIButton) secondaryBtn: UIButton | null = null;
 
     private _openedAt = 0;
@@ -59,13 +61,14 @@ export class DialogView extends UIView {
         this.node.active = true;
         this._openedAt = Date.now();
         const compact = opts.score === undefined && opts.stars === undefined;
-        setSize(this.card, 600, compact ? 460 : 640);
+        setSize(this.card, 600, compact ? 460 : opts.reward ? 800 : 640);
         setPos(this.header, 0, compact ? 151 : 224);
         setPos(this.titleLabel?.node ?? null, 0, (compact ? 151 : 224) - (opts.tag ? 16 : 0));
         setPos(this.tagLabel?.node ?? null, 0, (compact ? 151 : 224) + 31);
         setPos(this.subtitleLabel?.node ?? null, 0, compact ? 46 : 35);
         setPos(this.primaryBtn?.node ?? null, 0, compact ? -48 : -134);
         setPos(this.secondaryBtn?.node ?? null, 0, compact ? -141 : -230);
+        setPos(this.rewardBtn?.node ?? null, 0, -326);
         setLabel(this.tagLabel, opts.tag ?? '');
         setActive(this.tagLabel?.node ?? null, !!opts.tag);
         setLabel(this.titleLabel, opts.title);
@@ -100,6 +103,7 @@ export class DialogView extends UIView {
         const secondary = opts.buttons[1] ?? null;
         this._bind(this.primaryBtn, primary, 'primary');
         this._bind(this.secondaryBtn, secondary, 'secondary');
+        this._bind(this.rewardBtn, opts.reward ?? null, 'secondary');
 
         if (this.card) {
             const op = this.card.getComponent(UIOpacity) || this.card.addComponent(UIOpacity);
@@ -117,6 +121,16 @@ export class DialogView extends UIView {
             mop.opacity = 0;
             tween(mop).to(0.2, { opacity: 255 }).start();
         }
+    }
+
+    restoreNavigation(): void {
+        setActive(this.primaryBtn?.node ?? null, true);
+        setActive(this.secondaryBtn?.node ?? null, true);
+        this.setActionsEnabled(true);
+    }
+
+    setActionsEnabled(enabled: boolean): void {
+        for (const btn of [this.primaryBtn, this.secondaryBtn, this.rewardBtn]) btn?.setInteractable(enabled);
     }
 
     private _bind(btn: UIButton | null, data: DialogButton | null, kind: 'primary' | 'secondary'): void {

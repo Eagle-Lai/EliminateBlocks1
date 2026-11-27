@@ -2,6 +2,12 @@
  * 平台隔离层：所有微信 API 只出现在这里，业务层不感知平台差异。
  * 非微信环境（浏览器预览 / 编辑器）全部走空实现，保证同一套代码可跑。
  */
+import { CloudAdConfig, type AdConfigCloud } from './CloudAdConfig';
+import { AD_CONFIG_CLOUD, type BannerPage } from '../config/WechatAds';
+import { WechatAds } from './WechatAds';
+import { audio } from './AudioService';
+import { storage, StorageKey } from './StorageService';
+import type { RewardPlacement } from '../config/WechatAds';
 import { sys } from 'cc';
 import { Logger } from '../utils/Logger';
 
@@ -17,6 +23,15 @@ class PlatformAdapterImpl {
 
     get isWechat(): boolean {
         return !!this._wx || sys.platform === sys.Platform.WECHAT_GAME;
+    }
+
+    get releaseVersion(): string {
+        try {
+            const info = this._wx?.getAccountInfoSync?.().miniProgram;
+            return typeof info?.version === 'string' ? info.version.trim() : '';
+        } catch {
+            return '';
+        }
     }
 
     /**
@@ -51,7 +66,7 @@ class PlatformAdapterImpl {
         if (!wx || typeof wx.shareAppMessage !== 'function') return;
         try {
             wx.shareAppMessage({
-                title: `我在落块消消拿了 ${score} 分，等级 ${level}，来试试？`,
+                title: `我在落块乐消消拿了 ${score} 分，等级 ${level}，来试试？`,
                 query: `score=${score}&level=${level}`,
             });
         } catch (err) {
@@ -59,9 +74,21 @@ class PlatformAdapterImpl {
         }
     }
 
-    /** 预留：激励视频复活。本期固定返回 false，不接入广告。 */
-    showRewardedVideo(): Promise<boolean> {
-        return Promise.resolve(false);
+    readonly ads = new WechatAds(() => this._wx, visible => audio.setAdVisible(visible),
+        () => storage.getNumber(StorageKey.LastInterstitial), time => storage.set(StorageKey.LastInterstitial, time));
+
+    adConfigSync(bannerChanged: (pages: BannerPage[]) => void): CloudAdConfig | null {
+        const wx = this._wx;
+        if (!wx) return null;
+        const cloud: AdConfigCloud = wx.cloud;
+        if (!cloud?.init || !cloud.database) return null;
+        const cacheKey = 'tm.ads.units.v1.' + (AD_CONFIG_CLOUD.env || 'default');
+        return new CloudAdConfig(cloud, () => storage.getJson(cacheKey, null),
+            doc => storage.setJson(cacheKey, doc), ids => bannerChanged(this.ads.applyAdUnits(ids)));
+    }
+
+    async showRewardedVideo(placement: RewardPlacement = 'revive'): Promise<boolean> {
+        return (await this.ads.present(placement)).ended;
     }
 
     /** 预留：开放数据域排行榜 */

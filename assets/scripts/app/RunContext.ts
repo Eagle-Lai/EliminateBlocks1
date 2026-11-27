@@ -39,6 +39,8 @@ export class RunContext {
     lastLockAt = 0;
     elapsedMs = 0;
     shieldsUsed = 0;
+    adRevives = 0;
+    rewardAdShown = false;
     stoneCleared = 0;
     rows = 0;
     specialsCreated = 0;
