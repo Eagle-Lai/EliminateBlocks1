@@ -47,7 +47,7 @@
 1. **Dialog 结算卡**：600×560→600×640 并重排；原次按钮底边贴卡片边缘（0 内边距）→ 底部留白 38px；双按钮 92/70→88/72。
 2. **Settings 卡**：600×480→600×560；原「返回」主按钮悬挂出卡片下缘 10px → 完整收进并均衡间距。
 3. **标题统一 34**：Dialog 36→34、Replay/ColorPicker 30→34。
-4. **次/ghost 按钮统一高 72、fs 24**：Replay（播放 fs26→30、倍速 64→72、关闭 70→72）、Daily/ChapterMap 返回 80→72、Settings 静音 90→84/跳过/制作名单、TalentPicker 跳过 80→72、Home 回放 70→72。
+4. **次/ghost 按钮统一高 72、fs 24**：Replay（播放 fs26→30、倍速 64→72、关闭 70→72）、Daily/ChapterMap 返回 80→72、Settings 音效按钮 90→84、TalentPicker 跳过 80→72、Home 回放 70→72。
 5. **金色收敛**：Banner 文字 (255,209,102)→(255,196,64)，字号 26→24；运行时金色全部走 `THEME.accent/accentSoft`（SugarBurst 飘分、PieceView 虚影边）。
 6. **HUD 小字统一 16**：14/15→16（卡片标题/最佳/倒计时/下一块）。
 7. **硬编码清零**：BannerView 三色、UIButton 选中色、GameScreenView 右轨 34/影子线 10、HudView 预览 22/84/6、ShadowBarView 兜底 400 → 全部入 THEME/TUNING。

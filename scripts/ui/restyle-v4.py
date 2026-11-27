@@ -539,7 +539,7 @@ def special(pf, name):
         logo = pf.find("Logo")
         idx = pf.children(root).index(logo) + 1
         nid, _ = pf.add_node(root, "GameTitle", 520, 80, 0, 300, index=idx)
-        lb = pf.add_label(nid, "落块消消", 64, WHITE, bold=True)
+        lb = pf.add_label(nid, "落块乐消消", 64, WHITE, bold=True)
         pf.label_style(lb, outline=(OUTLINE_DARK, 6), shadow=((120, 60, 255, 200), -5, 6))
         sid, _ = pf.add_node(root, "GameSubtitle", 520, 30, 0, 246, index=idx + 1)
         lb2 = pf.add_label(sid, "同 色 相 连 · 落 块 消 除", 20, ON_DARK_SOFT, bold=True)
@@ -574,11 +574,10 @@ def special(pf, name):
         pos(pf, "Card/Btn_Primary", 0, -134)
         pos(pf, "Card/Btn_Secondary", 0, -230)
     elif name == "Settings.prefab":
-        pos(pf, "Card/Title", 0, 206)
-        pos(pf, "Card/Btn_Mute", 0, 106)
-        pos(pf, "Card/Btn_Credits", 0, 4)
-        pos(pf, "Card/Credits", 0, -82)
-        pos(pf, "Card/Btn_Back", 0, -184)
+        size(pf, "Card", 600, 384)
+        pos(pf, "Card/Title", 0, 116)
+        pos(pf, "Card/Btn_Mute", 0, 8)
+        pos(pf, "Card/Btn_Back", 0, -100)
     elif name == "MutationIntro.prefab":
         pos(pf, "Card/Icon", 0, 112)
         pos(pf, "Card/Name", 0, 40)
@@ -634,7 +633,7 @@ def special(pf, name):
         logo = pf.find("Logo")
         idx = pf.children(root).index(logo) + 1
         nid, _ = pf.add_node(root, "GameTitle", 520, 80, 0, 100, index=idx)
-        lb = pf.add_label(nid, "落块消消", 60, WHITE, bold=True)
+        lb = pf.add_label(nid, "落块乐消消", 60, WHITE, bold=True)
         pf.label_style(lb, outline=(OUTLINE_DARK, 6), shadow=((120, 60, 255, 200), -5, 6))
         pos(pf, "Logo", 0, 250)
         pos(pf, "ProgressBar", 0, -60)
@@ -833,7 +832,7 @@ def illustrated_layout(pf, name):
         tip = pf.comp(pf.find("Tip"), "cc.Label")
         tip["_horizontalAlign"], tip["_overflow"] = 0, 1
         lab(pf, "Tip", size=24, color=WHITE, outline=(OUTLINE_DARK, 2), text="准备糖块与音效…")
-        lab(pf, "Version", text="版本 2.0.0", color=ON_DARK_SOFT)
+        lab(pf, "Version", text="", color=ON_DARK_SOFT)
         view = view_binding(pf, root, "versionLabel")
         view["backdrop"] = {"__id__": pf.comp_index(pf.find("Bg"), "cc.Sprite")}
         view["title"] = {"__id__": pf.find("GameTitle")}
@@ -931,8 +930,8 @@ def motion_layout(pf, name):
             pf.set_active(ring, False)
             bind_node(pf, rail, "burstBtn", "readyRing", ring)
     elif name == "Settings.prefab":
-        header = illustrated_header(pf, pf.find("Card"), 2, 526, 88, 195)
-        pos(pf, "Card/Title", -126, 195)
+        header = illustrated_header(pf, pf.find("Card"), 2, 526, 88, 116)
+        pos(pf, "Card/Title", -126, 116)
         lab(pf, "Card/Title", **TITLE_DARK)
         bind_node(pf, root, "muteBtn", "meter", meter(pf, header, 146, 0))
     elif name == "Dialog.prefab":

@@ -372,7 +372,7 @@ async function buildHud() {
   const root = node('HUD', null, 750, 156);
   widget(root, { left: 0, right: 0, top: 0 });
   const brand = node('Brand', root, 220, 34, -250, 54);
-  const brandL = label(brand, '落块消消', { size: 28, bold: true, align: 'left' });
+  const brandL = label(brand, '落块乐消消', { size: 28, bold: true, align: 'left' });
   const title = node('Title', root, 220, 24, -250, 22);
   const titleL = label(title, '无尽模式', { size: 15, color: [139, 115, 85], align: 'left' });
 
@@ -619,7 +619,7 @@ async function buildBoot() {
   const tip = node('Tip', root, 520, 40, 0, -150);
   const tipL = label(tip, '正在准备糖果…', { size: 20, color: [139, 115, 85] });
   const ver = node('Version', root, 220, 30, 0, -600);
-  const verL = label(ver, '版本 2.0.0', { size: 16, color: [139, 115, 85] });
+  const verL = label(ver, '', { size: 16, color: [139, 115, 85] });
   attach(root, 'BootView', {
     logo: logo.getComponent(cc.Sprite),
     bar: comp(bar, 'ProgressBarView'),
@@ -805,19 +805,14 @@ async function buildSettings() {
   const root = node('Settings', null, W, H);
   const mask = node('Mask', root, W, H);
   await sprite(mask, 'art/ui/mask');
-  const card = await panel(root, 'Card', 600, 480, 0, 0, 'art/ui/panel_popup');
-  const title = node('Title', card, 400, 50, 0, 180);
+  const card = await panel(root, 'Card', 600, 384, 0, 0, 'art/ui/panel_popup');
+  const title = node('Title', card, 400, 50, 0, 116);
   label(title, '设置', { size: 34, bold: true });
-  const mute = await button(card, 'Btn_Mute', '音效：开', 'secondary', 420, 90, 0, 60, 26);
-  const credits = await button(card, 'Btn_Credits', '制作名单', 'ghost', 420, 80, 0, -50, 24);
-  const creditsL = node('Credits', card, 500, 60, 0, -140);
-  const creditsLabel = label(creditsL, '', { size: 18, color: [139, 115, 85], wrap: true });
-  const back = await button(card, 'Btn_Back', '返回', 'primary', 420, 80, 0, -210, 26);
+  const mute = await button(card, 'Btn_Mute', '音效：开', 'secondary', 420, 84, 0, 8, 26);
+  const back = await button(card, 'Btn_Back', '返回', 'primary', 420, 80, 0, -100, 26);
   attach(root, 'SettingsView', {
     muteBtn: mute.btn,
-    creditsBtn: credits.btn,
     backBtn: back.btn,
-    creditsLabel,
   });
   return root;
 }

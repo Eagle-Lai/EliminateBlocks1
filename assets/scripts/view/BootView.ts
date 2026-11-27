@@ -25,10 +25,14 @@ export class BootView extends UIView {
         view.off('canvas-resize', this.fitScreen, this);
     }
 
-    onOpen(data?: unknown): void {
+    onOpen(): void {
         this.assertRefs([['bar', this.bar], ['backdrop', this.backdrop], ['title', this.title]]);
         this.fitScreen();
-        setLabel(this.versionLabel, typeof data === 'string' ? data : '版本 2.0.0');
+        const version = platform.releaseVersion;
+        if (this.versionLabel) {
+            this.versionLabel.node.active = !!version;
+            setLabel(this.versionLabel, version ? `版本 ${version}` : '');
+        }
         this.bar?.onOpen();
         this.setProgress(0, '准备糖块与音效…');
     }

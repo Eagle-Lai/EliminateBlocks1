@@ -59,14 +59,11 @@ FIXES = {
         "Name": {"label": {"fontSize": 16, "lineHeight": 20}},
     },
     "Settings.prefab": {
-        # 卡片 600x480→600x560：原 Btn_Back(y-210,h80) 底边 -250 超出卡片下缘(-240)，贴边悬挂
-        "Card": {"size": [600, 560]},
-        "Card/Title": {"pos": [0, 222]},
-        "Card/Btn_Mute": {"pos": [0, 120], "size": [420, 84]},
+        "Card": {"size": [600, 384]},
+        "Card/Title": {"pos": [0, 116]},
+        "Card/Btn_Mute": {"pos": [0, 8], "size": [420, 84]},
         "Card/Btn_Mute/Label": {"label": {"fontSize": 24, "lineHeight": 30}},
-        "Card/Btn_Credits": {"pos": [0, 10], "size": [420, 72]},
-        "Card/Credits": {"pos": [0, -80]},
-        "Card/Btn_Back": {"pos": [0, -196]},
+        "Card/Btn_Back": {"pos": [0, -100]},
         "Card/Btn_Back/Label": {"label": {"fontSize": 30, "lineHeight": 38}},
     },
     "TalentPicker.prefab": {

@@ -10,7 +10,7 @@
  *   - 无尽：← → 旋转 直落 生效；暂停/继续；切后台自动暂停；重开确认；堆顶判负 → 结算 → 返回首页
  *   - 关卡：章节页 → 锁定章节提示 → 第 1 关开局 → 暂停 → 返回首页
  *   - 每日：面板 → 开始挑战 → 暂停 → 返回首页
- *   - 设置：音效开关文案切换、制作名单、返回
+ *   - 设置：音效开关文案切换、返回
  *   - 日历选框、目标和实际开局日期一致；首页无回放入口
  *   - 全程 pageerror / console.error 为 0
  */
@@ -292,7 +292,6 @@ window.__sm = (() => {
             const after = await ev(`__sm.label('Settings/Card/Btn_Mute/Label')`);
             check('音效开关文案切换', before !== after, `${before} → ${after}`);
             await tap('Settings/Card/Btn_Mute', 500);
-            await tap('Settings/Card/Btn_Credits', 500);
             await shot('08-settings');
             await tap('Settings/Card/Btn_Back', 700);
             check('设置关闭', !(await stack()).includes('popup:settings'));
