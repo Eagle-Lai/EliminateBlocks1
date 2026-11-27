@@ -1,4 +1,4 @@
-# 落块消消 v2 实施报告
+# 落块乐消消 v2 实施报告
 
 > 需求源：`new-gameplay-implementation-prompt.md`（v2）
 > 本期目标：Prefab 驱动三模式 + 6 套玩法 + 120 关 + 365 题 + 美术/音频管线。

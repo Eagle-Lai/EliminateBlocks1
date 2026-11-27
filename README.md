@@ -1,4 +1,4 @@
-# 落块消消 · Tetris Match（Cocos Creator 3.8.8）
+# 落块乐消消 · Tetris Match（Cocos Creator 3.8.8）
 
 俄罗斯方块式落块 + 同色连通消除的休闲游戏。玩法规格来自 `docs/tetris-match-cocos-prompt.md`，本工程是它的完整实现。
 
@@ -109,9 +109,10 @@ docs/                              # 玩法规格与实现提示词
 
 1. 构建面板选「微信小游戏」，填入自己的 AppID。
 2. 设备方向设为 **竖屏**（`game.json` 的 `deviceOrientation: portrait`）。
-3. 可在构建面板给 `assets/resources` 配分包；当前资源合计 < 400KB，主包压力很小。
+3. 保留项目的「微信本地分包」配置。构建后运行 `node scripts/verify-wechat-package.cjs build/wechatgame`（独立输出目录请替换路径），校验主包、分包及启动图。
 4. 已接：安全区（`wx.getSystemInfoSync().safeArea`）、分享菜单与结算分享、切后台自动暂停、震动、静音开关（`StorageService`）。
-5. 已预留未启用：激励视频复活（`PlatformAdapter.showRewardedVideo` 固定返回 false）、开放数据域排行榜（`openLeaderboard` 为空实现）。
+5. 微信小游戏广告已接入首页与章节地图横幅、结算离页插屏、无尽复活和通关额外金币。广告位 ID 默认留空，开发者工具和真机均跳过空点位。已发布的客户端可从微信云开发读取五个广告位 ID。建库、导入配置和真机验收见[微信广告接入说明](docs/wechat-ads.md)。开放数据域排行榜仍为预留接口。
+6. 在「项目设置 → 插屏设置」维护游戏自己的方块标志和糖晶工坊背景。微信主包在场景加载前绘制首屏，随后才打开 `Boot.prefab`。检查冷启动时，请在微信开发者工具中编译本次构建目录。Web Mobile 正式构建启用「压缩引擎内部属性」，运行 `node scripts/verify-package.cjs build/web-mobile` 检查实际输出体积。
 
 ---
 
@@ -236,7 +237,8 @@ npm run gen:levels    # 120 关（公式 + 机器人可达率校准）
 npm run gen:daily     # 365 题（beam search + 回放校验）
 npm run art:gen       # 100 张图（程序化，色板统一）
 npm run art:meta      # 9-slice / packable
-npm run audio:synth   # 56 SFX + 8 BGM
+npm run audio:synth   # 60 个音效和 8 首 BGM，直接写入对应分包
+npm run audio:synth -- --sfx hard_drop chain_2 chain_3 shield   # 只生成新增的棋盘音效
 npm run typecheck
 npm run test          # 139 项（29 基线 + 82 玩法 + 28 内容）
 npm run verify:all
