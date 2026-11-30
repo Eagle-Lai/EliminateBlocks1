@@ -36,6 +36,19 @@ assert.deepEqual(storage.levelProgress(), { unlocked: 4, stars: { 2: 1, 3: 3 } }
 storage.setJson(StorageKey.LevelStars, { unlocked: 4 });
 assert.deepEqual(storage.levelProgress(), { unlocked: 4, stars: {} });
 
+for (const [record, unlocked] of [
+    [{ unlocked: 120, stars: {119: 2} }, 120],
+    [{ unlocked: 120, stars: {120: 2} }, 121],
+    [{ unlocked: 122, stars: {120: 3, 121: 2} }, 122],
+    [{ unlocked: 179, stars: {179: 1} }, 180],
+    [{ unlocked: 180, stars: {180: 3, 181: 2} }, 180],
+]) {
+    disk.set(StorageKey.LevelStars, JSON.stringify({v: 1, data: record}));
+    const loaded = storage.levelProgress();
+    assert.equal(loaded.unlocked, unlocked);
+    assert.equal(loaded.stars[121], record.stars[121]);
+    assert.equal(loaded.stars[181], undefined);
+}
 const dec = new Date(2026, 11, 31);
 const jan = new Date(2027, 0, 1);
 storage.setJson(StorageKey.Daily, { lastDoneDate: '364', streak: 99, done: [363, 364], bestMoves: { 364: 8 } });
@@ -75,7 +88,7 @@ records.save(replay('a', 400));
 records.save(replay('b', 100));
 records.save(replay('b', 120));
 assert.equal(records.list().length, 2);
-assert.equal(records.best().id, 'a');
-storage.remove(StorageKey.ReplayPrefix + 'a');
-assert.equal(records.best().id, 'b');
-console.log('存档回归通过：金币、旧星级、断签、跨年、重玩、补打、闰日、提示和最佳回放');
+assert.equal(records.latest().id, 'b');
+storage.remove(StorageKey.ReplayPrefix + 'b');
+assert.equal(records.latest().id, 'a');
+console.log('存档回归通过：金币、旧星级、断签、跨年、重玩、补打、闰日、提示和对局记录');

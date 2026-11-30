@@ -1,5 +1,6 @@
 /** 本地存档：读写封装 + JSON + 版本 + 异常降级（读写失败不影响游戏）。 */
 import { sys } from 'cc';
+import { LEVELS } from '../config/LevelTable';
 import { Logger } from '../utils/Logger';
 
 const VERSION = 1;
@@ -102,12 +103,12 @@ class StorageServiceImpl {
         for (const key of Object.keys(record?.stars ?? {})) {
             const id = Number(key);
             const rating = record!.stars![key];
-            if (!Number.isInteger(id) || id < 1 || id > 120 || !Number.isInteger(rating) || rating < 0) continue;
+            if (!Number.isInteger(id) || id < 1 || id > LEVELS.length || !Number.isInteger(rating) || rating < 0) continue;
             // Only victory wrote an entry. A stored zero is a completed non-score goal.
             stars[id] = Math.min(3, Math.max(1, rating));
-            unlocked = Math.max(unlocked, Math.min(120, id + 1));
+            unlocked = Math.max(unlocked, Math.min(LEVELS.length, id + 1));
         }
-        if (Number.isInteger(record?.unlocked)) unlocked = Math.max(unlocked, Math.min(120, record!.unlocked!));
+        if (Number.isInteger(record?.unlocked)) unlocked = Math.max(unlocked, Math.min(LEVELS.length, record!.unlocked!));
         return { unlocked, stars };
     }
 }
@@ -115,6 +116,8 @@ class StorageServiceImpl {
 export const storage = new StorageServiceImpl();
 
 export const StorageKey = {
+    TouchTutorialSeen: 'tm.touchTutorial.seen',
+    EndlessBest: 'tm.rank.endless.best',
     BestScore: 'tm.best',
     BestLevel: 'tm.best.level',
     Muted: 'tm.muted',

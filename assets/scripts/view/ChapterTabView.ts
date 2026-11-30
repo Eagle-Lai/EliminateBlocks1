@@ -21,14 +21,28 @@ export class ChapterTabView extends UIView {
         this.assertRefs([['nameLabel', this.nameLabel], ['button', this.button]]);
     }
 
-    setChapter(index: number, name: string, stars: number, unlocked: boolean, selected: boolean): void {
+    private _iconKey = '';
+
+    setPager(page: number, total: number): void {
+        this._iconKey = '';
+        setActive(this.icon?.node ?? null, false);
+        setActive(this.lock, false);
+        setActive(this.selection, false);
+        setLabel(this.nameLabel, page === total ? '上一页' : '下一页');
+        setLabel(this.starsLabel, `${page} / ${total}`);
+        this.button?.setInteractable(true);
+    }
+
+    setChapter(iconKey: string, name: string, stars: number, unlocked: boolean, selected: boolean): void {
         setLabel(this.nameLabel, name);
         setLabel(this.starsLabel, `${stars}/60 ★`);
         setActive(this.lock, !unlocked);
         setActive(this.selection, selected);
         this.button?.setInteractable(unlocked);
-        assets.loadSpriteFrame(ART.icon(`chapter_${index}`)).then((sf) => {
-            if (this.icon && this.icon.isValid) this.icon.spriteFrame = sf;
+        this._iconKey = iconKey;
+        setActive(this.icon?.node ?? null, true);
+        assets.loadSpriteFrame(ART.icon(iconKey)).then((sf) => {
+            if (this._iconKey === iconKey && this.icon && this.icon.isValid) this.icon.spriteFrame = sf;
         });
     }
 

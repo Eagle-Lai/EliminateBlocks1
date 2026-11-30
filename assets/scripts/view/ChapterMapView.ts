@@ -27,6 +27,9 @@ export class ChapterMapView extends UIView {
     @property(UIButton) backBtn: UIButton | null = null;
 
     private _chapter = 1;
+    private _page = 0;
+    private _unlocked = 1;
+    private _onChapter?: (id: number) => void;
     private _stars: Record<number, number> = {};
     private _nodes: LevelNodeView[] = [];
 
@@ -35,31 +38,42 @@ export class ChapterMapView extends UIView {
             ['levelGrid', this.levelGrid],
             ['backBtn', this.backBtn],
         ]);
-        const info = data as { stars?: Record<number, number>; chapter?: number } | undefined;
+        const info = data as { stars?: Record<number, number>; chapter?: number; unlocked?: number } | undefined;
         this._stars = info?.stars ?? {};
+        this._unlocked = info?.unlocked ?? 1;
         this._chapter = info?.chapter ?? 1;
         this.setChapter(this._chapter);
     }
 
-    bind(handlers: { onBack: () => void; onSelectLevel: (id: number) => void }): void {
+    bind(handlers: { onBack: () => void; onSelectLevel: (id: number) => void; onChapter?: (id: number) => void }): void {
         if (this.backBtn) this.backBtn.onClick = handlers.onBack;
         this._onSelect = handlers.onSelectLevel;
+        this._onChapter = handlers.onChapter;
     }
 
     private _onSelect: ((id: number) => void) | null = null;
 
     private _buildTabs(): void {
         if (!this.tabsRoot) return;
+        const pageSize = this.tabsRoot.children.length - 1;
+        const pages = Math.ceil(CHAPTERS.length / pageSize);
         for (let i = 0; i < this.tabsRoot.children.length; i++) {
             const node = this.tabsRoot.children[i];
             const view = node.getComponent(ChapterTabView);
             if (!view) continue;
-            const chapter = i + 1;
-            const cfg = CHAPTERS[i];
-            const unlocked = chapterUnlocked(this._stars, chapter);
+            if (i === pageSize) {
+                view.setPager(this._page + 1, pages);
+                view.bind(() => { this._page = (this._page + 1) % pages; this._buildTabs(); });
+                continue;
+            }
+            const chapter = this._page * pageSize + i + 1;
+            const cfg = CHAPTERS[chapter - 1];
+            node.active = !!cfg;
+            if (!cfg) continue;
+            const unlocked = this._chapterUnlocked(chapter);
             let stars = 0;
             for (let s = 1; s <= 20; s++) stars += this._stars[(chapter - 1) * 20 + s] ?? 0;
-            view.setChapter(chapter, cfg?.name ?? `第 ${chapter} 章`, stars, unlocked, chapter === this._chapter);
+            view.setChapter(cfg.icon, cfg.name, stars, unlocked, chapter === this._chapter);
             view.bind(() => {
                 if (!unlocked) return;
                 this.setChapter(chapter);
@@ -69,9 +83,11 @@ export class ChapterMapView extends UIView {
 
     setChapter(chapter: number): void {
         this._chapter = chapter;
+        this._page = Math.floor((chapter - 1) / Math.max(1, (this.tabsRoot?.children.length ?? 6) - 1));
+        this._onChapter?.(chapter);
         this._buildTabs();
         const cfg = CHAPTERS[chapter - 1];
-        const wingColor = THEME.blockColors[chapter - 1] ?? THEME.accent;
+        const wingColor = THEME.blockColors[cfg.theme - 1] ?? THEME.accent;
         this.butterflies?.children.forEach((wing, i) => {
             const sprite = wing.getComponent(Sprite);
             if (!sprite) return;
@@ -99,8 +115,10 @@ export class ChapterMapView extends UIView {
             const view = node.getComponent(LevelNodeView);
             if (!view) continue;
             view.onOpen();
-            const unlocked = chapterUnlocked(this._stars, chapter) && this._prevCleared(chapter, level.slot);
-            view.setLevel(level.id, level.name, this._stars[level.id] ?? 0, unlocked, level.mutationId, chapter);
+            const unlocked = this._chapterUnlocked(chapter) && (level.id <= this._unlocked ||
+                this._stars[level.id] > 0 || this._prevCleared(chapter, level.slot));
+            const label = { cells: '消除', score: '得分', dual: '双目标' }[level.goalType];
+            view.setLevel(level.id, label, this._stars[level.id] ?? 0, unlocked, cfg.theme);
             view.bind(() => {
                 if (!unlocked) return;
                 this._onSelect?.(level.id);
@@ -111,6 +129,10 @@ export class ChapterMapView extends UIView {
         const layout = this.levelGrid.getComponent('cc.Layout') as unknown as { updateLayout: () => void } | null;
         layout?.updateLayout();
         revealGrid(this.levelGrid, 4);
+    }
+
+    private _chapterUnlocked(chapter: number): boolean {
+        return this._unlocked >= (chapter - 1) * 20 + 1 || chapterUnlocked(this._stars, chapter);
     }
 
     private _prevCleared(chapter: number, slot: number): boolean {
