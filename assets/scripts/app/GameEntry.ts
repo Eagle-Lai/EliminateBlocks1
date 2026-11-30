@@ -18,7 +18,8 @@ import {
     sys,
     view,
 } from 'cc';
-import { AD_CONFIG_CLOUD, type BannerPage } from '../config/WechatAds';
+import { AD_CONFIG_CLOUD, type NativePage } from '../config/WechatAds';
+import type { NativeLayout } from '../service/WechatAds';
 import type { CloudAdConfig } from '../service/CloudAdConfig';
 import { TUNING } from '../config/GameTuning';
 import { THEME } from '../config/ThemeConfig';
@@ -32,24 +33,23 @@ import { UIManager } from '../ui/UIManager';
 import { UIView } from '../ui/UIView';
 import { GameScreenView } from '../view/GameScreenView';
 import { BootView } from '../view/BootView';
+import { LeaderboardView } from '../view/LeaderboardView';
 import { HomeView } from '../view/HomeView';
 import { ChapterMapView } from '../view/ChapterMapView';
 import { DailyPanelView } from '../view/DailyPanelView';
 import { SettingsView } from '../view/SettingsView';
-import { ReplayView } from '../view/ReplayView';
 import { GameController } from '../controller/GameController';
-import { ReplayController } from '../controller/ReplayController';
 import { nav, setNavigator } from './Navigator';
 import { endlessConfig, dailyConfig, levelConfig } from './GameMode';
-import { LEVELS } from '../config/LevelTable';
+import { CHAPTERS, LEVELS } from '../config/LevelTable';
 import { puzzleForDay } from './DailyRepo';
-import { replayStore } from '../service/ReplayStore';
 import { BOOT_PREFABS } from '../config/UIPrefabs';
 import { ART, PRELOAD_FRAMES, SFX_PATHS } from '../config/AssetKeys';
 
-const { ccclass, property } = _decorator;
+const { ccclass, disallowMultiple, property } = _decorator;
 
 @ccclass('GameEntry')
+@disallowMultiple
 export class GameEntry extends Component {
     @property(Node) uiRoot: Node | null = null;
 
@@ -57,13 +57,15 @@ export class GameEntry extends Component {
     private _booted = false;
     private _frames: (SpriteFrame | null)[] = [];
     private _route = 0;
-    private _bannerPage: BannerPage | null = null;
-    private _settingsOpen = false;
+    private _adScreen: NativePage | 'otherGame' | 'dailyPanel' | null = null;
+    private _gameAdInset = 0;
+    private _lastChapter = 1;
     private _hidden = false;
+    private _stopRankNetwork?: () => void;
+    private _stopWindowResize?: () => void;
     private _ownsAds = false;
     private _adConfig: CloudAdConfig | null = null;
     private _portraitCanvas = false;
-    private _replay: ReplayController | null = null;
 
     private static _portraitPolicy(): ResolutionPolicy {
         return new ResolutionPolicy(
@@ -87,15 +89,13 @@ export class GameEntry extends Component {
             return;
         }
         this._ownsAds = true;
-        this._adConfig = platform.adConfigSync(pages => {
-            if (!this._bannerPage || pages.indexOf(this._bannerPage) < 0) return;
-            platform.ads.hideBanner();
-            this._refreshBanner();
-        });
+        this._adConfig = platform.adConfigSync();
         if (this._adConfig) {
             this._adConfig.start();
             this.schedule(this._refreshAdConfig, AD_CONFIG_CLOUD.refreshSeconds);
         }
+        platform.syncLeaderboard();
+        this._stopRankNetwork = platform.watchLeaderboardNetwork();
         game.on(Game.EVENT_HIDE, this._hideApp, this);
         game.on(Game.EVENT_SHOW, this._showApp, this);
         profiler.hideStats();
@@ -107,6 +107,7 @@ export class GameEntry extends Component {
         platform.enableShareMenu();
         platform.onMemoryWarning(() => Logger.warn('Memory', '收到内存告警'));
         view.on('canvas-resize', this._onResize, this);
+        this._stopWindowResize = platform.watchWindowResize(() => this.scheduleOnce(this._onResize, 0));
 
         void this._boot();
     }
@@ -173,31 +174,36 @@ export class GameEntry extends Component {
 
         this._registerNavigator();
         await this._openHome();
+        // 本地预览直接进入样关，仍经过正式启动、结算与存档。
+        if (sys.isBrowser && typeof location !== 'undefined' && typeof URLSearchParams === 'function' &&
+            ['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) >= 0) {
+            const id = Number(new URLSearchParams(location.search).get('sample'));
+            if ([1, 2, 3, 4, 5, 12].indexOf(id) >= 0) await this._startLevel(id);
+        }
     }
 
     private _registerNavigator(): void {
         setNavigator({
             toHome: () => void this._openHome(),
-            toChapter: (chapter?: number) => void this._openChapter(chapter ?? 1),
+            toChapter: (chapter?: number) => void this._openChapter(chapter ?? this._lastChapter),
             toDaily: () => void this._openDaily(),
             startLevel: (id: number) => this._startLevel(id),
             startDaily: (day: number) => void this._startDaily(day),
             startEndless: () => void this._startEndless(),
-            openReplay: () => void this._openReplay(),
             openSettings: () => void this._openSettings(),
+            openLeaderboard: back => void this._openLeaderboard(back),
         });
     }
 
     private _beginRoute(): number {
-        this._bannerPage = null;
-        this._settingsOpen = false;
-        platform.ads.hideBanner();
+        this._adScreen = null;
+        this._gameAdInset = 0;
+        platform.ads.placeNative(null, null);
         return ++this._route;
     }
 
     private _hideApp(): void {
         this._hidden = true;
-        platform.ads.hideBanner();
     }
 
     private _refreshAdConfig(): void {
@@ -206,33 +212,104 @@ export class GameEntry extends Component {
 
     private _showApp(): void {
         this._hidden = false;
+        platform.syncLeaderboard();
         this._refreshAdConfig();
-        this._refreshBanner();
+        this._onResize();
     }
 
-    private _refreshBanner(): void {
-        const page = this._bannerPage;
-        if (!page || this._settingsOpen || this._hidden || !this._layout || !platform.ads.bannerEnabled(page)) return;
+    private _placeAd(screen: typeof this._adScreen): void {
+        this._adScreen = screen;
+        const page = screen === 'otherGame' || screen === 'dailyPanel' ? null : screen;
+        platform.ads.placeNative(page, screen ? bounds => this._nativePosition(bounds) : null);
+    }
+
+    private _nativePosition({ window, safe, size, previous }: NativeLayout): { left: number; top: number } | null {
+        const layout = this._layout;
         const manager = UIManager.instance;
-        const panel = manager?.get<HomeView | ChapterMapView>(page);
-        if (!panel?.node.activeInHierarchy || manager?.get('settings')) return;
-        let bottomControl: Node | undefined;
-        if (page === 'home') {
-            bottomControl = (panel as HomeView).hintLabel?.node;
-            bottomControl?.setPosition(0, -448, 0);
-        } else {
-            const chapter = panel as ChapterMapView;
-            const back = chapter.backBtn?.node;
-            back?.setPosition(back.position.x, 525, 0);
-            bottomControl = chapter.levelGrid;
+        if (this._hidden) return previous;
+        if (!layout || !manager || !this._adScreen) return null;
+        const scale = Math.min(window.width / layout.width, window.height / layout.height);
+        const center = this.node.worldPosition;
+        const gap = 12 * scale;
+        const bottom = safe.bottom - size.height;
+        const left = (safe.left + safe.right - size.width) / 2;
+        if (bottom < safe.top || left < safe.left) return null;
+        // Use the node's own transform: animated children are not part of a button's touch target.
+        const bounds = (node: Node) => {
+            const ui = node.getComponent(UITransform)!;
+            const x = window.width / 2 + (node.worldPosition.x - center.x) * scale;
+            const y = window.height / 2 - (node.worldPosition.y - center.y) * scale;
+            const w = ui.width * node.worldScale.x * scale;
+            const h = ui.height * node.worldScale.y * scale;
+            return { left: x - w * ui.anchorX, right: x + w * (1 - ui.anchorX),
+                top: y - h * (1 - ui.anchorY), bottom: y + h * ui.anchorY };
+        };
+        if (this._adScreen === 'endless' || this._adScreen === 'otherGame') {
+            const game = manager.get<GameScreenView>('gameScreen');
+            const drop = game?.pad?.dropBtn?.node;
+            const board = game?.board?.frame?.node ?? game?.boardHost;
+            if (!game || !drop || !board) return null;
+            let btn = bounds(drop);
+            const field = bounds(board);
+            const preserve = this._adScreen === 'otherGame' && previous && previous.top >= field.bottom + gap &&
+                (previous.right + gap <= btn.left || previous.left >= btn.right + gap || previous.top >= btn.bottom + gap) &&
+                previous.left >= safe.left && previous.right <= safe.right &&
+                previous.top >= safe.top && previous.bottom <= safe.bottom;
+            if (preserve) return previous;
+            const sideLeft = Math.max(safe.left, (window.width - layout.width * scale) / 2) + gap;
+            const sideRight = Math.min(safe.right, btn.left - gap);
+            // When a creative shrinks, test the original board geometry before removing its extra inset.
+            const baseEdge = this._gameAdInset
+                ? window.height / 2 - (layout.boardCenterY - layout.boardH / 2 - 12) * scale : field.bottom;
+            const top = Math.max(baseEdge + gap, safe.top);
+            if (size.width <= sideRight - sideLeft && size.height <= safe.bottom - top) {
+                if (this._gameAdInset) {
+                    this._gameAdInset = 0;
+                    game.node.getComponent(GameController)?.relayout(layout);
+                    btn = bounds(drop);
+                }
+                return { left: (sideLeft + sideRight - size.width) / 2,
+                    top: Math.max(top, Math.min(bottom, (btn.top + btn.bottom - size.height) / 2)) };
+            }
+            if (!previous) return null;
+            // A fixed-width creative can exceed the entire left slot. Reserve a separate strip below the pad.
+            const inset = Math.ceil((size.height + gap) / scale);
+            if (inset !== this._gameAdInset) {
+                this._gameAdInset = inset;
+                game.node.getComponent(GameController)?.relayout(this._gameLayout());
+            }
+            return { left, top: bottom };
         }
-        const bounds = bottomControl?.getComponent(UITransform)?.getBoundingBoxToWorld();
-        if (!bounds) return;
-        platform.ads.showBanner(page, panel.node.worldPosition.y - bounds.yMin + 12, this._layout);
+        const panel = manager.get<HomeView | ChapterMapView | DailyPanelView>(this._adScreen);
+        if (!panel) return null;
+        let control: Node | undefined;
+        if (this._adScreen === 'home') {
+            control = (panel as HomeView).hintLabel?.node;
+            control?.setPosition(0, -448, 0);
+        } else if (this._adScreen === 'chapterMap') {
+            const map = panel as ChapterMapView;
+            const back = map.backBtn?.node;
+            back?.setPosition(back.position.x, 578, 0);
+            control = map.levelGrid;
+        } else {
+            control = (panel as DailyPanelView).backBtn?.node;
+        }
+        if (!control) return null;
+        const retain = this._adScreen === 'dailyPanel' && previous;
+        const top = retain ? Math.min(bottom, Math.max(safe.top, previous.top)) : bottom;
+        const x = retain ? Math.min(safe.right - size.width, Math.max(safe.left, previous.left)) : left;
+        const mid = window.height / 2;
+        const depth = (bounds(control).bottom - mid) / panel.node.scale.y;
+        if (!(depth > 0)) return null;
+        const fit = Math.min(1, (top - gap - mid) / depth);
+        if (fit < 1 && (!previous || fit <= 0)) return null;
+        if (panel.node.scale.y !== fit) panel.node.setScale(fit, fit, 1);
+        return { left: x, top };
     }
 
-    private _stars(): Record<number, number> {
-        return storage.levelProgress().stars;
+    private _gameLayout(): LayoutInfo {
+        const l = this._layout!;
+        return this._gameAdInset ? LayoutAdapter.compute(l.width, l.height, l.safeTop, l.safeBottom + this._gameAdInset) : l;
     }
 
     private _coins(): number {
@@ -241,7 +318,6 @@ export class GameEntry extends Component {
 
     private async _openHome(): Promise<void> {
         const route = this._beginRoute();
-        this._replay = null;
         const manager = UIManager.instance;
         if (!manager) return;
         manager.closeLayer('popup');
@@ -253,26 +329,28 @@ export class GameEntry extends Component {
         if (route !== this._route) return;
         view?.bind({
             onEndless: () => nav.startEndless(),
-            onLevels: () => nav.toChapter(1),
+            onLevels: () => nav.toChapter(),
             onDaily: () => nav.toDaily(),
             onSettings: () => nav.openSettings(),
+            onLeaderboard: () => nav.openLeaderboard(),
         });
-        this._bannerPage = 'home';
-        this._refreshBanner();
+        this._placeAd('home');
         audio.playBgm('home', 500);
     }
 
     private async _openChapter(chapter: number): Promise<void> {
         const route = this._beginRoute();
         const manager = UIManager.instance;
-        const view = await manager?.open<ChapterMapView>('chapterMap', { stars: this._stars(), chapter });
+        manager?.closeLayer('popup');
+        manager?.closeLayer('scene');
+        const view = await manager?.open<ChapterMapView>('chapterMap', { ...storage.levelProgress(), chapter });
         if (route !== this._route) return;
         view?.bind({
             onBack: () => nav.toHome(),
             onSelectLevel: (id) => nav.startLevel(id),
+            onChapter: id => { this._lastChapter = id; },
         });
-        this._bannerPage = 'chapterMap';
-        this._refreshBanner();
+        this._placeAd('chapterMap');
     }
 
     private async _openDaily(): Promise<void> {
@@ -281,6 +359,7 @@ export class GameEntry extends Component {
         manager?.closeLayer('scene');
         const view = await manager?.open<DailyPanelView>('dailyPanel');
         if (route !== this._route) return;
+        this._placeAd('dailyPanel');
         view?.bind({
             onPlay: (day, year) => void this._startDaily(day, year),
             onHint: () => void manager?.toast('开始挑战后，点棋盘右侧的灯泡查看提示'),
@@ -288,14 +367,23 @@ export class GameEntry extends Component {
         });
     }
 
+    private async _openLeaderboard(back?: () => void): Promise<void> {
+        const manager = UIManager.instance;
+        const route = this._route;
+        const onBack = () => {
+            if (route !== this._route) return;
+            manager?.close('leaderboard');
+            back?.();
+        };
+        const view = await manager?.open<LeaderboardView>('leaderboard', { onBack });
+        if (!view && route === this._route && !manager?.get('leaderboard')) onBack();
+    }
+
     private async _openSettings(): Promise<void> {
         const manager = UIManager.instance;
         const route = this._route;
-        this._settingsOpen = true;
-        platform.ads.hideBanner();
         const view = await manager?.open<SettingsView>('settings', { muted: audio.muted });
-        if (route !== this._route) return;
-        if (!view) { this._settingsOpen = false; this._refreshBanner(); return; }
+        if (route !== this._route || !view) return;
         view.bind({
             onToggleMute: () => {
                 const next = !audio.muted;
@@ -305,23 +393,8 @@ export class GameEntry extends Component {
             },
             onBack: () => {
                 manager?.close('settings');
-                this._settingsOpen = false;
-                this._refreshBanner();
             },
         });
-    }
-
-    private async _openReplay(): Promise<void> {
-        const route = this._beginRoute();
-        const record = replayStore.best();
-        if (!record) {
-            await UIManager.instance?.toast('还没有可回放的记录');
-            return;
-        }
-        const view = await UIManager.instance?.open<ReplayView>('replay', { title: `最佳局 ${record.score}` });
-        if (!view || route !== this._route) return;
-        this._replay = new ReplayController(view, record, this._frames);
-        await this._replay.start();
     }
 
     private async _openGameScreen(route: number): Promise<GameScreenView | null> {
@@ -350,8 +423,7 @@ export class GameEntry extends Component {
         }
         if (route !== this._route) return false;
         const manager = UIManager.instance;
-        this._bannerPage = manager?.get('chapterMap') ? 'chapterMap' : manager?.get('home') ? 'home' : null;
-        this._refreshBanner();
+        this._placeAd(manager?.get('chapterMap') ? 'chapterMap' : manager?.get('home') ? 'home' : null);
         await manager?.toast('资源加载失败，请重试');
         return false;
     }
@@ -374,6 +446,7 @@ export class GameEntry extends Component {
             config: endlessConfig(Date.now()),
             best: storage.getNumber(StorageKey.BestScore, 0),
         });
+        this._placeAd('endless');
         audio.playBgm('ch1', 400);
     }
 
@@ -381,12 +454,14 @@ export class GameEntry extends Component {
         const route = this._beginRoute();
         const level = LEVELS.find((l) => l.id === id);
         if (!level) return;
-        if (!(await this._loadBundleSafe(`ch${level.chapter}`, route))) return;
+        const chapter = CHAPTERS[level.chapter - 1];
+        if (!(await this._loadBundleSafe(chapter.bundle, route))) return;
         if (route !== this._route) return;
         const view = await this._openGameScreen(route);
         if (route !== this._route || !view || !this._layout) return;
         const controller = view.node.getComponent(GameController);
         if (!controller) return;
+        this._lastChapter = level.chapter;
         UIManager.instance?.close('chapterMap');
         controller.boot({
             view,
@@ -395,7 +470,8 @@ export class GameEntry extends Component {
             config: levelConfig(level),
             best: storage.getNumber(StorageKey.BestScore, 0),
         });
-        audio.playBgm(`ch${level.chapter}` as never, 400);
+        this._placeAd('otherGame');
+        audio.playBgm(chapter.bgm, 400);
     }
 
     private async _startDaily(day: number, puzzleYear = new Date().getFullYear()): Promise<void> {
@@ -419,11 +495,8 @@ export class GameEntry extends Component {
             config: dailyConfig(puzzle, puzzleYear),
             best: storage.getNumber(StorageKey.BestScore, 0),
         });
+        this._placeAd('otherGame');
         audio.playBgm('home', 400);
-    }
-
-    update(dt: number): void {
-        this._replay?.update(dt);
     }
 
     private _onResize(): void {
@@ -436,7 +509,7 @@ export class GameEntry extends Component {
         const ratio = w > 0 && h > 0 ? h / w : baseRatio;
         const portrait = ratio < baseRatio - 0.005;
         const height = Math.round(width * Math.min(TUNING.ui.maxAspect, Math.max(baseRatio, ratio)));
-        const insets = platform.getSafeInsets(width);
+        const insets = platform.getSafeInsets(width, height);
         const previous = this._layout;
         const resolutionChanged = portrait !== this._portraitCanvas || previous?.height !== height;
         const layoutChanged = resolutionChanged || previous?.safeTop !== insets.top || previous?.safeBottom !== insets.bottom;
@@ -444,10 +517,10 @@ export class GameEntry extends Component {
         if (layoutChanged) this._layout = LayoutAdapter.compute(width, height, insets.top, insets.bottom);
         if (resolutionChanged) view.setDesignResolutionSize(width, height, portrait ? GameEntry._portraitPolicy() : GameEntry._fillPolicy());
         this._syncCanvas();
-        this._refreshBanner();
         if (layoutChanged && this._layout) {
-            UIManager.instance?.get<GameScreenView>('gameScreen')?.node.getComponent(GameController)?.relayout(this._layout);
+            UIManager.instance?.get<GameScreenView>('gameScreen')?.node.getComponent(GameController)?.relayout(this._gameLayout());
         }
+        platform.ads.refreshNative();
     }
 
     onDestroy(): void {
@@ -457,6 +530,8 @@ export class GameEntry extends Component {
             this._adConfig?.stop();
             game.off(Game.EVENT_HIDE, this._hideApp, this);
             game.off(Game.EVENT_SHOW, this._showApp, this);
+            this._stopRankNetwork?.();
+            this._stopWindowResize?.();
             platform.ads.dispose();
         }
         UIView.host = null;

@@ -81,8 +81,13 @@ function check() {
         if (expected.includes(name)) errors.push('本地分包同时标记为远程 ' + name);
     }
     assert.ok(fs.statSync(path.join(root, 'game.js')).size > 0, '主包入口为空');
-    const ignore = readJson(path.join(root, 'project.config.json')).packOptions?.ignore ?? [];
-    const localFiles = new Map([['debug.log', 'file'], ['.runtime-bridge', 'folder']]);
+    const project = readJson(path.join(root, 'project.config.json'));
+    assert.equal(project.cloudfunctionRoot, 'cloudfunctions/', '缺少排行榜云函数目录配置');
+    for (const file of ['index.js', 'leaderboard.js', 'package.json']) {
+        assert.ok(fs.existsSync(path.join(root, project.cloudfunctionRoot, 'endlessLeaderboard', file)), '缺少云函数文件 ' + file);
+    }
+    const ignore = project.packOptions?.ignore ?? [];
+    const localFiles = new Map([['debug.log', 'file'], ['.runtime-bridge', 'folder'], ['cloudfunctions', 'folder']]);
     let raw = 0;
     let excluded = 0;
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {

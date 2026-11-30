@@ -6,8 +6,8 @@ export interface NavigatorHandlers {
     startLevel: (id: number) => void | Promise<void>;
     startDaily: (dayOfYear: number) => void;
     startEndless: () => void;
-    openReplay: () => void;
     openSettings: () => void;
+    openLeaderboard: (back?: () => void) => void;
 }
 
 const noop = (): void => {
@@ -21,8 +21,8 @@ export const nav: NavigatorHandlers = {
     startLevel: noop,
     startDaily: noop,
     startEndless: noop,
-    openReplay: noop,
     openSettings: noop,
+    openLeaderboard: noop,
 };
 
 export function setNavigator(handlers: Partial<NavigatorHandlers>): void {

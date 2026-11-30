@@ -2,8 +2,9 @@
  * 平台隔离层：所有微信 API 只出现在这里，业务层不感知平台差异。
  * 非微信环境（浏览器预览 / 编辑器）全部走空实现，保证同一套代码可跑。
  */
+import { EndlessLeaderboard, type LeaderboardRequest } from './EndlessLeaderboard';
 import { CloudAdConfig, type AdConfigCloud } from './CloudAdConfig';
-import { AD_CONFIG_CLOUD, type BannerPage } from '../config/WechatAds';
+import { AD_CONFIG_CLOUD } from '../config/WechatAds';
 import { WechatAds } from './WechatAds';
 import { audio } from './AudioService';
 import { storage, StorageKey } from './StorageService';
@@ -34,31 +35,30 @@ class PlatformAdapterImpl {
         }
     }
 
-    /**
-     * 计算安全区内边距（设计分辨率单位）。
-     * 竖屏 FIXED_WIDTH 下，横向缩放比 = 设计宽 / 屏幕物理宽。
-     */
-    getSafeInsets(designWidth: number): SafeInsets {
+    /** Convert window safe-area edges into insets inside the centered design canvas. */
+    getSafeInsets(designWidth: number, designHeight?: number): SafeInsets {
         const wx = this._wx;
-        if (!wx || typeof wx.getSystemInfoSync !== 'function') {
-            return { top: 0, bottom: 0 };
-        }
         try {
-            const info = wx.getSystemInfoSync();
-            const screenWidth = info.screenWidth || info.windowWidth || designWidth;
-            const screenHeight = info.screenHeight || info.windowHeight || 0;
-            const scale = designWidth / screenWidth;
-            const safeArea = info.safeArea;
-            const topPx = safeArea ? safeArea.top : info.statusBarHeight || 0;
-            const bottomPx = safeArea ? Math.max(0, screenHeight - safeArea.bottom) : 0;
-            return {
-                top: Math.max(0, topPx * scale),
-                bottom: Math.max(0, bottomPx * scale),
-            };
+            const info = wx?.getWindowInfo?.() ?? wx?.getSystemInfoSync?.();
+            if (!info) return { top: 0, bottom: 0 };
+            const w = info.windowWidth || info.screenWidth || designWidth;
+            const h = info.windowHeight || info.screenHeight;
+            const scale = designHeight && h ? Math.min(w / designWidth, h / designHeight) : w / designWidth;
+            const margin = designHeight && h ? Math.max(0, (h - designHeight * scale) / 2) : 0;
+            const origin = info.screenTop ?? 0;
+            const top = (info.safeArea?.top ?? info.statusBarHeight ?? origin) - origin;
+            const bottom = info.safeArea && h ? h + origin - info.safeArea.bottom : 0;
+            return { top: Math.max(0, top - margin) / scale, bottom: Math.max(0, bottom - margin) / scale };
         } catch (err) {
             Logger.warn('Platform', '读取安全区失败', err);
             return { top: 0, bottom: 0 };
         }
+    }
+
+    watchWindowResize(listener: () => void): () => void {
+        const wx = this._wx;
+        wx?.onWindowResize?.(listener);
+        return () => wx?.offWindowResize?.(listener);
     }
 
     shareScore(score: number, level: number): void {
@@ -77,23 +77,65 @@ class PlatformAdapterImpl {
     readonly ads = new WechatAds(() => this._wx, visible => audio.setAdVisible(visible),
         () => storage.getNumber(StorageKey.LastInterstitial), time => storage.set(StorageKey.LastInterstitial, time));
 
-    adConfigSync(bannerChanged: (pages: BannerPage[]) => void): CloudAdConfig | null {
+    private cloudReady: Promise<void> | null = null;
+
+    private initCloud(): Promise<void> {
+        if (!this.cloudReady) {
+            this.cloudReady = Promise.resolve().then(() =>
+                this._wx.cloud.init(AD_CONFIG_CLOUD.env ? { env: AD_CONFIG_CLOUD.env } : {})
+            ).catch(error => { this.cloudReady = null; throw error; });
+        }
+        return this.cloudReady;
+    }
+
+    get leaderboardAvailable(): boolean {
+        return typeof this._wx?.cloud?.callFunction === 'function';
+    }
+
+    private readonly syncedKey = 'tm.rank.endless.synced.' + (AD_CONFIG_CLOUD.env || 'default');
+    readonly leaderboard = new EndlessLeaderboard({
+        getBest: () => {
+            const best = storage.getNumber(StorageKey.EndlessBest, -1);
+            if (Number.isSafeInteger(best) && best >= 0) return best;
+            const legacy = storage.getJson<{ bestScore: number } | null>(StorageKey.Shadow, null)?.bestScore;
+            if (typeof legacy !== 'number' || !Number.isSafeInteger(legacy) || legacy < 0) return -1;
+            storage.set(StorageKey.EndlessBest, legacy);
+            return legacy;
+        },
+        saveBest: score => storage.set(StorageKey.EndlessBest, score),
+        getSynced: () => storage.getNumber(this.syncedKey, -1),
+        saveSynced: score => storage.set(this.syncedKey, score),
+    }, request => this.callLeaderboard(request));
+
+    private async callLeaderboard(data: LeaderboardRequest): Promise<unknown> {
+        await this.initCloud();
+        return (await this._wx.cloud.callFunction({ name: 'endlessLeaderboard', data })).result;
+    }
+
+    syncLeaderboard = (): void => {
+        if (this.leaderboardAvailable)
+            void this.leaderboard.sync().catch(err => Logger.warn('Leaderboard', '成绩待同步', err));
+    };
+
+    watchLeaderboardNetwork(): () => void {
+        const wx = this._wx;
+        const listener = (state: { isConnected: boolean }) => { if (state.isConnected) this.syncLeaderboard(); };
+        wx?.onNetworkStatusChange?.(listener);
+        return () => wx?.offNetworkStatusChange?.(listener);
+    }
+
+    adConfigSync(): CloudAdConfig | null {
         const wx = this._wx;
         if (!wx) return null;
         const cloud: AdConfigCloud = wx.cloud;
         if (!cloud?.init || !cloud.database) return null;
         const cacheKey = 'tm.ads.units.v1.' + (AD_CONFIG_CLOUD.env || 'default');
-        return new CloudAdConfig(cloud, () => storage.getJson(cacheKey, null),
-            doc => storage.setJson(cacheKey, doc), ids => bannerChanged(this.ads.applyAdUnits(ids)));
+        return new CloudAdConfig({ init: () => this.initCloud(), database: () => cloud.database() }, () => storage.getJson(cacheKey, null),
+            doc => storage.setJson(cacheKey, doc), ids => this.ads.applyAdUnits(ids));
     }
 
     async showRewardedVideo(placement: RewardPlacement = 'revive'): Promise<boolean> {
         return (await this.ads.present(placement)).ended;
-    }
-
-    /** 预留：开放数据域排行榜 */
-    openLeaderboard(): void {
-        Logger.info('Platform', '排行榜为二期功能');
     }
 
     enableShareMenu(): void {
