@@ -81,7 +81,30 @@ async function main(): Promise<void> {
         assert.equal(findGroups(board).length, 0);
     });
 
-    await test('十字形连通块整体消除（5 格 / 5 块）', () => {
+    await test('L 形和 2×2 方形不能触发普通消除', () => {
+        const board = newBoard();
+        board.set(14, 0, b(0, 1));
+        board.set(15, 0, b(0, 1));
+        board.set(15, 1, b(0, 2));
+        assert.deepEqual(findGroups(board), []);
+        board.set(14, 1, b(0, 2));
+        assert.deepEqual(findGroups(board), []);
+    });
+
+    await test('每条线独立检查来源和长度，侧接格不搭消', () => {
+        const board = newBoard();
+        for (let c = 0; c < 4; c++) board.set(15, c, b(0, 1));
+        board.set(14, 2, b(0, 2));
+        assert.deepEqual(findGroups(board), []);
+        board.set(15, 0, b(0, 3));
+        assert.equal(findGroups(board, 5).length, 0);
+        const result = simulateSettle(board);
+        assert.equal(result.removedCells, 4);
+        assert.equal(result.gain, 80);
+        assert.equal(board.get(15, 2)?.pid, 2);
+    });
+
+    await test('T 形的两条合格线取并集（交点只算一次）', () => {
         const board = newBoard();
         board.set(15, 5, b(3, 1));
         board.set(14, 5, b(3, 2));
@@ -92,6 +115,7 @@ async function main(): Promise<void> {
         assert.equal(groups.length, 1);
         assert.equal(groups[0].size, 5);
         assert.equal(groups[0].pidCount, 5);
+        assert.equal(simulateSettle(board).gain, 100);
     });
 
     await test('两组同时命中时全部返回', () => {
@@ -110,25 +134,25 @@ async function main(): Promise<void> {
 
     console.log('ScoreService');
 
-    await test('组基础分：3 格 90 / 4 格 150 / 5 格 225 / 6 格 315', () => {
+    await test('每格 20 分，3 至 6 格分别得 60、80、100、120', () => {
         const score = new ScoreService();
         const mk = (n: number) => ({
             cells: Array.from({ length: n }, (_, i) => ({ r: 0, c: i })),
             size: n,
             pidCount: 2,
         });
-        assert.equal(score.computeGroupScore([mk(3)], 1).base, 90);
-        assert.equal(score.computeGroupScore([mk(4)], 1).base, 150);
-        assert.equal(score.computeGroupScore([mk(5)], 1).base, 225);
-        assert.equal(score.computeGroupScore([mk(6)], 1).base, 315);
+        assert.equal(score.computeGroupScore([mk(3)], 1).base, 60);
+        assert.equal(score.computeGroupScore([mk(4)], 1).base, 80);
+        assert.equal(score.computeGroupScore([mk(5)], 1).base, 100);
+        assert.equal(score.computeGroupScore([mk(6)], 1).base, 120);
     });
 
     await test('连锁倍率 1 / 1.5 / 2.0', () => {
         const score = new ScoreService();
         const g = [{ cells: [{ r: 0, c: 0 }], size: 4, pidCount: 2 }];
-        assert.equal(score.computeGroupScore(g, 1).gain, 150);
-        assert.equal(score.computeGroupScore(g, 2).gain, 225);
-        assert.equal(score.computeGroupScore(g, 3).gain, 300);
+        assert.equal(score.computeGroupScore(g, 1).gain, 80);
+        assert.equal(score.computeGroupScore(g, 2).gain, 120);
+        assert.equal(score.computeGroupScore(g, 3).gain, 160);
     });
 
     await test('消行分 = 行数 × 200 × 等级', () => {
@@ -143,7 +167,7 @@ async function main(): Promise<void> {
             { cells: [{ r: 0, c: 0 }], size: 3, pidCount: 2 },
             { cells: [{ r: 1, c: 0 }], size: 4, pidCount: 2 },
         ];
-        assert.equal(score.computeGroupScore(groups, 2).gain, Math.round((90 + 150) * 1.5));
+        assert.equal(score.computeGroupScore(groups, 2).gain, Math.round((60 + 80) * 1.5));
     });
 
     console.log('LevelService');
@@ -165,9 +189,9 @@ async function main(): Promise<void> {
         const level = new LevelService();
         assert.equal(level.dropIntervalMs, 850);
         level.tryLevelUp(1500);
-        assert.equal(level.dropIntervalMs, 790);
+        assert.equal(level.dropIntervalMs, 820);
         level.tryLevelUp(1000000);
-        assert.equal(level.dropIntervalMs, 130);
+        assert.equal(level.dropIntervalMs, 450);
     });
 
     await test('等级进度 0..1', () => {
@@ -288,20 +312,21 @@ async function main(): Promise<void> {
 
         const result = await pipeline.run(token);
         assert.equal(pops.length, 1);
-        assert.equal(pops[0].gain, 90);
-        assert.equal(score.score, 90);
+        assert.equal(pops[0].gain, 60);
+        assert.equal(score.score, 60);
         assert.equal(board.blockCount(), 0);
         assert.equal(result.chains, 1);
         assert.ok(syncs.length >= 1);
     });
 
-    await test('连锁两次的倍率生效', async () => {
+    await test('所有残段落稳后再连消计分', async () => {
         const board = newBoard();
-        // 先消 color1 的 3 连；随之三列下落后，三个 color0 块在底行汇合，形成第二次消除
-        board.set(14, 0, b(1, 1));
+        // 左侧的 0 跨过旧空位，同其余三个 0 在底行形成四连。
+        board.set(15, 2, b(1, 1));
         board.set(15, 0, b(1, 2));
         board.set(15, 1, b(1, 3));
         board.set(13, 0, b(0, 4));
+        board.set(15, 3, b(0, 7));
         board.set(14, 1, b(0, 5));
         board.set(14, 2, b(0, 6));
 
@@ -321,8 +346,9 @@ async function main(): Promise<void> {
         });
 
         await pipeline.run(new CancelToken());
-        assert.deepEqual(gains, [90, 135], '第二次 90 × 1.5 = 135');
-        assert.equal(score.score, 225);
+        assert.deepEqual(gains, [60, 120]);
+        assert.equal(score.score, 180);
+        assert.equal(board.blockCount(), 0);
     });
 
     await test('结算被取消后立刻抛出 CancelError', async () => {
@@ -400,7 +426,7 @@ async function main(): Promise<void> {
         }, rules);
         await pipe.run(new CancelToken());
         const result = simulateSettle(sim);
-        assert.equal(score.score, 90 + 45);
+        assert.equal(score.score, 60 + 40);
         assert.equal(result.gain, score.score);
         assert.equal(result.removedCells, 5);
         assert.equal(sim.dump(), board.dump());
@@ -414,7 +440,7 @@ async function main(): Promise<void> {
         for (let c = 4; c < 7; c++) board.set(15, c, b(0, 7));
         const result = simulateLock(board, [{ r: 0, c: 0 }], 7, 15, 0, 8, { specials: true });
         assert.equal(countSpecials(board), 2);
-        assert.equal(result.gain, 150 + TUNING.specials.overflowScore);
+        assert.equal(result.gain, 80 + TUNING.specials.overflowScore);
         assert.equal(board.get(15, 1), null);
         assert.equal(board.get(15, 7)?.special, 'stripeH');
     });
@@ -452,6 +478,64 @@ async function main(): Promise<void> {
         applyBurst(board, 0, 1, blocks => { removed = blocks.map(cell => cell.pid); });
         assert.deepEqual(removed.sort(), [3, 4]);
         assert.equal(board.get(15, 4)?.pid, 5);
+    });
+
+    await test('糖爆命中后叠放方块一起落稳，空命中保持盘面', () => {
+        for (const dir of [1, -1] as const) {
+            const board = new BoardModel(3, 7);
+            const row = (r: number) => dir === 1 ? r : 6 - r;
+            const cap = b(3, 11);
+            const falling = b(1, 12);
+            board.set(row(1), 0, cap);
+            board.set(row(3), 0, falling);
+            board.set(row(4), 0, b(0, 13));
+            const before = board.dump();
+            assert.equal(applyBurst(board, 4, 0, undefined, dir).length, 0);
+            assert.equal(board.dump(), before);
+            assert.equal(applyBurst(board, 0, 0, undefined, dir).length, 1);
+            assert.equal(board.get(row(6), 0), falling);
+            assert.equal(board.get(row(5), 0), cap);
+            assert.equal(board.get(row(2), 0), null);
+            assert.equal(board.get(row(4), 0), null);
+        }
+    });
+
+    await test('糖爆切开一块多色骨牌，两段各自保持形状；不同骨牌侧贴不承重', () => {
+        for (const dir of [1, -1] as const) {
+            const board = new BoardModel(8, 6);
+            const row = (r: number) => dir === 1 ? r : 5 - r;
+            for (let c = 1; c <= 5; c++) board.set(row(2), c, b(c === 3 ? 0 : 1 + c % 2, 7));
+            for (let r = 3; r <= 5; r++) board.set(row(r), 1, b(3, 20 + r));
+            const touching = b(2, 8);
+            board.set(row(2), 0, touching);
+            const rider = b(4, 9);
+            board.set(row(1), 5, rider);
+            const right = board.get(row(2), 4);
+            assert.equal(applyBurst(board, 0, 0, undefined, dir).length, 1);
+            assert.equal(board.get(row(2), 1)?.pid, 7);
+            assert.equal(board.get(row(2), 2)?.pid, 7);
+            assert.equal(board.get(row(3), 2), null);
+            assert.equal(board.get(row(2), 3), null);
+            assert.equal(board.get(row(5), 4), right);
+            assert.equal(board.get(row(5), 5)?.pid, 7);
+            assert.equal(board.get(row(4), 5), rider);
+            assert.equal(board.get(row(5), 0), touching);
+        }
+    });
+
+    await test('下落经过同色横线时不消，待全盘落稳后才复查', () => {
+        const board = new BoardModel(7, 6);
+        board.set(3, 0, b(0, 10));
+        board.set(3, 1, b(0, 10));
+        board.set(4, 0, b(1, 11));
+        board.set(5, 0, b(2, 12));
+        board.set(0, 2, b(0, 13));
+        for (let c = 4; c <= 6; c++) board.set(5, c, b(3, 20 + c));
+        const result = simulateSettle(board);
+        assert.equal(result.gain, 60);
+        assert.equal(result.chains, 1);
+        assert.equal(board.get(3, 1)?.pid, 10);
+        assert.equal(board.get(5, 2)?.pid, 13);
     });
 
     await test('新回放支持中途寻址，撤销后再录，裁剪后保留正确初盘、分数和特殊类型', () => {
@@ -506,6 +590,16 @@ async function main(): Promise<void> {
         assert.ok(isReplayData(oldV2));
         assert.equal(ReplayPlayer.renderAt(oldV2, 1).board.dump(), board.dump());
         assert.equal(ReplayPlayer.verify(oldV2), false);
+    });
+
+    await test('V1 输入回放依旧按旧连通消除还原末盘和得分', () => {
+        const board = newBoard();
+        board.set(15, 3, b(0, 9));
+        const empty = newBoard().dump();
+        const replay = { version: 1 as const, id: 'old-match', seed: 1, mode: 'endless', score: 225,
+            initialBoard: board.dump().split('\n'), createdAt: 0, snapshots: [{ lock: 1, board: empty, score: 225 }],
+            actions: [{ t: 'lock' as const, lock: 1, shape: 1, rotation: 0, color: 0, x: 4, y: 14 }] };
+        assert.ok(ReplayPlayer.verify(replay));
     });
 
     await test('旧回放仍可播放，缺少末盘证据时不标为已验证', () => {

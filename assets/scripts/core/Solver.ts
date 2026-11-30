@@ -1,11 +1,12 @@
 /**
  * 内容求解器：beam search + 贪心机器人。
- * 用途：生成每日残局的可解证明、校验 120 关目标可达率。
+ * 用途：生成每日残局的可解证明、校验正式关卡目标可达性。
  * 与运行时共享 Simulator，因此"求解通过"等于"游戏内可复现"。
  */
 import type { BoardModel } from './BoardModel';
 import type { Cell } from '../config/PieceShapeTable';
-import type { GoalDef } from './GoalTracker';
+import type { RunConfig } from '../app/GameMode';
+import type { TrackedGoal } from './GoalTracker';
 import { QueuePieceSource, type PieceSpec } from './PieceSource';
 import { collides, legalPose, dropYForPose } from './CollisionService';
 import { tryRotate } from './Rotator';
@@ -15,8 +16,10 @@ import { MutationRuntime } from './MutationRuntime';
 import { PieceFactory } from './PieceFactory';
 import { SugarEnergy } from './SugarEnergy';
 import { TalentService } from './TalentService';
-import { applyGravity } from './GravityResolver';
+import { settleFragments } from './GravityResolver';
 import type { MutationTier } from '../config/MutationTable';
+import { drawStage, progressStage, visiblyDifferent } from './ProgressivePieces';
+import { PieceModel } from './PieceModel';
 import { Rng } from '../utils/Rng';
 
 export interface Placement {
@@ -44,9 +47,11 @@ export interface SolveResult {
 }
 
 export interface SolveOptions {
+    basicRules?: boolean;
     beamWidth?: number;
     allowRotate?: boolean;
     maxSteps?: number;
+    minSteps?: number;
     dir?: 1 | -1;
     minGroupSize?: number;
 }
@@ -54,7 +59,7 @@ export interface SolveOptions {
 /** 枚举在出生位置旋转、水平移动、硬降可达的落点。 */
 export function placementsFor(
     board: BoardModel,
-    shapeIndex: number,
+    shapeIndex: number | PieceSpec | PieceModel,
     dir: 1 | -1 = 1,
     allowRotate = true,
     mutation: MutationRuntime | null = null,
@@ -62,7 +67,8 @@ export function placementsFor(
 ): Placement[] {
     // Each offered placement can be played by rotating at spawn, then walking
     // horizontally and hard-dropping. Never teleport past blocked columns.
-    const piece = QueuePieceSource.build({ shape: shapeIndex, color: 0, x: initialX }, board.cols, 1);
+    const piece = shapeIndex instanceof PieceModel ? shapeIndex.clone() : QueuePieceSource.build(
+        typeof shapeIndex === 'number' ? { shape: shapeIndex, color: 0, x: initialX } : shapeIndex, board.cols, 1, board.rows);
     piece.y = dir === 1 ? 0 : board.rows - 1;
     const valid = (cells: readonly Cell[], x: number, y: number) => mutation
         ? legalPose(board, cells, x, y, mutation) : !collides(board, cells, x, y, dir);
@@ -82,7 +88,7 @@ export function placementsFor(
             if (cells.some(p => !board.inBounds(y + dir * p.r, x + p.c))) continue;
             const indices = cells.map(p => (y + dir * p.r) * board.cols + x + p.c);
             const anchorIndex = indices[indices.length - 1];
-            const key = anchorIndex + ':' + indices.sort((a, b) => a - b).join(',');
+            const key = anchorIndex + ':' + indices.map((n,i) => n * TUNING.board.colorCount + (cells[i].color ?? piece.color)).sort((a,b) => a-b).join(',');
             if (seen.has(key)) continue;
             seen.add(key);
             out.push({ rotation, x, y, cells });
@@ -92,11 +98,14 @@ export function placementsFor(
 }
 
 export function goalDelta(
-    goal: GoalDef,
+    goal: TrackedGoal,
     result: SimLockResult,
     extra: { bursts: number } = { bursts: 0 },
 ): number {
     switch (goal.type) {
+        case 'cells':
+        case 'dual':
+            return result.removedCells;
         case 'score':
             return result.gain;
         case 'rows':
@@ -155,7 +164,7 @@ interface Beam {
 export function solveGoal(
     initial: BoardModel,
     queue: readonly PieceSpec[],
-    goal: GoalDef,
+    goal: TrackedGoal,
     opts: SolveOptions = {},
 ): SolveResult {
     const beamWidth = opts.beamWidth ?? 32;
@@ -175,7 +184,7 @@ export function solveGoal(
         const spec = queue[step];
         const next: Beam[] = [];
         for (const beam of beams) {
-            const placements = placementsFor(beam.board, spec.shape, dir, allowRotate, null, spec.x);
+            const placements = placementsFor(beam.board, spec, dir, allowRotate, null, spec.x);
             for (const placement of placements) {
                 nodes++;
                 const board = beam.board.clone();
@@ -190,15 +199,19 @@ export function solveGoal(
                         dir,
                         minGroupSize: opts.minGroupSize,
                         skipKinds: ['stone', 'brittle'],
-                        specials: true,
+                        specials: !opts.basicRules,
                         level: 1 + Math.floor(beam.score / TUNING.level.threshold),
                     },
                 );
-                const energy = new SugarEnergy();
-                energy.restore(beam.sugar, 0);
-                const bonus = energy.full ? TUNING.sugar.lockBonus : 0;
-                energy.add(result.removedCells, result.chainSum);
-                const score = beam.score + result.gain + bonus;
+                let score = beam.score + result.gain;
+                let sugar = 0;
+                if (!opts.basicRules) {
+                    const energy = new SugarEnergy();
+                    energy.restore(beam.sugar, 0);
+                    if (energy.full) score += TUNING.sugar.lockBonus;
+                    energy.add(result.removedCells, result.chainSum);
+                    sugar = energy.value;
+                }
                 const goalValue = goal.type === 'score' ? score : beam.goalValue + goalDelta(goal, result);
                 const actions = beam.actions.concat({
                     shape: spec.shape,
@@ -206,10 +219,11 @@ export function solveGoal(
                     rotation: placement.rotation,
                     x: placement.x,
                 });
-                next.push({ board, score, goalValue, actions, rank: boardScore(board, dir) + score * 0.02, sugar: energy.value });
-                if (goalValue >= goal.target) {
+                if (goalValue >= goal.target && (goal.type !== 'dual' || score >= goal.scoreTarget!)) {
+                    if (step + 1 < (opts.minSteps ?? 0)) continue;
                     return { solved: true, goalValue, score, steps: step + 1, actions, board, nodes };
                 }
+                next.push({ board, score, goalValue, actions, rank: boardScore(board, dir) + score * 0.02, sugar });
             }
         }
         if (next.length === 0) break;
@@ -242,15 +256,22 @@ export type BotAction = { type: 'lock'; rotation: number; x: number } | { type: 
 export class GreedyBot {
     constructor(
         private readonly seed: number,
-        private readonly opts: { dir?: 1 | -1; minGroupSize?: number; mutationId?: number; tier?: MutationTier } = {},
+        private readonly opts: { strategySeed?: number; config?: RunConfig; dir?: 1 | -1; minGroupSize?: number; mutationId?: number; tier?: MutationTier; prefix?: PieceSpec[]; specials?: boolean; sugar?: boolean } = {},
     ) {}
 
-    play(initial: BoardModel, locks: number, goal: GoalDef, colorCount = 5) {
+    static playLevel(config: RunConfig, board: BoardModel, locks = 120, strategySeed?: number) {
+        const bot = new GreedyBot(config.seed, { config, strategySeed, mutationId: config.mutations[0], tier: config.mutationTier,
+            minGroupSize: config.minGroupSize, prefix: config.piecePrefix, specials: config.specials, sugar: config.sugar });
+        return bot.play(board, locks, config.goal!, config.colorCount);
+    }
+
+    play(initial: BoardModel, locks: number, goal: TrackedGoal, colorCount = 5) {
         const rng = new Rng(this.seed);
+        const strategy = this.opts.strategySeed === undefined ? null : new Rng(this.opts.strategySeed);
         const mutation = this.opts.mutationId ? new MutationRuntime(this.opts.mutationId, this.opts.tier ?? 'standard', rng) : null;
         const board = initial.clone();
         const dir = mutation?.dir ?? this.opts.dir ?? 1;
-        const source = new PieceFactory(rng, board.cols, mutation?.colorCount || colorCount);
+        const source = new PieceFactory(rng, board.cols, mutation?.colorCount || colorCount, this.opts.prefix, board.rows, this.opts.config?.mode);
         const sugar = new SugarEnergy();
         const talents = new TalentService();
         const actions: BotAction[] = [];
@@ -259,24 +280,38 @@ export class GreedyBot {
         let score = 0;
         let steps = 0;
         let nextPiece = source.next();
-        const finish = (topOut = false) => ({ done: goalValue >= goal.target, goalValue, score, steps, topOut, bursts: sugar.bursts, actions });
+        let cleared = 0;
+        let unlockHand: number | null = null;
+        let previewHand: number | null = null;
+        let variationHand: number | null = null;
+        const config = this.opts.config;
+        const stage = () => {
+            if (!config?.threshold) return -1;
+            const ratio = Math.min(goalValue / goal.target, goal.type === 'dual' ? score / goal.scoreTarget! : 1);
+            return drawStage(config.threshold, score, steps, progressStage(config, score, steps, ratio));
+        };
+        const done = () => goalValue >= goal.target && (goal.type !== 'dual' || score >= goal.scoreTarget!);
+        const finish = (topOut = false) => ({ done: done(), goalValue, score, cleared, steps, topOut, bursts: sugar.bursts, unlockHand, previewHand, variationHand, actions });
         const options = () => ({
             dir, minGroupSize: mutation?.minGroupSize || this.opts.minGroupSize,
-            specials: true, level: 1 + Math.floor(score / TUNING.level.threshold),
+            specials: this.opts.specials ?? true, level: 1 + Math.floor(score / TUNING.level.threshold),
             deferredGravity: !!mutation?.deferredEvery,
         });
         const count = (res: SimLockResult) => {
             groups += res.groups;
+            cleared += res.removedCells;
             goalValue += goalDelta(goal, res);
             score += res.gain;
         };
         for (let i = 0; i < locks; i++) {
             const piece = nextPiece;
             // The preview is drawn before the mutation and talent RNG for this lock.
-            nextPiece = source.next();
+            nextPiece = source.next(stage());
             const mirrorColor = mutation?.params.independentColor ? rng.int(colorCount) : piece.color;
-            const placements = placementsFor(board, piece.shapeIndex, dir, true, mutation);
+            const placements = placementsFor(board, piece, dir, true, mutation, piece.x);
             if (!placements.length) return finish(true);
+            if (nextPiece.shapeIndex < 0 && previewHand === null && visiblyDifferent(nextPiece.cells, nextPiece.color)) previewHand = steps;
+            if (piece.shapeIndex < 0 && variationHand === null && visiblyDifferent(piece.cells, piece.color)) variationHand = steps + 1;
 
             // Release between locks while the current piece is still in play.
             const burst = sugar.full && goal.type !== 'rows';
@@ -287,34 +322,43 @@ export class GreedyBot {
                 const cells = applyBurst(board, color, level >= 2 ? TUNING.sugar.burstRadius : 0, blocks => {
                     if (goal.type === 'color') goalValue += blocks.filter(b => b.type === goal.color).length;
                     if (goal.type === 'stone') goalValue += blocks.filter(b => b.kind === 'stone').length;
-                });
+                }, dir);
                 const bonus = cells.length * 5 * level;
                 score += bonus;
                 if (goal.type === 'score') goalValue += bonus;
                 if (goal.type === 'burst') goalValue++;
-                applyGravity(board, dir);
-                count(simulateSettle(board, options()));
-                if (goalValue >= goal.target) return finish();
+                count(simulateSettle(board, { ...options(), afterBurst: true }));
+                if (done()) return finish();
             }
-            const candidates = burst ? placementsFor(board, piece.shapeIndex, dir, true, mutation) : placements;
+            const candidates = burst ? placementsFor(board, piece, dir, true, mutation) : placements;
             let best: { board: BoardModel; result: SimLockResult; rank: number; placement: Placement } | undefined;
             for (const p of candidates) {
                 const probe = board.clone();
                 if (mutation?.mirrors) {
                     const mirror = mutation.mirrorOf(p.cells, p.x, board.cols);
-                    for (const c of mirror.cells) probe.set(p.y + dir * c.r, mirror.x + c.c, { type: mirrorColor, pid: -2 * piece.pid - 1 });
+                    for (const c of mirror.cells) probe.set(p.y + dir * c.r, mirror.x + c.c, { type: mutation.params.independentColor ? mirrorColor : c.color ?? piece.color, pid: -2 * piece.pid - 1 });
                 }
                 const res = simulateLock(probe, p.cells, p.x, p.y, piece.color, piece.pid, options());
                 let rank = boardScore(probe, dir) + res.gain * 0.05 + goalDelta(goal, res) * 120;
                 if (goal.type === 'rows') {
                     // Preserve near-complete rows even when a tempting color clear would dismantle them.
+                    let rankedBoard = probe;
+                    let rows = res.rows;
+                    if (mutation?.deferredEvery && (steps + 1) % mutation.deferredEvery === 0) {
+                        // 本锁会触发逆流塌陷，用塌陷后的行数和地形选择落点。
+                        rankedBoard = probe.clone();
+                        settleFragments(rankedBoard, dir);
+                        rows += simulateSettle(rankedBoard, { ...options(), anchor: lastLockCell(p.cells, p.x, p.y, dir) }).rows;
+                    }
                     let potential = 0;
-                    for (const row of probe.grid) {
+                    for (const row of rankedBoard.grid) {
                         const filled = row.reduce((n, block) => n + Number(!!block), 0);
                         potential += filled * filled;
                     }
-                    rank = res.rows * 10000 + potential + boardScore(probe, dir) * 3;
+                    rank = rows * 10000 + potential + boardScore(rankedBoard, dir) * 3;
                 }
+                // Optional alternate legal play styles for star calibration. Never consume the piece RNG.
+                if (strategy) rank += strategy.next() * 800 * (goal.type === 'score' ? 20 : 1);
                 if (!best || rank > best.rank) best = { board: probe, result: res, rank, placement: p };
             }
             if (!best) return finish(true);
@@ -322,23 +366,24 @@ export class GreedyBot {
             board.copyFrom(best.board);
             steps++;
             count(best.result);
+            if (unlockHand === null && stage() >= 0) unlockHand = steps;
             if (sugar.full) {
                 score += TUNING.sugar.lockBonus;
                 if (goal.type === 'score') goalValue += TUNING.sugar.lockBonus;
             }
-            sugar.add(best.result.removedCells, best.result.chainSum);
-            if (goalValue >= goal.target) return finish();
+            if (this.opts.sugar !== false) sugar.add(best.result.removedCells, best.result.chainSum);
+            if (done()) return finish();
             for (const event of mutation?.onLock(board, steps, piece.color) ?? []) {
                 if (event.type === 'frostRain' && event.pushedOut > 0) return { ...finish(true), done: false };
                 if (event.type === 'backflowFlush' || event.type === 'frostRain' || (event.type === 'magnet' && event.shifted)) {
-                    if (event.type === 'backflowFlush') applyGravity(board, dir);
+                    if (event.type === 'backflowFlush') settleFragments(board, dir);
                     const p = best.placement;
                     const res = simulateSettle(board, { ...options(), specials: event.type !== 'frostRain', anchor: lastLockCell(p.cells, p.x, p.y, dir) });
                     count(res);
                     sugar.add(res.removedCells, res.chainSum);
                 }
             }
-            if (goalValue >= goal.target) return finish();
+            if (done()) return finish();
             if (mutation && talents.shouldOffer(groups)) {
                 talents.offer(rng, false, { allowHints: false, allowStoneBonus: goal.type === 'stone' });
                 talents.skip();

@@ -162,19 +162,36 @@ window.__sm = (() => {
 
             // ── 无尽 ──
             await tap('Home/Btn_Endless', 1600);
+            await tap('TouchTutorial/Skip');
             check('无尽开局 playing', (await waitFor(async () => (await state()).state === 'playing', 5000)));
-            await inside('局内', ['HUD/Btn_Pause', 'HUD/Btn_Restart', 'HUD/ScoreCard', 'HUD/NextCard', 'Pad/Btn_Left', 'Pad/Btn_Right', 'Pad/Btn_Rotate', 'Pad/Btn_Drop', 'SugarRail/Btn_Burst', 'BoardHost/Frame']);
-            let s0 = await state();
-            await tap('Pad/Btn_Left', 250);
-            let s1 = await state();
-            check('← 左移', s1.x === s0.x - 1 || s0.x === 0, `${s0.x}→${s1.x}`);
-            await tap('Pad/Btn_Right', 250);
-            await tap('Pad/Btn_Right', 250);
-            let s2 = await state();
-            check('→ 右移', s2.x === s1.x + 2 || s2.x === s1.x + 1, `${s1.x}→${s2.x}`);
-            await tap('Pad/Btn_Rotate', 250);
-            let s3 = await state();
-            check('↻ 旋转', s3.rot !== s2.rot || s3.x !== s2.x, `rot ${s2.rot}→${s3.rot}`);
+            await inside('局内', ['HUD/Btn_Pause', 'HUD/Btn_Restart', 'HUD/ScoreCard', 'HUD/NextCard', 'HUD/Btn_Help', 'Pad/Btn_Drop', 'SugarRail/Btn_Burst', 'BoardHost/Frame']);
+            const board = await rect('BoardHost/Frame');
+            const x = board.x + board.w / 2;
+            const y = board.y + board.h / 2;
+            const cell = board.w / 10;
+            const slide = async (offset) => {
+                if (vp.mobile) {
+                    const touch = await page.touchscreen.touchStart(x, y);
+                    await touch.move(x + offset, y);
+                    await touch.end();
+                } else {
+                    await page.mouse.move(x, y);
+                    await page.mouse.down();
+                    await page.mouse.move(x + offset, y, { steps: 4 });
+                    await page.mouse.up();
+                }
+            };
+            const s0 = await state();
+            await slide(-cell);
+            const s1 = await state();
+            check('左拖一格', s1.x === s0.x - 1);
+            await slide(2 * cell);
+            const s2 = await state();
+            check('右拖两格', s2.x === s1.x + 2);
+            if (vp.mobile) await page.touchscreen.tap(x, y);
+            else await page.mouse.click(x, y);
+            const s3 = await state();
+            check('轻点旋转', s3.rot !== s2.rot);
             await shot('02-play');
             await tap('Pad/Btn_Drop', 700);
             check('直落后生成新块', (await state()).y !== null);

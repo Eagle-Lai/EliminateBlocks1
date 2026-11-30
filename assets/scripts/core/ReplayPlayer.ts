@@ -37,7 +37,7 @@ export class ReplayPlayer {
             } else if (action.t === 'lock') {
                 const cells = rotationCells(action.shape, action.rotation);
                 score += simulateLock(board, cells, action.x, action.y, action.color, locks, {
-                    level: level.level, specials: data.mode !== 'endless', ...opts,
+                    level: level.level, specials: data.mode !== 'endless', ...opts, legacyReplayV1: true,
                 }).gain;
                 level.tryLevelUp(score);
             } else if (mismatchAt === null) {

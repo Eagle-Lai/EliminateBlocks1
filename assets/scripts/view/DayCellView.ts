@@ -7,7 +7,7 @@ import { ART } from '../config/AssetKeys';
 import type { DailyIndexEntry } from '../config/DailyIndex';
 
 const { ccclass, property } = _decorator;
-export const GOAL_SCENE = { score: 3, rows: 2, color: 5, special: 4, burst: 6, stone: 1 };
+export const GOAL_SCENE = { score: 3, cells: 2, dual: 5 };
 
 @ccclass('DayCellView')
 export class DayCellView extends UIView {

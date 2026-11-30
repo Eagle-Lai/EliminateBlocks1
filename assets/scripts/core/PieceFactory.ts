@@ -1,67 +1,52 @@
-/**
- * 骨牌生成器：形状与颜色各自独立均匀随机（与原型一致，无 7-bag）。
- * 通过注入 Rng 实现可复现对局。
- */
-import { SHAPES, shapeWidth } from '../config/PieceShapeTable';
+import type { GameModeKind } from '../app/GameMode';
+import { QueuePieceSource, type PieceSpec } from './PieceSource';
+import { SHAPES, shapeHeight, shapeWidth } from '../config/PieceShapeTable';
+import { TUNING } from '../config/GameTuning';
+import { variation } from './ProgressivePieces';
 import { PieceModel } from './PieceModel';
 import { Rng } from '../utils/Rng';
 
 export class PieceFactory {
     private _seq = 0;
+    private readonly available: number[];
+    private readonly variationChances: readonly number[];
 
-    constructor(
-        private readonly rng: Rng,
-        private readonly cols: number,
-        private readonly colorCount: number,
-    ) {}
-
-    /** 无限牌源（PieceSource 实现） */
-    get remaining(): number {
-        return Number.POSITIVE_INFINITY;
+    constructor(private readonly rng: Rng, private readonly cols: number,
+        private readonly colorCount: number, private readonly prefix: readonly PieceSpec[] = [],
+        private readonly rows: number = TUNING.board.rows, mode: GameModeKind = 'level') {
+        this.variationChances = mode === 'endless' ? TUNING.progressive.endlessChance : TUNING.progressive.chance;
+        if (!Number.isInteger(colorCount) || colorCount < 1 || colorCount > TUNING.board.colorCount) throw Error('Invalid palette');
+        this.available = SHAPES.map((_,i) => i).filter(i =>
+            shapeWidth(SHAPES[i].base) <= cols && shapeHeight(SHAPES[i].base) <= rows);
+        if (!this.available.length) throw Error('No base piece fits this board');
     }
 
-    next(): PieceModel {
-        return this.create();
-    }
-
-    reset(): void {
-        this._seq = 0;
-    }
-
+    get remaining(): number { return Infinity; }
+    reset(): void { this._seq = 0; }
     capture(): number { return this._seq; }
-
     restore(state: number): void { this._seq = state; }
+    get lastPid(): number { return this._seq; }
 
-    get lastPid(): number {
-        return this._seq;
+    next(stage = -1): PieceModel { return this.create(stage); }
+
+    create(stage = -1): PieceModel {
+        let spec = this.prefix[this._seq];
+        if (spec && stage < 0 && spec.cells) throw Error('Variation before threshold');
+        if (!spec) {
+            spec = stage >= 0 && this.rng.next() < this.variationChances[stage]
+                ? variation(this.rng, stage, this.colorCount, this.cols, this.rows)
+                : { shape: this.rng.pick(this.available), color: this.rng.int(this.colorCount) };
+        }
+        return this.build(spec);
     }
 
-    create(): PieceModel {
-        const shapeIndex = this.rng.int(SHAPES.length);
-        const color = this.rng.int(this.colorCount);
-        const shape = SHAPES[shapeIndex];
-
-        const piece = new PieceModel();
-        piece.shapeIndex = shapeIndex;
-        piece.rotation = 0;
-        piece.cells = shape.rotations[0].map((c) => ({ r: c.r, c: c.c }));
-        piece.color = color;
-        piece.pid = ++this._seq;
-        piece.x = Math.floor((this.cols - shapeWidth(piece.cells)) / 2);
-        piece.y = 0;
-        return piece;
-    }
-
-    /** 生成指定形状（单测 / 调试用） */
     createByShape(shapeIndex: number, color = 0): PieceModel {
-        const shape = SHAPES[shapeIndex % SHAPES.length];
-        const piece = new PieceModel();
-        piece.shapeIndex = shapeIndex % SHAPES.length;
-        piece.cells = shape.rotations[0].map((c) => ({ r: c.r, c: c.c }));
-        piece.color = color;
-        piece.pid = ++this._seq;
-        piece.x = Math.floor((this.cols - shapeWidth(piece.cells)) / 2);
-        piece.y = 0;
+        return this.build({ shape: shapeIndex, color });
+    }
+
+    private build(spec: PieceSpec): PieceModel {
+        const piece = QueuePieceSource.build(spec, this.cols, this._seq + 1, this.rows, this.colorCount);
+        this._seq++;
         return piece;
     }
 }

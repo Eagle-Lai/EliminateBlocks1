@@ -69,7 +69,7 @@ export function buildQueue(rng: Rng, count: number, colorCount = TUNING.board.co
 }
 
 export function hashSpec(board: string[], queue: PieceSpec[]): string {
-    return `${board.join('|')}#${queue.map((p) => `${p.shape}${p.color}`).join(',')}`;
+    return `${board.join('|')}#${JSON.stringify(queue)}`;
 }
 
 /** 求解到"最大可达"，用于标定目标 */

@@ -1,5 +1,5 @@
 /**
- * 当前骨牌视图：4 个 PieceCell + 4 个 GhostCell（全部 Prefab 池化）。
+ * 活动牌、虚影和镜像按格数复用 Prefab 实例。
  * 位置完全由 PieceModel 推导；镜像异变时额外显示一份水平翻转的副本。
  */
 import {
@@ -47,14 +47,18 @@ export class PieceView extends Component {
 
     init(frames: (SpriteFrame | null)[]): void {
         this._frames = frames;
-        if (this._cells.length) { this.setVisible(false); return; }
-        for (let i = 0; i < 4; i++) {
+        this.setVisible(false);
+    }
+
+    private _ensureCapacity(count: number): void {
+        if (this._cells.length >= count) return;
+        for (let i = this._cells.length; i < count; i++) {
             this._cells.push(this._spawnPieceCell(this.pieceLayer, `Piece_${i}`));
             this._mirrors.push(this._spawnPieceCell(this.pieceLayer, `Mirror_${i}`));
             this._ghosts.push(this._spawnGhostCell(`Ghost_${i}`));
             this._mirrorGhosts.push(this._spawnGhostCell(`MirrorGhost_${i}`));
         }
-        this.setVisible(false);
+        this.layout(this._cell, this._boardW, this._boardH);
     }
 
     private _spawnPieceCell(layer: Node | null, name: string): CellSlot {
@@ -81,8 +85,8 @@ export class PieceView extends Component {
         node.active = false;
         return {
             node,
-            base: node.getChildByName('Fill')?.getComponent(Sprite) ?? null,
-            extra: node.getChildByName('GoldBorder')?.getComponent(Sprite) ?? null,
+            base: node.getChildByName('GoldBorder')?.getComponent(Sprite) ?? null,
+            extra: null,
             opacity: node.getComponent(UIOpacity),
         };
     }
@@ -109,12 +113,11 @@ export class PieceView extends Component {
      * @param dir 1 向下 / -1 向上（倒悬）
      * @param mirrorX 镜像副本的 x（null 表示不显示镜像）
      */
-    sync(piece: PieceModel, ghostY: number, dir: 1 | -1 = 1, mirrorX: number | null = null, mirrorColor = piece.color): void {
+    sync(piece: PieceModel, ghostY: number, dir: 1 | -1 = 1, mirrorX: number | null = null, mirrorColor?: number): void {
         this.setVisible(true);
-        const frame = this._frames[piece.color] ?? null;
-        const mirrorFrame = this._frames[mirrorColor] ?? null;
+        this._ensureCapacity(piece.cells.length);
         const maxC = piece.width - 1;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < this._cells.length; i++) {
             const cellData = piece.cells[i];
             const slot = this._cells[i];
             const mirror = this._mirrors[i];
@@ -129,21 +132,23 @@ export class PieceView extends Component {
             }
             const r = dir === 1 ? piece.y + cellData.r : piece.y - cellData.r;
             const c = piece.x + cellData.c;
-            this._place(slot, frame, r, c);
+            const shade = cellData.color ?? piece.color;
+            const mirrorShade = mirrorColor ?? shade;
+            this._place(slot, this._frames[shade] ?? null, r, c);
 
             if (mirrorX !== null) {
                 const column = mirrorX + maxC - cellData.c;
                 const overlaps = piece.cells.some(cell => cell.r === cellData.r && piece.x + cell.c === column);
                 mirror.node.active = !overlaps;
                 if (!overlaps) {
-                    this._place(mirror, mirrorFrame, r, column);
-                    this._placeGhost(mirrorGhost, ghostY + dir * cellData.r, column, mirrorColor);
+                    this._place(mirror, this._frames[mirrorShade] ?? null, r, column);
+                    this._placeGhost(mirrorGhost, ghostY + dir * cellData.r, column, mirrorShade);
                 }
             } else {
                 mirror.node.active = false;
             }
 
-            this._placeGhost(ghost, ghostY + dir * cellData.r, c, piece.color);
+            this._placeGhost(ghost, ghostY + dir * cellData.r, c, shade);
         }
     }
 
@@ -152,8 +157,7 @@ export class PieceView extends Component {
         if (!slot.node.active) return;
         slot.node.setPosition(-this._boardW / 2 + (column + 0.5) * this._cell, this._boardH / 2 - (row + 0.5) * this._cell, 0);
         const color = THEME.blockColors[shade] ?? THEME.blockColors[0];
-        if (slot.base) slot.base.color = new Color(color.r, color.g, color.b, THEME.ghostFillAlpha);
-        if (slot.extra) slot.extra.color = new Color(
+        if (slot.base) slot.base.color = new Color(
             Math.min(255, color.r + 50), Math.min(255, color.g + 50), Math.min(255, color.b + 50), THEME.ghostBorderAlpha,
         );
     }

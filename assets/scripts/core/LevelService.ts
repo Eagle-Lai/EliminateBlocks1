@@ -34,7 +34,9 @@ export class LevelService {
 
     /** 当前等级对应的下落间隔（毫秒） */
     get dropIntervalMs(): number {
-        const ms = TUNING.speed.startMs - (this._level - 1) * TUNING.speed.stepMs;
+        const stages = TUNING.speed.endlessMs;
+        const g = this._level - 1;
+        const ms = stages[Math.min(g, stages.length - 1)] - Math.max(0, g - stages.length + 1) * TUNING.speed.stepMs;
         return Math.max(TUNING.speed.minMs, ms);
     }
 

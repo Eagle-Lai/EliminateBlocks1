@@ -6,6 +6,7 @@
 export interface Cell {
     r: number;
     c: number;
+    color?: number;
 }
 
 export interface ShapeDef {
@@ -32,14 +33,14 @@ const SHAPE_NAMES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
 export function rotateCellsClockwise(cells: Cell[]): Cell[] {
     let maxR = 0;
     for (const p of cells) maxR = Math.max(maxR, p.r);
-    const rotated = cells.map((p) => ({ r: p.c, c: maxR - p.r }));
+    const rotated = cells.map((p) => ({ ...p, r: p.c, c: maxR - p.r }));
     let minR = Number.MAX_SAFE_INTEGER;
     let minC = Number.MAX_SAFE_INTEGER;
     for (const p of rotated) {
         minR = Math.min(minR, p.r);
         minC = Math.min(minC, p.c);
     }
-    return rotated.map((p) => ({ r: p.r - minR, c: p.c - minC }));
+    return rotated.map((p) => ({ ...p, r: p.r - minR, c: p.c - minC }));
 }
 
 function buildRotations(base: Cell[]): Cell[][] {

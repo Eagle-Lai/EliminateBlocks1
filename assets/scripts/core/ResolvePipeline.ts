@@ -10,7 +10,7 @@
 import { TUNING } from '../config/GameTuning';
 import type { Cell } from '../config/PieceShapeTable';
 import type { BlockKind, BoardModel } from './BoardModel';
-import { applyGravity } from './GravityResolver';
+import { settleFragments } from './GravityResolver';
 import { findGroups, flattenCells, type GroupInfo } from './MatchFinder';
 import type { LevelService } from './LevelService';
 import type { ScoreService } from './ScoreService';
@@ -84,6 +84,13 @@ export class ResolvePipeline {
         private readonly rules?: ResolveRules,
     ) {}
 
+    private settleBoard(dir: 1 | -1): boolean {
+        const moves = settleFragments(this.board, dir);
+        if (!moves.length) return false;
+        this.rules?.onEvent?.({ type: 'gravity', dir, moves: moves.length });
+        return true;
+    }
+
     async run(token: CancelToken, opts?: { flushGravity?: boolean }): Promise<ResolveResult> {
         token.throwIfCancelled();
         let chain = 0;
@@ -96,14 +103,10 @@ export class ResolvePipeline {
         const minGroup = this.rules?.minGroupSize ?? TUNING.rules.minGroupSize;
         const skipKinds = this.rules?.skipKinds;
 
-        // 逆流：进入结算时先把悬挂的方块统一塌陷（糖爆/到期时也会走这里）
-        if (deferred && opts?.flushGravity) {
-            const moves = applyGravity(this.board, gravityDir);
-            if (moves.length > 0) {
-                this.rules?.onEvent?.({ type: 'gravity', dir: gravityDir, moves: moves.length });
-                await this.hooks.onSync(TUNING.settle.dropMs);
-                token.throwIfCancelled();
-            }
+        // 逆流：进入结算时先把悬挂的方块统一塌陷（异变到期时触发）
+        if (deferred && opts?.flushGravity && this.settleBoard(gravityDir)) {
+            await this.hooks.onSync(TUNING.settle.dropMs);
+            token.throwIfCancelled();
         }
 
         for (; iterations < max; iterations++) {
@@ -164,10 +167,7 @@ export class ResolvePipeline {
                 this.board.removeCells(cells);
                 if (this.rules?.afterRemove) this.rules.afterRemove(info, cells);
 
-                if (!deferred) {
-                    const moves = applyGravity(this.board, gravityDir);
-                    this.rules?.onEvent?.({ type: 'gravity', dir: gravityDir, moves: moves.length });
-                }
+                if (!deferred) this.settleBoard(gravityDir);
                 await this.hooks.onSync(TUNING.settle.dropMs);
                 token.throwIfCancelled();
                 continue;
@@ -196,6 +196,10 @@ export class ResolvePipeline {
                 this.board.clearRows(rows, gravityDir);
                 await this.hooks.onSync(TUNING.settle.rowShiftMs);
                 token.throwIfCancelled();
+                if (!deferred && this.settleBoard(gravityDir)) {
+                    await this.hooks.onSync(TUNING.settle.dropMs);
+                    token.throwIfCancelled();
+                }
 
                 // 消行后连锁计数归零（与原型一致）
                 chain = 0;

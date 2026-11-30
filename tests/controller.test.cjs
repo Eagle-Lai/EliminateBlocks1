@@ -39,6 +39,8 @@ const { GameController } = require('../assets/scripts/controller/GameController.
 const { dailyConfig, levelConfig, endlessConfig } = require('../assets/scripts/app/GameMode.ts');
 const { platform } = require('../assets/scripts/service/PlatformAdapter.ts');
 const { LEVELS } = require('../assets/scripts/config/LevelTable.ts');
+const { findGroups } = require('../assets/scripts/core/MatchFinder.ts');
+const { writePiece } = require('../assets/scripts/core/Simulator.ts');
 const { dropYForPose } = require('../assets/scripts/core/CollisionService.ts');
 const { ReplayPlayer } = require('../assets/scripts/core/ReplayPlayer.ts');
 const { replayStore } = require('../assets/scripts/service/ReplayStore.ts');
@@ -58,15 +60,156 @@ async function place(game, rotation, col) {
     for (let n = 0; n < rotation; n++) game.rotate();
     while (game._piece.x !== col) assert.ok(game.tryMove(Math.sign(col - game._piece.x), 0));
     assert.equal(game._piece.rotation, rotation);
+    const score = game._score.score;
+    let rigidLanding;
+    if (game._config.basicRules) {
+        const board = game._model.clone();
+        const piece = game._piece;
+        const y = dropYForPose(board, piece.cells, col, piece.y, null);
+        writePiece(board, piece.cells, col, y, piece.color, piece.pid, 1);
+        if (!findGroups(board).length && !board.fullRows().length) rigidLanding = board;
+    }
     game.hardDrop();
     await new Promise(resolve => setImmediate(resolve));
     assert.notEqual(game._fsm.state, 'resolving');
+    if (rigidLanding) {
+        assert.equal(game._score.score, score);
+        assert.deepEqual(game._model.grid, rigidLanding.grid);
+    }
 }
 
 async function main() {
+    // Award exactly the missing points on a real lock. Hand two is already promised.
+    const base = { shape: 1, color: 1 };
+    const single = { shape: -1, color: 1, cells: [{ r: 0, c: 0, color: 1 }] };
+    const config = { ...endlessConfig(29), threshold: { score: 500, locks: 10 },
+        initialBoard: [...Array(15).fill('..........'), '00........'],
+        piecePrefix: [{ shape: 0, color: 0 }, base, single] };
+    const scoring = await start(config);
+    const promisedSecond = scoring._nextPiece.clone();
+    scoring._score.score = 380;
+    await place(scoring, 0, 2);
+    assert.equal(scoring._score.score, 500);
+    assert.equal(scoring._run.lockCount, 1);
+    assert.deepEqual(scoring._piece, promisedSecond);
+    assert.equal(scoring._nextPiece.cells.length, 1);
+
+    // Same daily queue at two different scores. The per-turn interval depends on the hand number.
+    const { puzzleForDay: fixedDay } = require('../assets/scripts/app/DailyRepo.ts');
+    const fixed = fixedDay(332);
+    const fixedMoves = require('../scripts/gen-content/daily-solutions.json')[332].moves;
+    const slow = await start(dailyConfig({ ...fixed, goal:{type:'cells',target:999} }));
+    const fast = await start(dailyConfig({ ...fixed, goal:{type:'cells',target:999} }));
+    fast._score.score = 3000;
+    for (let i = 0; i < fixedMoves.length; i++) {
+        assert.deepEqual(fast._piece,slow._piece);
+        assert.deepEqual(fast._nextPiece,slow._nextPiece);
+        assert.equal(fast._interval, [850,850,820,790][i]);
+        assert.equal(slow._interval,fast._interval);
+        await place(slow,...fixedMoves[i]);
+        await place(fast,...fixedMoves[i]);
+    }
+
+    // A promised preview survives both score and lock thresholds and a rewind across the boundary.
+    const lesson = await start(levelConfig(LEVELS[4]));
+    lesson._run.talents.mods.undoCharges = 1;
+    const promised = lesson._nextPiece.clone();
+    const state = lesson._run.rng.getState();
+    assert.equal(lesson._run.lockCount, 0);
+    assert.equal(lesson._source.capture(), 2);
+    lesson.syncPiece();
+    assert.equal(lesson._run.rng.getState(), state);
+    await place(lesson, 0, lesson._piece.x);
+    assert.deepEqual(lesson._piece, promised);
+    const five = lesson._nextPiece.clone();
+    assert.equal(five.cells.length, 5);
+    lesson.undo();
+    assert.equal(lesson._run.lockCount, 0);
+    assert.equal(lesson._score.score, 0);
+    assert.equal(lesson._interval, 850);
+    assert.equal(lesson._source.capture(), 2);
+    assert.equal(lesson._run.rng.getState(), state);
+    assert.deepEqual(lesson._nextPiece, promised);
+    await place(lesson, 0, lesson._piece.x);
+    assert.deepEqual(lesson._nextPiece, five);
+    await place(lesson, 0, lesson._piece.x);
+    await place(lesson, 1, lesson._piece.x);
+    assert.equal(lesson._run.lockCount, 3);
+    assert.ok(ReplayPlayer.verify(lesson._run.recorder.finalize(lesson._score.score)));
+
+    const tutorial = await start(levelConfig(LEVELS[0]));
+    await place(tutorial, 0, tutorial._piece.x);
+    assert.deepEqual(tutorial._run.goal.levelLines(), ['还需消除 3 格']);
+    assert.equal(tutorial._score.score, 60);
+    await tutorial.startRun(tutorial._config);
+    await place(tutorial, 0, 7);
+    assert.equal(tutorial._run.goal.cleared, 0);
+    assert.deepEqual([7, 8, 9].map(c => tutorial._model.get(14, c)?.pid), [1, 1, 1]);
+    assert.equal(tutorial._model.get(15, 8)?.pid, 1);
+    assert.equal(tutorial._model.get(15, 7), null);
+    assert.equal(tutorial._model.get(15, 9), null);
+    assert.equal(tutorial._piece.pid, 2);
+    assert.equal(tutorial._nextPiece.pid, 3);
+    assert.equal(tutorial._source.remaining, Infinity);
+    // Recreate the occupied cells in the reported bottom five rows, then lock by gravity.
+    const reported = await start({ ...endlessConfig(29),
+        initialBoard: [...Array(11).fill('..........'), '.3......00', '33...4..0.',
+            '32.2.4..02', '22.2..1122', '4.....1123'],
+        piecePrefix: [{ shape: 0, color: 1, x: 0 }] });
+    const bridges = [[12, 5], [13, 5], [13, 3], [14, 3]];
+    const suspended = bridges.map(([r, c]) => reported._model.get(r, c));
+    const current = reported._piece;
+    for (let step = 0; step <= reported._model.rows && reported._piece === current; step++) reported.stepDown();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reported._run.lockCount, 1);
+    assert.equal(reported._run.sugar.bursts, 0);
+    assert.equal(reported._score.score, 60);
+    const landing = [[14, 5], [15, 5], [14, 3], [15, 3]];
+    for (const [i, [r, c]] of landing.entries()) {
+        assert.ok(suspended[i]);
+        assert.equal(reported._model.get(r, c), suspended[i]);
+    }
+
+    const scenarios = [
+        // One horizontal and one vertical line share the centre.
+        { bottom: ['..1.......', '.111......', '..1.......'], removed: 5, score: 100 },
+        // Fill the four middle gaps with a horizontal I.
+        { bottom: ['010....010'], removed: 10, score: 200, x: 3 },
+    ];
+    for (const { bottom, removed, score, x = 6 } of scenarios) {
+        const cfg = { ...levelConfig(LEVELS[0]), colorCount: 3, goal: { type: 'cells', target: 200 },
+            initialBoard: [...Array(16 - bottom.length).fill('..........'), ...bottom],
+            piecePrefix: [{ shape: 0, color: 2, x }] };
+        const game = await start(cfg);
+        await place(game, 0, x);
+        assert.equal(game._run.goal.cleared, removed);
+        assert.equal(game._score.score, score);
+    }
+    const chain = await start(levelConfig(LEVELS[4]));
+    await place(chain, 0, chain._piece.x);
+    assert.equal(chain._run.goal.cleared, 7);
+    assert.equal(chain._score.score, 170);
+    // Fill the next spawn edge while leaving a scoring landing at the left.
+    for (const [target, won] of [[3, true], [4, false]]) {
+        const cfg = { ...levelConfig(LEVELS[0]), goal: { type: 'dual', target, scoreTarget: 60 },
+            initialBoard: ['....2.....', ...Array(14).fill('..........'), '00........'],
+            piecePrefix: [{ shape: 2, color: 0, x: 1 }, { shape: 1, color: 1, x: 4 }] };
+        const game = await start(cfg);
+        // Make a stable tower in alternating colors so gravity after the match preserves the obstruction.
+        for (let r = 0; r < 16; r++) game._model.set(r, 4, { type: 1 + r % 2, pid: -100 - r });
+        await place(game, 0, 1);
+        assert.equal(game._fsm.state, 'over');
+        assert.equal(game._run.goal.done, won);
+        assert.equal(game._run.goal.cleared, 3);
+        assert.equal(dialogs.at(-1).title, won ? '通关成功' : '堆到顶了');
+        const coins = storage.getNumber(StorageKey.Coins);
+        await game._complete(game._run);
+        assert.equal(storage.getNumber(StorageKey.Coins), coins);
+    }
     // Exact initial board, seed, goal and three legal moves of the pre-fix level 112.
     const original112 = {
-        ...levelConfig(LEVELS[111]), seed: 886928, goal: { type: 'stone', target: 1 },
+        ...endlessConfig(886928), mode: 'level', levelId: 112, shadow: false, mutations: [2],
+        mutationTier: 'strong', specials: true, star2: 1160, star3: 1585, goal: { type: 'stone', target: 1 },
         initialBoard: [...Array(15).fill('..........'), 'SS.S......'],
     };
     const stones = await start(original112);
@@ -82,7 +225,7 @@ async function main() {
     assert.ok(storage.levelProgress().stars[112] >= 1);
     assert.ok(ReplayPlayer.verify(replayStore.latest()));
 
-    const burst = await start(levelConfig(LEVELS[4]));
+    const burst = await start({ ...endlessConfig(87109), goal: { type: 'burst', target: 1 } });
     burst._run.sugar.bonus(100);
     burst._model.set(15, 1, { type: 2, pid: 901 });
     burst._model.set(14, 1, { type: 3, pid: 902 });
@@ -91,21 +234,46 @@ async function main() {
     assert.equal(burst._run.lockCount, 0);
     assert.equal(burst._run.goal.done, true);
     assert.equal(burst._fsm.state, 'over');
-    assert.equal(burst._model.get(15, 1).type, 3);
+    assert.equal(burst._model.get(14, 1), null);
+    assert.equal(burst._model.get(15, 1).pid, 902);
     assert.ok(ReplayPlayer.verify(replayStore.latest()));
 
+    // The burst aligns three blocks from different pieces. Clearing them drops the cap a second time.
+    const cascade = await start(endlessConfig(87109));
+    const active = cascade._piece;
+    const preview = cascade._nextPiece;
+    for (let c = 0; c < 4; c++) cascade._model.set(15, c, { type: 0, pid: 920 + c });
+    cascade._model.set(14, 0, { type: 0, pid: 924 });
+    cascade._model.set(14, 2, { type: 0, pid: 925 });
+    cascade._model.set(13, 2, { type: 0, pid: 926 });
+    for (const [c, r] of [13, 14, 12].entries()) cascade._model.set(r, c, { type: 1, pid: 930 + c });
+    cascade._model.set(12, 0, { type: 4, pid: 940 });
+    cascade._model.set(10, 5, { type: 3, pid: 941 });
+    cascade._run.sugar.bonus(100);
+    await cascade.tryBurst();
+    assert.equal(cascade._model.blockCount(), 2);
+    assert.equal(cascade._model.get(15, 5)?.pid, 941);
+    assert.equal(cascade._model.get(11, 5), null);
+    assert.equal(cascade._model.get(15, 0)?.pid, 940);
+    assert.equal(cascade._score.score, 7 * 5 + 3 * 20);
+    assert.equal(cascade._run.lockCount, 0);
+    assert.equal(cascade._piece, active);
+    assert.equal(cascade._nextPiece, preview);
+
     const daily = dailyConfig({
-        id: 2, board: [...Array(15).fill('..........'), '111S......'],
-        goal: { type: 'color', color: 1, target: 3 }, moveLimit: 1, queue: [{ shape: 0, color: 3 }],
+        id: 2, board: [...Array(15).fill('..........'), '....11....'],
+        goal: { type: 'dual', target: 6, scoreTarget: 120 }, moveLimit: 1, queue: [{ shape: 0, color: 1 }],
     });
     storage.setJson(StorageKey.Daily, { streak: 4 });
     const last = await start(daily);
-    assert.match(last.title, /余 1 步/);
+    assert.equal(last._run.movesLeft, 1);
     await place(last, 0, 6);
-    assert.match(last.title, /余 0 步/);
+    assert.equal(last._run.movesLeft, 0);
     assert.equal(last._fsm.state, 'over');
     assert.equal(dialogs.at(-1).title, '通关成功');
-    await last.startRun({ ...daily, goal: { type: 'score', target: 100000 } });
+    assert.equal(last._score.score, 120);
+    assert.equal(last._run.goal.cleared, 6);
+    await last.startRun({ ...daily, goal: { type: 'dual', target: 6, scoreTarget: 130 } });
     await place(last, 0, 6);
     assert.equal(dialogs.at(-1).title, '步数用尽');
     assert.equal(last.padEnabled, false);
@@ -123,6 +291,9 @@ async function main() {
 
     // Drive real result buttons, the same-run guard, recording, and wallet writes.
     const ads = platform.ads;
+    const rankRecords = [];
+    const recordBest = platform.leaderboard.record.bind(platform.leaderboard);
+    platform.leaderboard.record = score => { rankRecords.push(score); recordBest(score); };
     const originalPresent = ads.present;
     const originalReady = ads.ready;
     const originalLeave = ads.leaveResult;
@@ -134,30 +305,45 @@ async function main() {
     ads.present = () => { presentations++; return new Promise(resolve => { finishAd = resolve; }); };
     ads.leaveResult = async rewarded => { assert.ok(rewarded); exits++; };
     try {
-        const game = await start(endlessConfig(44));
-        game._model.set(5, 1, { type: 3, pid: 67 });
-        game._model.set(15, 1, { type: 4, pid: 68 });
-        await place(game, 0, 5);
+        const game = await start({ ...endlessConfig(44), piecePrefix: [{ shape: 1, color: 1 }, { shape: 1, color: 2 }] });
         const run = game._run;
-        const expected = game._model.clone();
-        expected.clearRows([12, 13, 14, 15]);
+        const blockedPiece = game._nextPiece;
+        while (game._piece.x > 0) assert.ok(game.tryMove(-1, 0));
+        const clearedCells = [[0, blockedPiece.x], [1, blockedPiece.x + 1], [3, 2], [3, 3], [5, 2], [5, 3]];
+        clearedCells.forEach(([r, c], i) => game._model.set(r, c, { type: i % 2 + 3, pid: 67 + i }));
+        const survivor = { type: 0, pid: 73 };
+        game._model.set(5, 9, survivor);
+        game._score.score = 140;
         const previousRecord = replayStore.latest()?.id;
-        game._fail('堆到顶了', true);
-        await tick();
+        await place(game, 0, 0);
+        assert.equal(game._fsm.isOver, true);
+        const scoreBeforeRevive = game._score.score;
+        const beforeRevive = game._model.clone();
+        assert.equal(beforeRevive.blockCount(), 11);
+        const expected = beforeRevive.clone();
+        for (const [r, c] of clearedCells) expected.set(r, c, null);
+        expected.set(5, 9, null);
+        expected.set(15, 9, survivor);
         assert.equal(run.cancelled, false);
         assert.equal(replayStore.latest()?.id, previousRecord);
+        assert.deepEqual(rankRecords, [], '等待复活时保留本局');
         const offer = dialogs.at(-1);
+        assert.equal(offer.subtitle, '看完视频清除一半方块，继续本局');
         offer.buttons[0].onClick();
         offer.buttons[0].onClick();
         offer.buttons[1].onClick();
         assert.equal(presentations, 1);
+        assert.deepEqual(game._model.grid, beforeRevive.grid);
         game._onAppHide();
         finishAd({ ended: true, shown: true });
         await tick();
         assert.equal(game._fsm.canAcceptInput(), false);
         game._onAppShow();
         assert.equal(game._fsm.canAcceptInput(), true);
+        assert.equal(game._piece, blockedPiece);
         assert.deepEqual(game._model.grid, expected.grid);
+        assert.equal(game._model.blockCount(), 5);
+        assert.equal(game._score.score, scoreBeforeRevive);
         assert.equal(run.adRevives, 1);
         assert.equal(game._run, run);
         assert.equal(run.recorder.actions.at(-1).t, 'revive');
@@ -167,27 +353,24 @@ async function main() {
         const replay = replayStore.latest();
         assert.ok(ReplayPlayer.verify(replay));
         assert.deepEqual(ReplayPlayer.renderAt(replay, replay.actions.length).board.grid, expected.grid);
-        assert.equal(dialogs.at(-1).buttons[0].text, '再来一局');
+        assert.deepEqual(rankRecords, [scoreBeforeRevive]);
+        const endDialog = dialogs.at(-1);
+        assert.equal(endDialog.leaderboard.text, '全服排行');
+        assert.equal(endDialog.onReplay, undefined);
+        assert.equal(endDialog.score, String(game._score.score));
+        assert.deepEqual(endDialog.buttons.map(button => button.text), ['再来一局', '返回首页']);
         dialogs.at(-1).buttons[0].onClick();
         dialogs.at(-1).buttons[1].onClick();
         await tick();
         assert.equal(exits, 1);
-
-        // A failed bundle load can leave the same run and result dialog visible.
-        let navigations = 0;
-        const retryDialog = { setActionsEnabled() {}, restoreNavigation() {}, show: opts => dialogs.push(opts) };
-        game._showResult(retryDialog, game._run, 0, { title: '测试', buttons: [] ,
-            onReplay: () => { navigations++; } });
-        dialogs.at(-1).onReplay();
-        dialogs.at(-1).onReplay();
-        await tick();
-        assert.equal(navigations, 1);
 
         const level = await start(original112);
         const coinsBefore = storage.getNumber(StorageKey.Coins);
         await level._complete(level._run);
         const base = storage.getNumber(StorageKey.Coins) - coinsBefore;
         const result = dialogs.at(-1);
+        assert.equal(result.leaderboard, undefined);
+        assert.deepEqual(rankRecords, [scoreBeforeRevive], '关卡结算不提交无尽成绩');
         assert.ok(base > 0);
         assert.ok(result.reward.text.includes(String(base)));
         result.reward.onClick();
@@ -211,6 +394,8 @@ async function main() {
 
         for (const watch of [false, true]) {
             await game.startRun(endlessConfig(55));
+            game._model.set(0, 0, { type: 0, pid: 1 });
+            const beforeAd = game._model.clone();
             game._fail('堆到顶了', true);
             await tick();
             dialogs.at(-1).buttons[watch ? 0 : 1].onClick();
@@ -218,14 +403,16 @@ async function main() {
             await tick();
             assert.equal(game._run.cancelled, true);
             assert.equal(game._run.adRevives, 0);
+            assert.deepEqual(game._model.grid, beforeAd.grid);
         }
     } finally {
+        platform.leaderboard.record = recordBest;
         ads.present = originalPresent;
         ads.ready = originalReady;
         ads.leaveResult = originalLeave;
     }
 
-    const mirror = await start(levelConfig(LEVELS[20]));
+    const mirror = await start({ ...endlessConfig(166299), mutations: [3] });
     mirror._piece.cells = [{ r: 0, c: 0 }, { r: 0, c: 1 }, { r: 1, c: 0 }, { r: 1, c: 1 }];
     mirror._piece.x = 0;
     mirror._piece.y = 13;
@@ -264,11 +451,11 @@ async function main() {
     // An unbroken stone column reaches the ceiling while a separate three-cell group clears.
     // Lock 9 is the first frost event in the light tier. The full-meter lock bonus adds 5.
     for (const [target, initialEnergy, score, energy, won] of [
-        [95, 100, 95, 100, true], [96, 100, 95, 100, false],
-        [90, 0, 90, 10, true], [91, 0, 90, 10, false],
+        [65, 100, 65, 100, true], [66, 100, 65, 100, false],
+        [60, 0, 60, 10, true], [61, 0, 60, 10, false],
     ]) {
         const frost = await start({
-            ...levelConfig(LEVELS[0]), goal: { type: 'score', target },
+            ...endlessConfig(55433), mode: 'level', mutations: [1], star2: 1755, star3: 1950, goal: { type: 'score', target },
             initialBoard: [...Array(15).fill('.........S'), '222......S'],
             pieceQueue: [{ shape: 0, color: 1, x: 4 }, { shape: 0, color: 3, x: 3 }],
         });
@@ -287,11 +474,11 @@ async function main() {
     }
 
     for (const type of ['stone', 'color']) {
-        const bottom = type === 'stone' ? '.........S' : '.........3';
+        const bottom = type === 'stone' ? '.......1.S' : '.......1.3';
         const shield = await start({
-            ...levelConfig(LEVELS[0]), mutations: [],
+            ...endlessConfig(55433), mode: 'level', star2: 1755, star3: 1950,
             goal: { type, color: 3, target: 1 },
-            initialBoard: ['.......S..', ...Array(14).fill('..........'), bottom],
+            initialBoard: [...Array.from({ length: 15 }, (_, r) => `.......${r % 2}..`), bottom],
             pieceQueue: [{ shape: 0, color: 0, x: 0 }, { shape: 1, color: 2, x: 7 }],
         });
         shield._run.talents.mods.shieldCharges = 1;
@@ -372,7 +559,7 @@ async function main() {
     bundleCompletions[0](true);
     await toEndless;
     assert.deepEqual(started.map(config => config.mode), ['level']);
-    assert.equal(started[0].goal.type, 'score');
+    assert.equal(started[0].goal.type, 'cells');
 
     // Two level requests both reach the real UI manager before either prefab finishes loading.
     const deferredUi = new UIManager();
@@ -445,7 +632,8 @@ async function main() {
     for (let day = 1; day <= 365; day++) {
         const puzzle = puzzleForDay(day);
         const game = await start(dailyConfig(puzzle));
-        const moves = solutions[day];
+        const moves = solutions[day].moves;
+        const progress = require('../scripts/gen-content/daily-proof.ts').replayDaily(puzzle, moves, true);
         assert.equal(moves.length, puzzle.solutionLength);
         for (const [index, [rotation, col]] of moves.entries()) {
             const context = 'day ' + day + ', move ' + (index + 1);
@@ -454,6 +642,11 @@ async function main() {
             assert.equal(game._piece.shapeIndex, puzzle.queue[index].shape, context);
             assert.equal(game._piece.color, puzzle.queue[index].color, context);
             await place(game, rotation, col);
+            assert.equal(game._run.goal.cleared, progress[index].cells, context);
+            assert.equal(game._score.score, progress[index].score, context);
+            assert.deepEqual(game._model.grid, progress[index].board, context);
+            assert.equal(game._run.sugar.value, 0, context);
+            assert.ok(game._model.grid.flat().every(b => !b || (!b.special && b.type >= 0)), context);
         }
         assert.equal(game._run.goal.done, true, 'day ' + day);
         assert.equal(game._fsm.state, 'over', 'day ' + day);
@@ -465,8 +658,7 @@ async function main() {
     for (const level of LEVELS) {
         const config = levelConfig(level);
         const board = RunBootstrapper.buildBoard(config);
-        const witness = new GreedyBot(level.seed, { mutationId: level.mutationId, tier: level.tier })
-            .play(board, 120, config.goal);
+        const witness = GreedyBot.playLevel(config, board);
         const context = 'level ' + level.id;
         assert.equal(witness.done, true, context + ' has no winning witness');
         const game = await start(config);
@@ -483,9 +675,10 @@ async function main() {
         assert.equal(game._fsm.state, 'over', context);
         assert.equal(game._run.lockCount, witness.steps, context + ' steps');
         assert.equal(game._score.score, witness.score, context + ' score');
+        assert.equal(game._run.goal.cleared, witness.cleared, context + ' cleared');
         assert.ok(dialogs.at(-1).stars >= 1, context + ' stars');
     }
-    console.log('120 个正式关卡种子的见证通过控制器验证，通关步数与分数均一致');
+    console.log('180 个正式关卡种子的见证通过控制器验证，通关步数与分数均一致');
     console.log('365 道每日残局均经控制器旋转、横移与直落，在见证的最后一步通关');
     console.log('控制器回归通过：原第112关三次落子、糖爆立即通关、末步胜负、同模式重试、糖爆三级、镜像阻挡、旧局取消、实录回放');
 }

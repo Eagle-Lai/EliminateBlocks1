@@ -73,6 +73,15 @@ export class SugarRailView extends UIView {
         if (this.hintBtn && onHint) this.hintBtn.onClick = onHint;
     }
 
+    setSugarVisible(enabled: boolean, hint: boolean): void {
+        this.node.active = enabled || hint;
+        for (const part of [this.track, this.fill, this.percentLabel, this.burstBtn]) {
+            if (part) part.node.active = enabled;
+        }
+        setActive(this.talentDots, enabled);
+        this.setHintVisible(hint);
+    }
+
     /** 残局提示按钮：只有残局局内可见 */
     setHintVisible(visible: boolean): void {
         if (this.hintBtn) this.hintBtn.node.active = visible;

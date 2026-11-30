@@ -22,7 +22,7 @@ import { trimReplay, replayBytes, type ReplayData } from '../assets/scripts/core
 import { GreedyBot, placementsFor } from '../assets/scripts/core/Solver';
 import { ShadowTrack } from '../assets/scripts/core/ShadowTrack';
 import { captureUndo } from '../assets/scripts/controller/UndoSnapshot';
-import { difficultyForWeekday, DIFFICULTY_MOVE_LIMIT, dayOfYearFromDate, monthDayFromDayOfYear, isMutationWeek, dateKey } from '../assets/scripts/core/DailyPuzzle';
+import { difficultyForWeekday, DIFFICULTY_MOVE_LIMIT, dayOfYearFromDate, monthDayFromDayOfYear, dateKey } from '../assets/scripts/core/DailyPuzzle';
 import { Rng } from '../assets/scripts/utils/Rng';
 import { CancelToken } from '../assets/scripts/utils/CancelToken';
 import { ResolvePipeline } from '../assets/scripts/core/ResolvePipeline';
@@ -385,6 +385,25 @@ async function main(): Promise<void> {
     });
 
     console.log('目标 / 迷雾');
+    await test('双目标单项、超额、撤销与重置', () => {
+        const goal = new GoalTracker({ type: 'dual', target: 3, scoreTarget: 100 });
+        const blocks = Array(4).fill({ type: 1, pid: 1 });
+        goal.syncScore(80);
+        goal.onPop(blocks);
+        assert.deepEqual(goal.levelLines(), ['已完成 · 消除 3 格', '得分 80 / 100']);
+        assert.equal(goal.done, false);
+        const before = goal.snapshot();
+        goal.syncScore(130);
+        assert.equal(goal.done, true);
+        goal.restore(before);
+        assert.deepEqual(goal.snapshot(), before);
+        goal.reset();
+        goal.syncScore(140);
+        assert.deepEqual(goal.levelLines(), ['还需消除 3 格', '已完成 · 得分 140 / 100']);
+        assert.equal(goal.done, false);
+        goal.onPop(blocks);
+        assert.equal(goal.done, true);
+    });
     await test('颜色目标只统计目标色', () => {
         const g = new GoalTracker({ type: 'color', target: 3, color: 1 });
         g.onPop([{ type: 1, pid: 1 }, { type: 2, pid: 1 }, { type: 1, pid: 2 }]);
@@ -551,11 +570,6 @@ async function main(): Promise<void> {
             assert.equal(dayOfYearFromDate(new Date(2028, month - 1, day, 0, 1)), expected);
         }
     });
-    await test('异变周 1–7 日', () => {
-        assert.equal(isMutationWeek(1, 1), true);
-        assert.equal(isMutationWeek(1, 7), true);
-        assert.equal(isMutationWeek(1, 8), false);
-    });
     await test('SugarEnergy.restore 恢复槽值与次数', () => {
         const s = new SugarEnergy();
         s.add(80, 2);
@@ -589,12 +603,12 @@ async function main(): Promise<void> {
     await test('日期键补零', () => {
         assert.equal(dateKey(new Date(2027, 0, 5)), '2027-01-05');
     });
-    await test('升级曲线不变', () => {
+    await test('升级后的落速与最快档', () => {
         const level = new LevelService();
         level.tryLevelUp(1500);
-        assert.equal(level.dropIntervalMs, 790);
+        assert.equal(level.dropIntervalMs, 820);
         level.tryLevelUp(1000000);
-        assert.equal(level.dropIntervalMs, 130);
+        assert.equal(level.dropIntervalMs, 450);
     });
     await test('六不变量：10×16 / 5 色 / 7 形状 / 阈值 3 / 下落 850', () => {
         assert.equal(TUNING.board.cols, 10);

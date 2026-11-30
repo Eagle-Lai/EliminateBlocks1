@@ -2,12 +2,13 @@
  * 顶部 HUD：品牌行（异变角标 / 暂停 / 重开）、得分卡、等级卡 + 进度条、目标卡、下一块预览。
  * 所有子节点来自 Prefab，代码只改字符串、进度与显隐。
  */
-import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, Vec3, tween } from 'cc';
+import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, Vec3, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { loadSprite, setLabel, setActive, setSize, setPos, fmt } from './ViewUtils';
 import { ART } from '../config/AssetKeys';
 import { TUNING } from '../config/GameTuning';
+import type { RunContext } from '../app/RunContext';
 import type { PieceModel } from '../core/PieceModel';
 import { popArt, scatter } from './UIMotion';
 
@@ -32,6 +33,7 @@ export class HudView extends UIView {
     @property(Sprite) next1: Sprite | null = null;
     @property(Sprite) next2: Sprite | null = null;
     @property(Sprite) next3: Sprite | null = null;
+    @property(UIButton) helpBtn: UIButton | null = null;
     @property(UIButton) pauseBtn: UIButton | null = null;
     @property(UIButton) restartBtn: UIButton | null = null;
 
@@ -49,7 +51,8 @@ export class HudView extends UIView {
         ]);
     }
 
-    bind(onPause: () => void, onRestart: () => void): void {
+    bind(onPause: () => void, onRestart: () => void, onHelp: () => void): void {
+        if (this.helpBtn) this.helpBtn.onClick = onHelp;
         if (this.pauseBtn) this.pauseBtn.onClick = onPause;
         if (this.restartBtn) this.restartBtn.onClick = onRestart;
     }
@@ -95,6 +98,37 @@ export class HudView extends UIView {
         }
     }
 
+    showRunGoal(run: RunContext): void {
+        const goal = run.goal;
+        if (!run.config.basicRules || !goal) {
+            this.setGoal(!!goal, goal?.text(), goal?.progressText());
+            return;
+        }
+        const tutorial = run.config.levelId === 1 && run.lockCount === 0;
+        const lines = goal.levelLines();
+        const heading = tutorial ? '把落块接到棋盘上的同色方块，横竖连成 3 格就能消除' :
+            lines.length === 2 ? '完成以下两项目标' : '本关目标';
+        const dailyHeading = `${lines.length === 2 ? '双目标' : '本题目标'} · 余 ${run.movesLeft} 步`;
+        setLabel(this.goalLabel, run.config.mode === 'daily' ? dailyHeading : heading);
+        setLabel(this.goalValueLabel, lines.join('\n'));
+    }
+
+    setBasicLayout(basic: boolean): void {
+        setActive(this.scoreLabel?.node.parent ?? null, !basic);
+        setActive(this.levelLabel?.node.parent ?? null, !basic);
+        setSize(this.goalCard, basic ? 558 : 170, 96);
+        setPos(this.goalCard, basic ? -67 : 135, -34);
+        setPos(this.goalLabel?.node ?? null, 0, basic ? 30 : 14);
+        if (this.goalLabel) this.goalLabel.fontSize = basic ? 20 : 18;
+        setSize(this.goalLabel?.node ?? null, basic ? 540 : 154, 28);
+        setPos(this.goalValueLabel?.node ?? null, 0, basic ? -13 : -24);
+        if (this.goalValueLabel) {
+            this.goalValueLabel.fontSize = basic ? 25 : 16;
+            this.goalValueLabel.lineHeight = basic ? 28 : 20;
+        }
+        if (basic) setActive(this.goalCard, true);
+    }
+
     setGoal(visible: boolean, text = '', value = ''): void {
         if (this.goalCard && visible !== this.goalCard.active) {
             const score = this.scoreLabel?.node.parent ?? null;
@@ -110,9 +144,18 @@ export class HudView extends UIView {
         setLabel(this.goalValueLabel, value);
     }
 
-    /** 下一块预览：按包围盒居中到 4 个 Prefab 小方块 */
+    private _extraNext: Sprite[] = [];
+
+    /** 下一块预览按实际包围盒居中。 */
     setNext(piece: PieceModel | null, frames: (SpriteFrame | null)[]): void {
-        const cells = [this.next0, this.next1, this.next2, this.next3];
+        const cells = [this.next0, this.next1, this.next2, this.next3, ...this._extraNext];
+        while (piece && cells.length < piece.cells.length && this.next0) {
+            const node = instantiate(this.next0.node);
+            node.setParent(this.next0.node.parent);
+            const sprite = node.getComponent(Sprite)!;
+            cells.push(sprite);
+            this._extraNext.push(sprite);
+        }
         for (const sprite of cells) if (sprite) sprite.node.active = false;
         if (!piece) return;
 
@@ -128,7 +171,7 @@ export class HudView extends UIView {
         const totalW = cols * cellSize;
         const totalH = rows * cellSize;
 
-        for (let i = 0; i < piece.cells.length && i < 4; i++) {
+        for (let i = 0; i < piece.cells.length; i++) {
             const cell = piece.cells[i];
             const sprite = cells[i];
             if (!sprite) continue;
@@ -142,7 +185,7 @@ export class HudView extends UIView {
                 totalH / 2 - (cell.r + 0.5) * cellSize - TUNING.ui.nextCellShiftY,
                 0,
             );
-            sprite.spriteFrame = frames[piece.color] ?? null;
+            sprite.spriteFrame = frames[cell.color ?? piece.color] ?? null;
         }
     }
 

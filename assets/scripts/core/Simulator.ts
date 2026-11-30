@@ -4,7 +4,8 @@
  */
 import type { BlockData, BlockKind, BoardModel } from './BoardModel';
 import type { Cell } from '../config/PieceShapeTable';
-import { applyGravity } from './GravityResolver';
+import { findDropY } from './CollisionService';
+import { applyGravity, settleFragments } from './GravityResolver';
 import { findGroups, flattenCells, biggestAnchor } from './MatchFinder';
 import { ScoreService } from './ScoreService';
 import { expandSpecial, dominantColor } from './SpecialResolver';
@@ -12,6 +13,9 @@ import { planSpecials, writeSpecials, type SpecialSpawn } from './SpecialBlocks'
 import { TUNING } from '../config/GameTuning';
 
 export interface SimLockOptions {
+    /** V1 只记录输入，回放时按当时的四邻域规则和分数重演。 */
+    legacyReplayV1?: boolean;
+    afterBurst?: boolean;
     minGroupSize?: number;
     skipKinds?: readonly BlockKind[];
     dir?: 1 | -1;
@@ -38,9 +42,10 @@ export interface SimLockResult {
 
 /** 在已放置好的棋盘上跑完整结算（同步） */
 export function simulateSettle(board: BoardModel, opts: SimLockOptions = {}): SimLockResult {
-    const score = new ScoreService();
+    const score = new ScoreService(opts.legacyReplayV1);
     const minGroup = opts.minGroupSize ?? TUNING.rules.minGroupSize;
     const dir = opts.dir ?? 1;
+    const immediateGravity = opts.afterBurst || !opts.deferredGravity;
     const max = opts.maxIterations ?? TUNING.settle.maxIterations;
     const skip = opts.skipKinds ?? ['stone', 'brittle'];
     const removed: BlockData[] = [];
@@ -53,7 +58,9 @@ export function simulateSettle(board: BoardModel, opts: SimLockOptions = {}): Si
     let specials = 0;
 
     for (let i = 0; i < max; i++) {
-        const groups = findGroups(board, minGroup, TUNING.rules.requireTwoPieces, skip);
+        const groups = opts.legacyReplayV1
+            ? findGroups(board, 1, false, skip).filter(g => g.size >= minGroup && g.pidCount >= 2)
+            : findGroups(board, minGroup, TUNING.rules.requireTwoPieces, skip);
         if (groups.length > 0) {
             chains++;
             maxChain = Math.max(maxChain, chains);
@@ -97,7 +104,10 @@ export function simulateSettle(board: BoardModel, opts: SimLockOptions = {}): Si
                 specials += spawns.length;
             }
 
-            if (!opts.deferredGravity) applyGravity(board, dir);
+            if (immediateGravity) {
+                if (opts.legacyReplayV1) applyGravity(board, dir);
+                else settleFragments(board, dir);
+            }
             continue;
         }
         const rows = board.fullRows();
@@ -112,6 +122,7 @@ export function simulateSettle(board: BoardModel, opts: SimLockOptions = {}): Si
             score.add(score.computeRowScore(rows.length, opts.level ?? 1));
             rowsCleared += rows.length;
             board.clearRows(rows, dir);
+            if (immediateGravity && !opts.legacyReplayV1) settleFragments(board, dir);
             chains = 0;
             continue;
         }
@@ -137,6 +148,12 @@ export function lastLockCell(cells: readonly Cell[], x: number, y: number, dir: 
     return { r: y + dir * cell.r, c: x + cell.c };
 }
 
+/** Shared by the live lock and the solver. BoardModel clips out-of-bounds historical v1 locks. */
+export function writePiece(board: BoardModel, cells: readonly Cell[], x: number, y: number,
+    color: number, pid: number, dir: 1 | -1): void {
+    for (const p of cells) board.set(y + dir * p.r, x + p.c, { type: p.color ?? color, pid });
+}
+
 /** 把一块骨牌写入棋盘并跑完整结算 */
 export function simulateLock(
     board: BoardModel,
@@ -148,18 +165,13 @@ export function simulateLock(
     opts: SimLockOptions = {},
 ): SimLockResult {
     const dir = opts.dir ?? 1;
-    for (const cell of cells) {
-        const r = y + (dir === 1 ? cell.r : -cell.r);
-        const c = x + cell.c;
-        if (r < 0 || r >= board.rows) continue;
-        board.set(r, c, { type: color, pid });
-    }
+    writePiece(board, cells, x, y, color, pid, dir);
     return simulateSettle(board, { ...opts, anchor: lastLockCell(cells, x, y, dir) });
 }
 
-/** 糖爆：清掉指定颜色 + 四邻一圈（Lv2 起） */
+/** 糖爆一次移除全部目标后，残段按支撑落稳。返回爆破前的命中坐标。 */
 export function applyBurst(
-    board: BoardModel, color: number, radius = 0, onRemove?: (blocks: BlockData[]) => void,
+    board: BoardModel, color: number, radius = 0, onRemove?: (blocks: BlockData[]) => void, dir: 1 | -1 = 1,
 ): Cell[] {
     const targets: Cell[] = [];
     for (let r = 0; r < board.rows; r++) {
@@ -185,7 +197,10 @@ export function applyBurst(
     }
     const cells = Array.from(all.values());
     if (onRemove) onRemove(cells.map(p => board.get(p.r, p.c) as BlockData));
-    board.removeCells(cells);
+    if (cells.length > 0) {
+        board.removeCells(cells);
+        settleFragments(board, dir);
+    }
     return cells;
 }
 
@@ -225,17 +240,5 @@ export function boardDominantColor(board: BoardModel): number {
 
 /** 计算硬降落点（与运行时同规则） */
 export function dropY(board: BoardModel, cells: readonly Cell[], x: number, y: number, dir: 1 | -1 = 1): number {
-    let gy = y;
-    const collide = (yy: number): boolean => {
-        for (const p of cells) {
-            const nr = yy + (dir === 1 ? p.r : -p.r);
-            const nc = x + p.c;
-            if (nc < 0 || nc >= board.cols) return true;
-            if (dir === 1 ? nr >= board.rows : nr < 0) return true;
-            if (nr >= 0 && nr < board.rows && board.get(nr, nc)) return true;
-        }
-        return false;
-    };
-    while (!collide(gy + dir)) gy += dir;
-    return gy;
+    return findDropY(board, cells, x, y, dir);
 }

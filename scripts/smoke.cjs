@@ -70,6 +70,7 @@ async function readState(page) {
 
     await page.goto(URL, { waitUntil: 'networkidle2', timeout: 60000 });
     await sleep(6500);
+    await page.evaluate(() => localStorage.setItem('tm.touchTutorial.seen', 'true'));
     // 首页 → 无尽模式（设计坐标 0,4）
     await page.mouse.click(375, 663);
     await sleep(1600);

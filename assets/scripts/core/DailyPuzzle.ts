@@ -2,10 +2,14 @@
  * 每日残局：题目结构、日历映射、步数与目标规则。
  * 同一天所有人同题（day-of-year 取题）；2 月 29 日复用 2 月 28 日。
  */
-import type { GoalDef } from './GoalTracker';
-import type { PieceSpec } from './PieceSource';
+import type { PieceThreshold } from './ProgressivePieces';
+import { QueuePieceSource, type PieceSpec } from './PieceSource';
 
 export type DailyDifficulty = 'easy' | 'medium' | 'mediumPlus' | 'hard';
+
+export type DailyGoal =
+    | { type: 'cells' | 'score'; target: number }
+    | { type: 'dual'; target: number; scoreTarget: number };
 
 export interface DailyHint {
     shape: number;
@@ -20,10 +24,10 @@ export interface DailyPuzzleData {
     day: number;
     difficulty: DailyDifficulty;
     moveLimit: number;
-    goal: GoalDef;
+    goal: DailyGoal;
     board: string[];
     queue: PieceSpec[];
-    mutationId?: number;
+    threshold?: PieceThreshold;
     solutionLength: number;
     hint: DailyHint | null;
     verified: boolean;
@@ -37,8 +41,43 @@ export function unpackDailyBoard(packed: string): string[] {
     return rows;
 }
 
-/** Each two digits store a shape index and a color index, in queue order. */
+/** Old packs contain pairs of digits. Extended packs delimit pieces, with r/c/color triples for custom cells. */
+export function packDailyQueue(queue: readonly PieceSpec[]): string {
+    for (const p of queue) QueuePieceSource.build(p, 10, 1);
+    // Relative coordinates outside the compact alphabet retain their signed offsets.
+    if (queue.some(p => p.cells?.some(c => c.r < 0 || c.r >= 16 || c.c < 0 || c.c >= 10))) return '~' + JSON.stringify(queue);
+    if (queue.every(p => p.shape >= 0 && p.x === undefined)) return queue.map(p => '' + p.shape + p.color).join('');
+    return '!' + queue.map(p => {
+        const body = p.cells ? '-' + p.color + p.cells.map(c =>
+            c.r.toString(36) + c.c.toString(36) + c.color).join('') : '' + p.shape + p.color;
+        return body + (p.x === undefined ? '' : '@' + p.x);
+    }).join('/');
+}
 export function unpackDailyQueue(packed: string): PieceSpec[] {
+    if (packed.startsWith('~')) {
+        const specs = JSON.parse(packed.slice(1));
+        if (!Array.isArray(specs)) throw Error('Invalid daily queue');
+        for (const spec of specs) QueuePieceSource.build(spec, 10, 1);
+        return specs;
+    }
+    if (packed.startsWith('!')) {
+        return packed.slice(1).split('/').map(token => {
+            const match = /^([0-6][0-4]|-[0-4](?:[0-9a-f][0-9][0-4])+)(?:@([0-9]))?$/.exec(token);
+            if (!match) throw Error('Invalid extended daily queue');
+            const body = match[1];
+            const spec: PieceSpec = { shape: body[0] === '-' ? -1 : Number(body[0]), color: Number(body[1]) };
+            if (spec.shape === -1) {
+                spec.cells = [];
+                for (let i = 2; i < body.length; i += 3) {
+                    spec.cells.push({ r: parseInt(body[i], 36), c: Number(body[i+1]), color: Number(body[i+2]) });
+                }
+            }
+            if (match[2] !== undefined) spec.x = Number(match[2]);
+            QueuePieceSource.build(spec, 10, 1);
+            return spec;
+        });
+    }
+    if (!/^(?:[0-6][0-4])*$/.test(packed)) throw Error('Invalid daily queue');
     const queue: PieceSpec[] = [];
     for (let i = 0; i < packed.length; i += 2) {
         queue.push({ shape: Number(packed[i]), color: Number(packed[i + 1]) });
@@ -116,27 +155,8 @@ export function dateKey(date: Date): string {
     return `${y}-${mm}-${dd}`;
 }
 
-/** 异变周：每月 1–7 日 */
-export function isMutationWeek(month: number, day: number): boolean {
-    return day >= 1 && day <= 7;
-}
-
-export function dailyGoalText(goal: GoalDef): string {
-    switch (goal.type) {
-        case 'score':
-            return `得分达到 ${goal.target}`;
-        case 'rows':
-            return `消除 ${goal.target} 行`;
-        case 'color':
-            return `清除 ${goal.target} 个目标色`;
-        case 'stone':
-            return `清除 ${goal.target} 块霜石`;
-        default:
-            return `完成目标 ${goal.target}`;
-    }
-}
-
-/** 残局是否达成 */
-export function isDailyComplete(goal: GoalDef, value: number): boolean {
-    return value >= goal.target;
+export function dailyGoalText(goal: DailyGoal): string {
+    if (goal.type === 'score') return `得分达到 ${goal.target}`;
+    if (goal.type === 'dual') return `消除 ${goal.target} 格，并得 ${goal.scoreTarget} 分`;
+    return `消除 ${goal.target} 格`;
 }

@@ -3,7 +3,7 @@ import { RunBootstrapper } from '../assets/scripts/controller/RunBootstrapper';
 import { levelConfig } from '../assets/scripts/app/GameMode';
 import { GreedyBot } from '../assets/scripts/core/Solver';
 /**
- * 内容门：120 关 / 365 题 / 84 异变 / 每月 4 类目标 / 唯一性 / 索引无空洞。
+ * 内容门：180 关 / 365 题 / 每月 3 类普通方块目标 / 唯一性 / 索引无空洞。
  * 运行：npx tsx scripts/verify-content.ts
  */
 import { LEVELS, CHAPTERS } from '../assets/scripts/config/LevelTable';
@@ -20,8 +20,9 @@ import { PUZZLES_2027_09 } from '../assets/scripts/config/daily/2027-09';
 import { PUZZLES_2027_10 } from '../assets/scripts/config/daily/2027-10';
 import { PUZZLES_2027_11 } from '../assets/scripts/config/daily/2027-11';
 import { PUZZLES_2027_12 } from '../assets/scripts/config/daily/2027-12';
-import { validateMutationCombo } from '../assets/scripts/config/MutationTable';
-import type { DailyPuzzleData } from '../assets/scripts/core/DailyPuzzle';
+import { findGroups } from '../assets/scripts/core/MatchFinder';
+import { BGM_PATHS } from '../assets/scripts/config/AssetKeys';
+import { packDailyQueue, type DailyPuzzleData } from '../assets/scripts/core/DailyPuzzle';
 import { readFileSync, existsSync } from 'node:fs';
 
 const MONTHS = [
@@ -36,46 +37,50 @@ const ok = (cond: boolean, msg: string): void => {
     if (!cond) errors.push(msg);
 };
 
-ok(LEVELS.length === 120, `关卡数 ${LEVELS.length} ≠ 120`);
-ok(CHAPTERS.length === 6, `章节数 ${CHAPTERS.length} ≠ 6`);
-ok(new Set(LEVELS.map((l) => l.id)).size === 120, '关卡 id 重复');
-ok(new Set(LEVELS.map((l) => l.name)).size === 120, '关卡名重复');
-for (let c = 1; c <= 6; c++) ok(LEVELS.filter((l) => l.chapter === c).length === 20, `第 ${c} 章不是 20 关`);
+ok(LEVELS.length === 180, `关卡数 ${LEVELS.length} ≠ 180`);
+ok(CHAPTERS.length === 9, `章节数 ${CHAPTERS.length} ≠ 9`);
+ok(new Set(LEVELS.map((l) => l.id)).size === 180, '关卡 id 重复');
+ok(new Set(LEVELS.map((l) => l.name)).size === 180, '关卡名重复');
+for (let c = 1; c <= 9; c++) ok(LEVELS.filter((l) => l.chapter === c).length === 20, `第 ${c} 章不是 20 关`);
 for (const l of LEVELS) {
-    ok(l.target > 0, `#${l.id} 目标值非正`);
     ok(l.star2 > 0 && l.star3 > l.star2, `#${l.id} 星级未递增`);
-    ok(validateMutationCombo([l.mutationId]) === null, `#${l.id} 异变禁忌`);
+    ok(l.id === LEVELS.indexOf(l) + 1, `#${l.id} 编号不连续`);
     const config = levelConfig(l);
     const board = RunBootstrapper.buildBoard(config);
-    if (l.goalType === 'stone') {
-        ok(l.stoneCount === l.target + 2, `#${l.id} 石块数不等于 target+2`);
-        ok(board.countKind('stone') === l.stoneCount, `#${l.id} 实际铺石数不符`);
-    }
-    const run = new GreedyBot(config.seed, { mutationId: l.mutationId, tier: l.tier }).play(board, 120, config.goal!);
-    ok(run.done, `#${l.id} 正式种子校准机器人未达标，进度 ${run.goalValue}/${l.target}`);
-    if (l.goalType === 'color') ok(l.goalColor !== undefined && l.goalColor >= 0 && l.goalColor <= 4, `#${l.id} 目标色非法`);
+    ok(!config.mutations.length && !config.specials && !config.sugar && !config.talents && !config.moveLimit,
+        `#${l.id} 关卡启用了额外机制`);
+    ok(Number.isInteger(l.target) && l.target > 0, `#${l.id} 主目标非法`);
+    if (l.goalType === 'dual') ok(Number.isInteger(l.scoreTarget) && l.scoreTarget! > 0, `#${l.id} 分数门槛非法`);
+    ok(l.opening.board.length === 16 && l.opening.board.every(row => row.length === 10 &&
+        [...row].every(ch => ch === '.' || /^[0-9]$/.test(ch) && +ch < l.opening.colors)), `#${l.id} 初始盘面非法`);
+    ok(!board.fullRows().length && !findGroups(board, 3, true).length, `#${l.id} 开局存在预消`);
+    const run = GreedyBot.playLevel(config, board);
+    ok(run.done && run.steps > 1, `#${l.id} 正式种子路径异常`);
 }
-let same = 1;
-for (let i = 1; i < LEVELS.length; i++) {
-    same = LEVELS[i].mutationId === LEVELS[i - 1].mutationId ? same + 1 : 1;
-    ok(same <= 3, `#${LEVELS[i].id} 同异变连续超过 3`);
+for (const chapter of CHAPTERS) {
+    const list = LEVELS.filter(l => l.chapter === chapter.id);
+    ok(list.filter(l => l.goalType === 'dual').length === 2 && list.some(l => l.goalType === 'score') &&
+        list.some(l => l.goalType === 'cells'), `第 ${chapter.id} 章目标分布异常`);
+    const bgm = BGM_PATHS[chapter.bgm];
+    for (const path of [`assets/bundles/${chapter.bundle}/${chapter.background}.jpg`,
+        `assets/bundles/${bgm.bundle}/${bgm.path}.mp3`, `assets/resources/art/icon/${chapter.icon}.png`,
+        `assets/resources/art/bg/scene_${chapter.theme}.jpg`]) ok(existsSync(path), '章节资源缺失 ' + path);
 }
-
 ok(DAILY.length === 365, `每日题数 ${DAILY.length} ≠ 365`);
 ok(DAILY_INDEX.length === 365, `索引数 ${DAILY_INDEX.length} ≠ 365`);
 const days = DAILY_INDEX.map((e) => e.dayOfYear).sort((a, b) => a - b);
 for (let i = 0; i < 365; i++) ok(days[i] === i + 1, `索引缺 ${i + 1}`);
-ok(DAILY.filter((p) => p.mutationId).length === 84, `异变题 ${DAILY.filter((p) => p.mutationId).length} ≠ 84`);
 for (const month of MONTHS) {
-    ok(new Set(month.map((p) => p.goal.type)).size === 4, `某月目标类型不足 4 类`);
+    ok(new Set(month.map((p) => p.goal.type)).size === 3, `某月目标类型不足 3 类`);
 }
 ok(DAILY.every((p) => p.verified), '存在未校验题目');
-const witnesses = JSON.parse(readFileSync('scripts/gen-content/daily-solutions.json', 'utf8')) as Record<number, Move[]>;
+const witnesses = JSON.parse(readFileSync('scripts/gen-content/daily-solutions.json', 'utf8')) as Record<number, { queue: string; moves: Move[] }>;
 ok(Object.keys(witnesses).length === DAILY.length, '参考解数量错误');
 const seen = new Set<string>();
 for (const p of DAILY) {
-    try { verifyDaily(p, witnesses[p.id]); } catch (e) { errors.push(`day ${p.id}: ${e}`); }
-    const key = `${p.board.join('|')}#${p.queue.map((q) => `${q.shape}${q.color}`).join(',')}`;
+    ok(witnesses[p.id]?.queue === packDailyQueue(p.queue), `day ${p.id} 题解牌序不一致`);
+    try { verifyDaily(p, witnesses[p.id].moves); } catch (e) { errors.push(`day ${p.id}: ${e}`); }
+    const key = `${p.board.join('|')}#${JSON.stringify(p.queue)}`;
     ok(!seen.has(key), `题目重复：day ${p.dayOfYear}`);
     seen.add(key);
     ok(p.board.length === 16 && p.board.every((r) => r.length === 10), `day ${p.dayOfYear} 盘面尺寸错误`);
@@ -99,4 +104,4 @@ if (errors.length > 0) {
     for (const e of errors.slice(0, 30)) console.error(' -', e);
     process.exit(1);
 }
-console.log(`[verify-content] OK：120 关 / 365 题 / 84 异变 / 每月 4 类目标 / 全部 verified`);
+console.log(`[verify-content] OK：180 关 / 365 题 / 每月 3 类普通方块目标 / 全部 verified`);

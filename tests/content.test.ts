@@ -1,5 +1,5 @@
 /**
- * 内容表校验单测：120 关 + 365 题。
+ * 内容表校验单测：180 关 + 365 题。
  * 运行：npx tsx tests/content.test.ts
  */
 import assert from 'node:assert';
@@ -19,7 +19,7 @@ import { PUZZLES_2027_09 } from '../assets/scripts/config/daily/2027-09';
 import { PUZZLES_2027_10 } from '../assets/scripts/config/daily/2027-10';
 import { PUZZLES_2027_11 } from '../assets/scripts/config/daily/2027-11';
 import { PUZZLES_2027_12 } from '../assets/scripts/config/daily/2027-12';
-import { validateMutationCombo } from '../assets/scripts/config/MutationTable';
+import { dailyConfig } from '../assets/scripts/app/GameMode';
 import type { DailyPuzzleData } from '../assets/scripts/core/DailyPuzzle';
 
 let passed = 0;
@@ -42,32 +42,26 @@ const MONTHS: readonly (readonly DailyPuzzleData[])[] = [
 const ALL_DAILY = MONTHS.reduce<DailyPuzzleData[]>((acc, m) => acc.concat(m.slice()), []);
 
 console.log('关卡表');
-test('120 条', () => assert.equal(LEVELS.length, 120));
-test('id 1–120 唯一', () => {
+test('180 条', () => assert.equal(LEVELS.length, 180));
+test('id 1–180 唯一', () => {
     const ids = LEVELS.map((l) => l.id);
-    assert.deepEqual(ids, Array.from({ length: 120 }, (_, i) => i + 1));
-    assert.equal(new Set(ids).size, 120);
+    assert.deepEqual(ids, Array.from({ length: 180 }, (_, i) => i + 1));
+    assert.equal(new Set(ids).size, 180);
 });
-test('名字唯一', () => assert.equal(new Set(LEVELS.map((l) => l.name)).size, 120));
-test('6 章 × 20 关', () => {
-    for (let c = 1; c <= 6; c++) assert.equal(LEVELS.filter((l) => l.chapter === c).length, 20);
-    assert.equal(CHAPTERS.length, 6);
+test('名字唯一', () => assert.equal(new Set(LEVELS.map((l) => l.name)).size, 180));
+test('9 章 × 20 关', () => {
+    for (let c = 1; c <= 9; c++) assert.equal(LEVELS.filter((l) => l.chapter === c).length, 20);
+    assert.equal(CHAPTERS.length, 9);
 });
-test('档位曲线与章节表一致', () => {
-    const expect: Record<number, [number, number, number]> = {
-        1: [8, 8, 4], 2: [6, 10, 4], 3: [4, 10, 6], 4: [4, 8, 8], 5: [0, 10, 10], 6: [0, 6, 14],
-    };
-    for (let c = 1; c <= 6; c++) {
-        const list = LEVELS.filter((l) => l.chapter === c);
-        const counts = ['light', 'standard', 'strong'].map((t) => list.filter((l) => l.tier === t).length);
-        assert.deepEqual(counts, expect[c], `chapter ${c}`);
-    }
-});
-test('同一异变连续 ≤3', () => {
-    let run = 1;
-    for (let i = 1; i < LEVELS.length; i++) {
-        run = LEVELS[i].mutationId === LEVELS[i - 1].mutationId ? run + 1 : 1;
-        assert.ok(run <= 3, `level ${LEVELS[i].id}`);
+test('每章含两种普通目标与两关双目标', () => {
+    for (const chapter of CHAPTERS) {
+        const list = LEVELS.filter(l => l.chapter === chapter.id);
+        assert.equal(list.filter(l => l.goalType === 'dual').length, 2);
+        assert.ok(list.some(l => l.goalType === 'score') && list.some(l => l.goalType === 'cells'));
+        list.forEach((l, i) => {
+            assert.equal(l.slot, i + 1);
+            assert.equal(l.id, (chapter.id - 1) * 20 + l.slot);
+        });
     }
 });
 test('星级严格递增', () => {
@@ -76,24 +70,8 @@ test('星级严格递增', () => {
         if (l.goalType === 'score') assert.ok(l.target > 0 && l.star3 > l.target);
     }
 });
-test('目标色合法', () => {
-    for (const l of LEVELS.filter((x) => x.goalType === 'color')) {
-        assert.ok(l.goalColor !== undefined && l.goalColor >= 0 && l.goalColor <= 4, `level ${l.id}`);
-    }
-});
-test('石块关 stoneCount = target + 2', () => {
-    for (const l of LEVELS.filter((x) => x.goalType === 'stone')) {
-        assert.equal(l.stoneCount, l.target + 2, `level ${l.id}`);
-    }
-});
 test('seed = id × 7919', () => {
     for (const l of LEVELS) assert.equal(l.seed, l.id * 7919);
-});
-test('异变 id 合法且无禁忌组合', () => {
-    for (const l of LEVELS) {
-        assert.ok(l.mutationId >= 1 && l.mutationId <= 8);
-        assert.equal(validateMutationCombo([l.mutationId]), null);
-    }
 });
 test('解锁链：本章 12 关 1★ 解锁下一章', () => {
     const stars: Record<number, number> = {};
@@ -103,11 +81,13 @@ test('解锁链：本章 12 关 1★ 解锁下一章', () => {
     assert.equal(chapterCleared(stars, 1), 12);
     assert.equal(chapterUnlocked(stars, 2), true);
 });
-test('目标类型 6 类齐全', () => {
-    const types = new Set(LEVELS.map((l) => l.goalType));
-    assert.equal(types.size, 6);
+test('首批六关固定目标与开局', () => {
+    const samples = LEVELS.filter(l => [1,2,3,4,5,12].includes(l.id));
+    assert.deepEqual(samples.map(l => l.id), [1, 2, 3, 4, 5, 12]);
+    assert.deepEqual(samples.slice(0, 2).map(l => l.goalType), ['cells', 'score']);
+    assert.equal(new Set(samples.slice(2, 5).map(l => l.goalType)).size, 2);
+    assert.equal(samples[5].goalType, 'dual');
 });
-
 console.log('每日残局');
 test('365 条', () => assert.equal(ALL_DAILY.length, 365));
 test('索引 1–365 无空洞', () => {
@@ -115,18 +95,23 @@ test('索引 1–365 无空洞', () => {
     assert.equal(days.length, 365);
     for (let i = 0; i < 365; i++) assert.equal(days[i], i + 1);
 });
-test('84 条异变题', () => assert.equal(ALL_DAILY.filter((p) => p.mutationId).length, 84));
-test('每月目标 4 类齐全', () => {
-    for (const list of MONTHS) {
-        const types = new Set(list.map((p) => p.goal.type));
-        assert.equal(types.size, 4, `month size ${list.length}`);
+test('日期开局仅使用普通格、固定牌序和限步', () => {
+    for (const puzzle of ALL_DAILY) {
+        const config = dailyConfig(puzzle);
+        assert.deepEqual(config.mutations, []);
+        assert.equal(config.sugar || config.talents || config.specials, false);
+        assert.equal(config.pieceQueue?.length, config.moveLimit);
+        assert.ok(config.initialBoard!.every(row => /^[.0-4]{10}$/.test(row)));
     }
+});
+test('每月含消除、得分和双目标', () => {
+    for (const list of MONTHS) assert.deepEqual(new Set(list.map(p => p.goal.type)), new Set(['cells','score','dual']));
 });
 test('全部 verified', () => assert.equal(ALL_DAILY.filter((p) => p.verified).length, 365));
 test('盘面 + 队列不重复', () => {
     const seen = new Set<string>();
     for (const p of ALL_DAILY) {
-        const key = `${p.board.join('|')}#${p.queue.map((q) => `${q.shape}${q.color}`).join(',')}`;
+        const key = `${p.board.join('|')}#${JSON.stringify(p.queue)}`;
         assert.ok(!seen.has(key), `day ${p.dayOfYear}`);
         seen.add(key);
     }
@@ -136,9 +121,9 @@ test('步数与难度一致', () => {
     for (const p of ALL_DAILY) assert.equal(p.moveLimit, limits[p.difficulty], `day ${p.dayOfYear}`);
 });
 test('365 题无预消、默认首落无消除；每条输入解限步达标', () => {
-    const witnesses = JSON.parse(readFileSync('scripts/gen-content/daily-solutions.json', 'utf8')) as Record<number, Move[]>;
+    const witnesses = JSON.parse(readFileSync('scripts/gen-content/daily-solutions.json', 'utf8')) as Record<number, { queue: string; moves: Move[] }>;
     for (const p of ALL_DAILY) {
-        assert.doesNotThrow(() => verifyDaily(p, witnesses[p.id]), `day ${p.id}`);
+        assert.doesNotThrow(() => verifyDaily(p, witnesses[p.id].moves), `day ${p.id}`);
     }
 });
 test('目标值为正', () => {
@@ -149,9 +134,6 @@ test('解长比例在 (0, 1]', () => {
         const ratio = p.solutionLength / p.moveLimit;
         assert.ok(ratio > 0 && ratio <= 1.0001, `day ${p.dayOfYear} ${ratio}`);
     }
-});
-test('异变 id 合法', () => {
-    for (const p of ALL_DAILY.filter((x) => x.mutationId)) assert.ok(p.mutationId! >= 1 && p.mutationId! <= 8);
 });
 test('月度文件题数合计 365', () => {
     const counts = MONTHS.map((m) => m.length);
@@ -170,6 +152,7 @@ test('索引与题目目标一致', () => {
         assert.ok(p, `day ${e.dayOfYear}`);
         assert.equal(e.goalType, p!.goal.type);
         assert.equal(e.target, p!.goal.target);
+        assert.equal(e.scoreTarget, p!.goal.type === 'dual' ? p!.goal.scoreTarget : undefined);
     }
 });
 

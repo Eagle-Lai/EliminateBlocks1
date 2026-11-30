@@ -22,11 +22,20 @@ export class RunBootstrapper {
         const initialRows = model.dump().split('\n');
 
         const colorCount = run.mutation?.colorCount || config.colorCount;
+        const threshold = config.threshold;
+        if (threshold && (!Number.isInteger(threshold.score) || threshold.score < 1 ||
+            !Number.isInteger(threshold.locks) || threshold.locks < 1)) throw Error('Invalid piece threshold');
+        if (config.pieceQueue) config.pieceQueue.forEach((spec, index) => {
+            QueuePieceSource.build(spec, model.cols, index + 1, model.rows, colorCount);
+            if (config.mode === 'daily' && spec.cells && (!threshold || index < threshold.locks + 1)) {
+                throw Error('Daily variation before threshold');
+            }
+        });
         const source: PieceSource = config.pieceQueue
-            ? new QueuePieceSource(config.pieceQueue, model.cols)
-            : new PieceFactory(run.rng, model.cols, colorCount);
+            ? new QueuePieceSource(config.pieceQueue, model.cols, model.rows, colorCount)
+            : new PieceFactory(run.rng, model.cols, colorCount, config.piecePrefix, model.rows, config.mode);
 
-        run.recorder = new InputRecorder(config.seed, config.mode, initialRows, `r${Date.now()}`);
+        run.recorder = new InputRecorder(config.seed, config.mode, initialRows, `r${Date.now()}`, config.threshold);
         return { run, model, source, initialDump: initialRows };
     }
 

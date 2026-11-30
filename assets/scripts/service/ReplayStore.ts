@@ -74,14 +74,6 @@ class ReplayStoreImpl {
         return null;
     }
 
-    best(): ReplayData | null {
-        for (const entry of this.list().sort((a, b) => b.score - a.score || b.at - a.at)) {
-            const record = this.get(entry.id);
-            if (record) return record;
-        }
-        return null;
-    }
-
     private _daily(date: Date): DailySave {
         const raw = storage.getJson<Partial<DailySave & YearProgress> | null>(StorageKey.Daily, null);
         const data: DailySave = {

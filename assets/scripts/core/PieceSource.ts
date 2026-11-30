@@ -4,18 +4,21 @@
  */
 import { SHAPES, shapeWidth, type Cell } from '../config/PieceShapeTable';
 import { PieceModel } from './PieceModel';
+import { TUNING } from '../config/GameTuning';
 import type { Rng } from '../utils/Rng';
 
 export interface PieceSpec {
     shape: number;
     color: number;
+    /** Custom pieces use shape -1 and store their spawn orientation. */
+    cells?: (Cell & { color: number })[];
     /** 固定初始列（缺省居中） */
     x?: number;
 }
 
 export interface PieceSource {
     /** 取下一块；耗尽返回 null（残局步数用尽） */
-    next(): PieceModel | null;
+    next(stage?: number): PieceModel | null;
     /** 剩余数量；Infinity 表示无限 */
     readonly remaining: number;
     reset(): void;
@@ -26,11 +29,12 @@ export interface PieceSource {
 /** 固定队列（每日残局 / 关卡开场） */
 export class QueuePieceSource implements PieceSource {
     private _index = 0;
-    private _pid = 0;
 
     constructor(
         private readonly queue: readonly PieceSpec[],
         private readonly cols: number,
+        private readonly rows: number = TUNING.board.rows,
+        private readonly colors: number = TUNING.board.colorCount,
     ) {}
 
     get remaining(): number {
@@ -43,32 +47,62 @@ export class QueuePieceSource implements PieceSource {
 
     reset(): void {
         this._index = 0;
-        this._pid = 0;
     }
 
     capture(): number { return this._index; }
 
     restore(state: number): void {
         this._index = state;
-        this._pid = state;
     }
 
     next(): PieceModel | null {
         if (this._index >= this.queue.length) return null;
-        const spec = this.queue[this._index++];
-        return QueuePieceSource.build(spec, this.cols, ++this._pid);
+        const piece = QueuePieceSource.build(this.queue[this._index], this.cols, this._index + 1, this.rows, this.colors);
+        this._index++;
+        return piece;
     }
 
-    static build(spec: PieceSpec, cols: number, pid: number): PieceModel {
-        const shapeIndex = ((spec.shape % SHAPES.length) + SHAPES.length) % SHAPES.length;
-        const shape = SHAPES[shapeIndex];
+    static build(spec: PieceSpec, cols: number, pid: number, rows: number = TUNING.board.rows,
+        colors: number = TUNING.board.colorCount): PieceModel {
+        if (!spec || !Number.isInteger(rows) || rows < 1 || !Number.isInteger(cols) || cols < 1 ||
+            !Number.isInteger(colors) || colors < 1 || colors > TUNING.board.colorCount) throw Error('Invalid piece settings');
+        const validColor = (n: number) => Number.isInteger(n) && n >= 0 && n < colors;
+        if (!validColor(spec.color)) throw Error('Invalid piece color');
+        const shapeIndex = spec.shape;
+        let cells: Cell[];
+        if (shapeIndex === -1) {
+            if (!Array.isArray(spec.cells) || !spec.cells.length || spec.cells.length > cols * rows ||
+                spec.cells.some(p => !p || !Number.isSafeInteger(p.r) || !Number.isSafeInteger(p.c) || !validColor(p.color))) {
+                throw Error('Invalid custom piece cells');
+            }
+            const top = Math.min(...spec.cells.map(p => p.r));
+            const left = Math.min(...spec.cells.map(p => p.c));
+            cells = spec.cells.map(p => ({ ...p, r: p.r - top, c: p.c - left }));
+            const pending = new Set(cells.map(p => p.r + ',' + p.c));
+            if (pending.size !== cells.length) throw Error('Duplicate piece cell');
+            const stack = [cells[0]];
+            pending.delete(stack[0].r + ',' + stack[0].c);
+            while (stack.length) {
+                const p = stack.pop()!;
+                for (const [r, c] of [[p.r-1, p.c], [p.r+1, p.c], [p.r, p.c-1], [p.r, p.c+1]]) {
+                    if (pending.delete(r + ',' + c)) stack.push({ r, c });
+                }
+            }
+            if (pending.size) throw Error('Disconnected piece');
+        } else {
+            if (!Number.isInteger(shapeIndex) || !SHAPES[shapeIndex] || spec.cells !== undefined) throw Error('Invalid base shape');
+            cells = SHAPES[shapeIndex].base.map(c => ({ ...c }));
+        }
         const piece = new PieceModel();
         piece.shapeIndex = shapeIndex;
         piece.rotation = 0;
-        piece.cells = shape.rotations[0].map((c) => ({ r: c.r, c: c.c }));
+        piece.cells = cells;
         piece.color = spec.color;
         piece.pid = pid;
         piece.x = spec.x ?? Math.floor((cols - shapeWidth(piece.cells)) / 2);
+        if (piece.height > rows || !Number.isInteger(piece.x) || piece.x < 0 || piece.x + piece.width > cols) {
+            throw Error('Piece does not fit spawn area');
+        }
         piece.y = 0;
         return piece;
     }

@@ -16,8 +16,8 @@ export interface DialogButton {
 }
 
 export interface DialogOptions {
-    onReplay?: () => void;
     reward?: DialogButton;
+    leaderboard?: DialogButton;
     tag?: string;
     title: string;
     score?: string;
@@ -45,7 +45,6 @@ export class DialogView extends UIView {
     @property(UIButton) secondaryBtn: UIButton | null = null;
 
     private _openedAt = 0;
-    private _replay: (() => void) | null = null;
     private _counter = { value: 0 };
 
     onOpen(): void {
@@ -61,7 +60,8 @@ export class DialogView extends UIView {
         this.node.active = true;
         this._openedAt = Date.now();
         const compact = opts.score === undefined && opts.stars === undefined;
-        setSize(this.card, 600, compact ? 460 : opts.reward ? 800 : 640);
+        const extraButton = opts.reward ?? opts.leaderboard;
+        setSize(this.card, 600, compact ? 460 : extraButton ? 800 : 640);
         setPos(this.header, 0, compact ? 151 : 224);
         setPos(this.titleLabel?.node ?? null, 0, (compact ? 151 : 224) - (opts.tag ? 16 : 0));
         setPos(this.tagLabel?.node ?? null, 0, (compact ? 151 : 224) + 31);
@@ -83,12 +83,8 @@ export class DialogView extends UIView {
             }).start();
         }
         setActive(this.scoreLabel?.node ?? null, !!opts.score);
-        if (this._replay) this.scoreLabel?.node.off(Node.EventType.TOUCH_END, this._replay, this);
-        this._replay = opts.onReplay ?? null;
-        if (this._replay) this.scoreLabel?.node.on(Node.EventType.TOUCH_END, this._replay, this);
-        const subtitle = [opts.subtitle, this._replay ? '点分数看最佳回放' : ''].filter(Boolean).join(' · ');
-        setLabel(this.subtitleLabel, subtitle);
-        setActive(this.subtitleLabel?.node ?? null, !!subtitle);
+        setLabel(this.subtitleLabel, opts.subtitle ?? '');
+        setActive(this.subtitleLabel?.node ?? null, !!opts.subtitle);
         setActive(this.starRow?.node ?? null, opts.stars !== undefined);
         if (opts.stars !== undefined) this.starRow?.setStars(opts.stars);
         const won = (opts.stars ?? 0) > 0;
@@ -103,7 +99,7 @@ export class DialogView extends UIView {
         const secondary = opts.buttons[1] ?? null;
         this._bind(this.primaryBtn, primary, 'primary');
         this._bind(this.secondaryBtn, secondary, 'secondary');
-        this._bind(this.rewardBtn, opts.reward ?? null, 'secondary');
+        this._bind(this.rewardBtn, extraButton ?? null, 'secondary');
 
         if (this.card) {
             const op = this.card.getComponent(UIOpacity) || this.card.addComponent(UIOpacity);

@@ -10,7 +10,6 @@ import { ART } from '../config/AssetKeys';
 import { DAILY_INDEX, indexForDay } from '../config/DailyIndex';
 import { dailyGoalText, dateKey, dayOfYearFromDate } from '../core/DailyPuzzle';
 import { puzzleForDay } from '../app/DailyRepo';
-import { GoalTracker } from '../core/GoalTracker';
 import { replayStore } from '../service/ReplayStore';
 
 const { ccclass, property } = _decorator;
@@ -92,9 +91,9 @@ export class DailyPanelView extends UIView {
                 popArt(this.detailArt.node, 0, 0.87);
             }
         });
-        const goal = puzzleForDay(day)?.goal ?? { type: entry.goalType, target: entry.target };
-        setLabel(this.goalLabel, goal.type === 'color' ? new GoalTracker(goal).text() : dailyGoalText(goal));
-        setLabel(this.statusLabel, `${entry.month} 月 ${entry.day} 日 · ${DIFFICULTY[entry.difficulty]}`);
+        const puzzle = puzzleForDay(day)!;
+        setLabel(this.goalLabel, dailyGoalText(puzzle.goal));
+        setLabel(this.statusLabel, `${entry.month} 月 ${entry.day} 日 · ${DIFFICULTY[entry.difficulty]} · 限 ${puzzle.moveLimit} 步`);
     }
 
     bind(handlers: { onPlay: (day: number, year: number) => void; onHint: () => void; onBack: () => void }): void {

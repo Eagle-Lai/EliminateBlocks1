@@ -1,10 +1,6 @@
 /**
- * 同色连通块查找（4 邻域 BFS）。
- * 判定条件（与原型一致，禁止放宽）：
- *   size >= minGroupSize 且 不同 pid 数 >= 2
- *
- * 新增（可选）：skipKinds 中的阻挡块（石块/脆霜）不参与同色连通，
- * 但仍占格、仍受重力影响；不传时行为与基线完全一致。
+ * 横、竖分别判定连续同色线段。每条线独立满足长度和来源条件才标记。
+ * 将已标记的同色格分组，供特殊块生成和天赋统计使用。
  */
 import type { BoardModel, BlockData, BlockKind } from './BoardModel';
 import type { Cell } from '../config/PieceShapeTable';
@@ -29,18 +25,45 @@ export function findGroups(
     skipKinds?: readonly BlockKind[],
 ): GroupInfo[] {
     const { rows, cols } = board;
-    const seen = new Uint8Array(rows * cols);
+    const matched = new Uint8Array(rows * cols);
     const groups: GroupInfo[] = [];
+
+    function scanLine(r: number, c: number, dr: number, dc: number): void {
+        let length = 0;
+        let color = -1;
+        let firstPid = 0;
+        let multiplePieces = false;
+        const stride = dr * cols + dc;
+        // 末尾多读一次空格，统一结算靠边的线段。
+        const limit = dr === 0 ? cols : rows;
+        for (let i = 0; i <= limit; i++, r += dr, c += dc) {
+            const block = i < limit ? board.grid[r][c] : null;
+            const blocked = block?.kind && skipKinds && skipKinds.indexOf(block.kind) >= 0;
+            const type = block && !blocked ? block.type : -1;
+            if (type !== color) {
+                if (length >= minGroupSize && (multiplePieces || !requireTwoPieces)) {
+                    const end = r * cols + c;
+                    for (let j = 1; j <= length; j++) matched[end - j * stride] = 1;
+                }
+                length = 0;
+                color = type;
+                firstPid = block?.pid ?? 0;
+                multiplePieces = false;
+            }
+            if (block && type >= 0) {
+                length++;
+                if (block.pid !== firstPid) multiplePieces = true;
+            }
+        }
+    }
+    for (let r = 0; r < rows; r++) scanLine(r, 0, 0, 1);
+    for (let c = 0; c < cols; c++) scanLine(0, c, 1, 0);
 
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-            const start = board.get(r, c);
-            if (!start || seen[r * cols + c]) continue;
-            if (start.type < 0) continue;
-            if (skipKinds && start.kind && skipKinds.indexOf(start.kind) >= 0) continue;
-
+            if (!matched[r * cols + c]) continue;
             const stack: number[] = [r * cols + c];
-            seen[r * cols + c] = 1;
+            matched[r * cols + c] = 0;
             const cells: Cell[] = [];
             const pids = new Set<number>();
 
@@ -57,19 +80,15 @@ export function findGroups(
                     const nc = cc + DIRS[i][1];
                     if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
                     const nkey = nr * cols + nc;
-                    if (seen[nkey]) continue;
+                    if (!matched[nkey]) continue;
                     const nb = board.get(nr, nc);
                     if (!nb || nb.type !== block.type) continue;
-                    if (skipKinds && nb.kind && skipKinds.indexOf(nb.kind) >= 0) continue;
-                    seen[nkey] = 1;
+                    matched[nkey] = 0;
                     stack.push(nkey);
                 }
             }
 
-            const pidOk = requireTwoPieces ? pids.size >= 2 : true;
-            if (cells.length >= minGroupSize && pidOk) {
-                groups.push({ cells, size: cells.length, pidCount: pids.size });
-            }
+            groups.push({ cells, size: cells.length, pidCount: pids.size });
         }
     }
 

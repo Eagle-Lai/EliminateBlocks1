@@ -11,12 +11,24 @@ export const TUNING = {
     },
     speed: {
         startMs: 850,
-        stepMs: 60,
-        minMs: 130,
+        endlessMs: [850, 820, 790, 760, 730],
+        stepMs: 20,
+        minMs: 450,
+        shortMs: [850, 820, 790, 760],
+    },
+    progressive: {
+        endless: { score: 500, minLocks: 8, maxLocks: 12 },
+        short: { score: 150, minLocks: 1, maxLocks: 2 },
+        standard: { score: 300, minLocks: 3, maxLocks: 5 },
+        chance: [0.20, 0.25, 0.30, 0.35],
+        endlessChance: [0.30, 0.35, 0.40, 0.45],
+        // Index zero denotes one cell or one color. The last color bucket means 3+.
+        sizes: [[3, 28, 32, 30, 5, 2], [3, 26, 31, 28, 8, 4]],
+        colors: [[45, 50, 5], [35, 55, 10]],
     },
     score: {
-        /** 组基础分 = size * (size + 1) / 2 * groupPair */
-        groupPair: 15,
+        /** 同色消除的每格基础分，横竖交点只算一次 */
+        pointsPerCell: 20,
         /** 连锁倍率 = 1 + (chain - 1) * chainStep */
         chainStep: 0.5,
         /** 整行清除 = 行数 * rowClear * 等级 */
@@ -39,8 +51,7 @@ export const TUNING = {
     input: {
         tapMaxMs: 420,
         tapMaxCellRatio: 0.45,
-        holdDelayMs: 250,
-        holdRepeatMs: 90,
+        softDropMs: 90,
         /** 单帧 dt 上限，防止切后台回来瞬移 */
         frameClampMs: 80,
         /** 按钮防连点间隔 */
@@ -49,8 +60,6 @@ export const TUNING = {
     rules: {
         requireTwoPieces: true,
         minGroupSize: 3,
-        /** 锁定后若有格子位于棋盘上方则判负（原型为静默丢弃） */
-        gameOverOnLockAboveTop: true,
         confirmRestart: true,
     },
     fx: {
@@ -139,7 +148,6 @@ export const TUNING = {
         maxRecords: 10,
         snapshotEveryLocks: 4,
         maxBytes: 30 * 1024,
-        speeds: [1, 2],
     },
     shadow: {
         sampleMs: 5000,

@@ -129,7 +129,7 @@ export class BoardView extends Component {
 
     async rebuild(model: BoardModel, animateMs = 0, opts: BoardViewOptions = {}): Promise<void> {
         const present = new Set<BlockData>();
-        let moved = false;
+        const falls: { block: BlockData; view: BlockView; r: number; c: number; motion: Tween<Node> }[] = [];
 
         for (let r = 0; r < model.rows; r++) {
             for (let c = 0; c < model.cols; c++) {
@@ -160,8 +160,11 @@ export class BoardView extends Component {
                         view.c = c;
                         if (animateMs > 0) {
                             Tween.stopAllByTarget(view.node);
-                            tween(view.node).to(animateMs / 1000, { position: new Vec3(x, y, 0) }, { easing: 'quadOut' }).start();
-                            moved = true;
+                            // 刚落定的格子可能仍在播放出现动画，补落时一起恢复到正常尺寸。
+                            const motion = tween(view.node).to(animateMs / 1000, {
+                                position: new Vec3(x, y, 0), scale: new Vec3(1, 1, 1),
+                            }, { easing: 'quadOut' }).start();
+                            falls.push({ block, view, r, c, motion });
                         } else {
                             view.node.setPosition(x, y, 0);
                         }
@@ -180,7 +183,15 @@ export class BoardView extends Component {
         }
 
         this.setFog(model, opts);
-        if (moved) await wait(animateMs);
+        if (falls.length === 0) return;
+        await wait(animateMs);
+        // 低帧率下计时器可能先于 tween 的最后一帧结束。下一轮判消前对齐落点。
+        for (const { block, view, r, c, motion } of falls) {
+            if (!view.isValid || this._views.get(block) !== view || view.r !== r || view.c !== c) continue;
+            motion.stop();
+            view.setCellPos(r, c, this._boardW, this._boardH, this._cell);
+            view.node.setScale(1, 1, 1);
+        }
     }
 
     private _keyOf(block: BlockData): string {
@@ -254,6 +265,7 @@ export class BoardView extends Component {
         const opacity = trail.getComponent(UIOpacity)!;
         Tween.stopAllByTarget(opacity);
         opacity.opacity = 235;
+        while (trail.children.length > 0 && trail.children.length < piece.width) instantiate(trail.children[0]).setParent(trail);
         trail.children.forEach((ray, column) => {
             const rows = piece.cells.filter(cell => cell.c === column).map(cell => cell.r);
             ray.active = rows.length > 0;
@@ -264,7 +276,7 @@ export class BoardView extends Component {
             const center = this.cellToLocal((startRow + endRow) / 2, piece.x + column);
             ray.setPosition(center);
             ray.getComponent(UITransform)!.setContentSize(this._cell * 0.44, (Math.abs(endRow - startRow) + 1) * this._cell);
-            ray.getComponent(Sprite)!.color = THEME.blockColors[piece.color];
+            ray.getComponent(Sprite)!.color = THEME.blockColors[piece.cells.find(p => p.c === column && p.r === Math.abs(edge))?.color ?? piece.color];
         });
         tween(opacity).to(0.23, { opacity: 0 }, { easing: 'quadIn' })
             .call(() => { trail.active = false; }).start();

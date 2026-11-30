@@ -3,9 +3,12 @@
  * 单条 ≤30KB；最近 10 局 FIFO（由 ReplayStore 负责）。
  */
 import { BoardModel } from './BoardModel';
+import { QueuePieceSource, type PieceSpec } from './PieceSource';
+import type { PieceThreshold } from './ProgressivePieces';
 import { SPECIAL_ORDER } from '../config/SpecialBlockTable';
 
 export interface ReplayPlacement {
+    cells?: PieceSpec['cells'];
     shape: number;
     color: number;
     rotation: number;
@@ -27,6 +30,7 @@ export interface ReplaySnapshot {
 
 export interface ReplayData {
     version: 1 | 2;
+    rules?: { version: 3; threshold: PieceThreshold };
     frames?: ReplayFrame[];
     /** 根据实玩末盘独立计算，用于发现增量遗漏或存储损坏。 */
     finalChecksum?: string;
@@ -118,12 +122,22 @@ export function isReplayData(value: unknown): value is ReplayData {
     if (!cols || (data.initialBoard.length > 0 && !validPattern(data.initialBoard))) return false;
     const integer = (n: number, low: number, high = Number.MAX_SAFE_INTEGER) =>
         Number.isSafeInteger(n) && n >= low && n <= high;
+    if (data.rules !== undefined && (data.version !== 2 || data.rules?.version !== 3 ||
+        !integer(data.rules.threshold?.score, 1) || !integer(data.rules.threshold?.locks, 1))) return false;
     if (!data.actions.every(action => {
         if (!action || !integer(action.lock, 0)) return false;
         if (action.t === 'revive') return data.version === 2;
         if (action.t === 'burst') return integer(action.level, 1, 3);
         if (action.t === 'talent') return integer(action.id, 1, 30);
-        return action.t === 'lock' && integer(action.shape, 0, 6) && integer(action.color, 0, 4)
+        if (action.t === 'lock' && (action.cells !== undefined || action.shape === -1)) {
+            if (!data.rules || action.shape !== -1) return false;
+            try {
+                QueuePieceSource.build(action, cols, 1, rows);
+                if (!action.cells.some(p => p.r === 0) || !action.cells.some(p => p.c === 0) ||
+                    action.cells.some(p => p.r < 0 || p.c < 0)) return false;
+            } catch { return false; }
+        }
+        return action.t === 'lock' && integer(action.shape, data.rules ? -1 : 0, 6) && integer(action.color, 0, 4)
             && integer(action.rotation, 0, 3) && integer(action.x, 0, cols - 1) && integer(action.y, -4, rows + 3);
     })) return false;
     if (!data.snapshots.every(s => s && integer(s.lock, 0) && Number.isFinite(s.score)
@@ -159,6 +173,7 @@ export class InputRecorder {
         readonly mode: string,
         private readonly initialBoard: string[],
         private readonly id: string,
+        private readonly threshold?: PieceThreshold,
     ) {}
 
     get locks(): number {
@@ -171,7 +186,9 @@ export class InputRecorder {
 
     recordLock(piece: ReplayPlacement): void {
         this._locks++;
-        this._actions.push({ t: 'lock', lock: this._locks, ...piece });
+        const placement = { ...piece };
+        if (piece.cells) placement.cells = piece.cells.map(p => ({ ...p }));
+        this._actions.push({ t: 'lock', lock: this._locks, ...placement });
     }
 
     recordBurst(level: number): void {
@@ -223,6 +240,7 @@ export class InputRecorder {
     finalize(score: number): ReplayData {
         return {
             version: 2,
+            rules: this.threshold ? { version: 3, threshold: { ...this.threshold } } : undefined,
             frames: this._frames.slice(),
             finalChecksum: replayChecksum(this._lastBoard ?? BoardModel.fromPattern(this.initialBoard), score, this._locks),
             id: this.id,

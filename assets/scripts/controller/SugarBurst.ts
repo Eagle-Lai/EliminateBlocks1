@@ -1,9 +1,8 @@
 /**
- * 糖爆：0.4s 慢动作 → 闪 3 次 → 清除 → 重力 → 再结算 → 归零。
+ * 糖爆：0.4s 慢动作 → 闪 3 次 → 清除 → 逐列下落 → 再结算 → 归零。
  * 不增加 lockCount、不免疫堆顶。
  */
 import { UIOpacity, Vec3, tween } from 'cc';
-import { applyGravity } from '../core/GravityResolver';
 import { applyBurst } from '../core/Simulator';
 import { SugarEnergy } from '../core/SugarEnergy';
 import { TUNING } from '../config/GameTuning';
@@ -49,7 +48,7 @@ export class SugarBurst {
 
         const target = color ?? SugarEnergy.targetColor(this.model);
         const radius = level >= 2 ? TUNING.sugar.burstRadius + run.mods.burstRadiusBonus : 0;
-        const removed = applyBurst(this.model, target, radius, blocks => run.recordCleared(blocks));
+        const removed = applyBurst(this.model, target, radius, blocks => run.recordCleared(blocks), run.mutation?.dir ?? 1);
         const bonus = Math.round(removed.length * 5 * level * run.mods.burstScoreMul * run.mods.scoreMul);
         this.score.add(bonus);
         this.view.hud?.setScore(this.score.score);
@@ -61,12 +60,11 @@ export class SugarBurst {
         run.goal?.onBurst(1);
         run.goal?.syncScore(this.score.score);
 
-        applyGravity(this.model, run.mutation?.dir ?? 1);
         const fogRows = run.mutation?.fogRows ?? 0;
         await this.view.board?.rebuild(this.model, TUNING.settle.dropMs, { fogRows });
         run.token.throwIfCancelled();
         this.presenter.prepare(run.config.specials);
-        await this.presenter.run(run, true);
+        await this.presenter.run(run, 'burst');
         run.token.throwIfCancelled();
         this.view.sugarRail?.setValue(0);
         run.deferredLocks = 0;

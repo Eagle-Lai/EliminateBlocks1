@@ -34,7 +34,7 @@ export class PieceModel {
         const p = new PieceModel();
         p.shapeIndex = this.shapeIndex;
         p.rotation = this.rotation;
-        p.cells = this.cells.map((c) => ({ r: c.r, c: c.c }));
+        p.cells = this.cells.map((c) => ({ ...c }));
         p.color = this.color;
         p.pid = this.pid;
         p.x = this.x;

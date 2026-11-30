@@ -17,10 +17,14 @@ import {
     game,
     Game,
 } from 'cc';
+import { CHAPTERS, LEVELS, levelById } from '../config/LevelTable';
 import { TUNING } from '../config/GameTuning';
-import { rotationCells } from '../core/PieceSource';
+import { drawStage, progressStage } from '../core/ProgressivePieces';
+import { rotateCellsClockwise } from '../config/PieceShapeTable';
+import { THEME } from '../config/ThemeConfig';
 import { HighlightView } from '../view/HighlightView';
 import { BoardModel } from '../core/BoardModel';
+import { settleFragments } from '../core/GravityResolver';
 import { PieceModel } from '../core/PieceModel';
 import { legalPose, dropYForPose } from '../core/CollisionService';
 import { tryRotate } from '../core/Rotator';
@@ -39,15 +43,16 @@ import { haptic } from '../service/HapticService';
 import { storage, StorageKey } from '../service/StorageService';
 import { assets } from '../service/AssetService';
 import { Logger } from '../utils/Logger';
-import { lastLockCell } from '../core/Simulator';
+import { lastLockCell, writePiece } from '../core/Simulator';
 import { FogVision } from '../core/FogVision';
 import type { ShadowState } from '../core/ShadowTrack';
 import { ColorPickerView } from '../view/ColorPickerView';
 import { GameFSM } from '../app/GameFSM';
 import { RunContext } from '../app/RunContext';
-import { starsFor, type RunConfig } from '../app/GameMode';
+import { endlessConfig, starsFor, type RunConfig } from '../app/GameMode';
 import { nav } from '../app/Navigator';
 import { RunBootstrapper } from './RunBootstrapper';
+import { TouchTutorial } from '../view/TouchTutorial';
 import { BoardInput } from './BoardInput';
 import { ResolvePresenter } from './ResolvePresenter';
 import { SugarBurst } from './SugarBurst';
@@ -77,6 +82,9 @@ export class GameController extends Component {
     private _sugarBurst!: SugarBurst;
     private _input: BoardInput | null = null;
 
+    private _tutorial: TouchTutorial | null = null;
+    private _tutorialRequested = false;
+
     private _fsm = new GameFSM();
     private _model!: BoardModel;
     private _score = new ScoreService();
@@ -86,6 +94,7 @@ export class GameController extends Component {
     private _piece: PieceModel | null = null;
     private _nextPiece: PieceModel | null = null;
     private _dropAcc = 0;
+    private _interval: number = TUNING.speed.startMs;
     private _pauseRequested = false;
     private _appHidden = false;
     private _resumeRevive: (() => void) | null = null;
@@ -117,22 +126,22 @@ export class GameController extends Component {
         this.relayout(this._layout);
         this._setBackground();
 
-        this._view.hud?.bind(() => this.requestPause(), () => this.requestRestart());
-        this._view.pad?.bind({
-            onMove: (dx) => this.tryMove(dx, 0),
-            onRotate: () => this.rotate(),
-            onDrop: () => this.hardDrop(),
+        this._tutorial?.destroy();
+        this._tutorial = new TouchTutorial(this._view, () => this._finishTutorial());
+        this._view.hud?.bind(() => this.requestPause(), () => this.requestRestart(), () => this.requestTutorial());
+        this._view.pad?.bind(() => {
+            if (this._fsm.state === 'tutorial') this._tutorial?.dropPracticePiece();
+            else this.hardDrop();
         });
         this._view.sugarRail?.bind(() => void this.tryBurst(), () => this.undo(), () => void this.tryHint());
         this._view.sugarRail?.setHintVisible(!!this._config.hint);
 
         this._input?.destroy();
-        this._input = new BoardInput(this._view.boardHost ?? this.node, this._view.board!, {
+        this._input = new BoardInput(this._view.node, () => this._view.board!.cell, {
             canInput: () => this._fsm.canAcceptInput(),
             gravityDir: () => this._run?.mutation?.dir ?? 1,
             onMove: (dx, dy) => this.tryMove(dx, dy),
             onRotate: () => this.rotate(),
-            onTapCell: () => void 0,
         });
         input.off(Input.EventType.KEY_DOWN, this._onKeyDown, this);
         game.off(Game.EVENT_HIDE, this._onAppHide, this);
@@ -148,19 +157,20 @@ export class GameController extends Component {
         if (!this._view || !this._model) return;
         this._view.board?.layout(this._model.cols, this._model.rows, layout.cell);
         this._view.piece?.layout(layout.cell, layout.boardW, layout.boardH);
-        this._view.applyLayout(layout);
+        this._view.applyLayout(this._config.basicRules ? { ...layout, boardCenterX: 0 } : layout);
+        if (this._tutorial?.root.active) this._tutorial.layout(layout);
         if (this._run) {
             void this._view.board?.rebuild(this._model, 0, this._fogOpts());
-            this.syncPiece();
+            if (!this._tutorial?.root.active) this.syncPiece();
         }
     }
 
     private _setBackground(): void {
         const request = ++this._backgroundRequest;
         const view = this._view;
-        const chapter = this._config.levelId ? Math.ceil(this._config.levelId / 20) : 1;
-        const bundle = this._config.mode === 'daily' ? 'daily' : `ch${chapter}`;
-        const path = this._config.mode === 'daily' ? 'bg_daily' : `bg_ch${chapter}`;
+        const chapter = CHAPTERS[(levelById(this._config.levelId ?? 1)?.chapter ?? 1) - 1];
+        const bundle = this._config.mode === 'daily' ? 'daily' : chapter.bundle;
+        const path = this._config.mode === 'daily' ? 'bg_daily' : chapter.background;
         assets.loadSpriteFrameFromBundle(bundle, path).then((sf) => {
             if (!sf || request !== this._backgroundRequest || view !== this._view ||
                 !isValid(this, true) || !isValid(view, true)) return;
@@ -172,6 +182,8 @@ export class GameController extends Component {
     async startRun(config: RunConfig = this._config): Promise<void> {
         if (this._run) this._run.cancel();
         this._resumeRevive = null;
+        this._tutorial?.close();
+        this._tutorialRequested = !storage.getBool(StorageKey.TouchTutorialSeen);
         this._fsm.force('ready');
         this._input?.cancel();
         this._clearHints();
@@ -217,10 +229,11 @@ export class GameController extends Component {
         this._view.hud?.setProgress(0);
         this._view.hud?.setBest(this._best);
         this._setTitle(run);
-        this._view.hud?.setGoal(!!run.goal, run.goal?.text(), run.goal?.progressText());
+        this._view.hud?.setBasicLayout(!!config.basicRules);
+        this._view.sugarRail?.setSugarVisible(config.sugar, !!config.hint);
+        this._view.hud?.showRunGoal(run);
         this._view.pad?.setEnabled(false);
         this._view.sugarRail?.setUndoEnabled(false);
-        this._view.sugarRail?.setHintVisible(!!config.hint);
         if (this._view.shadowBar) this._view.shadowBar.node.active = config.shadow;
         this._view.sugarRail?.setValue(0);
         this._view.sugarRail?.setTalentCount(0);
@@ -253,7 +266,29 @@ export class GameController extends Component {
         this._locking = false;
         this._dropAcc = 0;
         this.spawnNext(retryPiece);
-        if (this._pauseRequested) this.requestPause();
+        if (this._pauseRequested || this._appHidden) this.requestPause();
+        else if (this._tutorialRequested) this.requestTutorial();
+    }
+
+    requestTutorial(): void {
+        if (this._fsm.state === 'resolving') {
+            this._tutorialRequested = true;
+            return;
+        }
+        if (!this._tutorial || !this._piece || !this._fsm.canAcceptInput()) return;
+        this._tutorialRequested = false;
+        this._fsm.transition('tutorial');
+        this._input?.cancel();
+        this._tutorial.open();
+        this._tutorial.layout(this._layout);
+    }
+
+    private _finishTutorial(): void {
+        if (this._fsm.state !== 'tutorial') return;
+        this._tutorial?.close();
+        storage.set(StorageKey.TouchTutorialSeen, true);
+        this._view.pad?.setEnabled(true);
+        this._fsm.transition('playing');
     }
 
     private _clearHints(): void {
@@ -264,19 +299,23 @@ export class GameController extends Component {
     private spawnNext(retryPiece?: PieceModel): void {
         const run = this._run;
         if (!run || run.cancelled) return;
-        const piece = retryPiece ?? this._nextPiece ?? this._source.next();
-        if (!retryPiece) this._nextPiece = this._source.next();
+        const stage = progressStage(run.config, this._score.score, run.lockCount, run.goal?.ratio ?? 0);
+        const draw = () => this._source.next(run.config.threshold
+            ? drawStage(run.config.threshold, this._score.score, run.lockCount, stage) : -1);
+        const piece = retryPiece ?? this._nextPiece ?? draw();
+        if (!retryPiece) {
+            this._nextPiece = null;
+            this._interval = (run.config.mode === 'endless' ? this._level.dropIntervalMs : TUNING.speed.shortMs[stage])
+                * run.mods.dropIntervalMul;
+        }
         if (!piece) {
             this._fail('步数用尽');
             return;
         }
         const dir = run.mutation?.dir ?? 1;
-        piece.rotation = 0;
-        piece.cells = piece.cells.map((c) => ({ r: c.r, c: c.c }));
         // 出牌源已为无尽/关卡居中，并保留残局指定的初始列。
         piece.y = dir === 1 ? 0 : this._model.rows - 1;
         this._piece = piece;
-        this._mirrorColor = run.mutation?.params.independentColor ? run.rng.int(run.config.colorCount) : piece.color;
         if (!retryPiece) run.pieces++;
 
         const valid = () => legalPose(this._model, piece.cells, piece.x, piece.y, run.mutation);
@@ -295,6 +334,8 @@ export class GameController extends Component {
             this._fail('堆到顶了', true, piece);
             return;
         }
+        if (!this._nextPiece && this._source.remaining > 0) this._nextPiece = draw();
+        this._mirrorColor = run.mutation?.params.independentColor ? run.rng.int(run.config.colorCount) : piece.color;
         if (run.mutation?.fogRows) this._view.board?.setFog(this._model, this._fogOpts(piece.color));
         this._view.hud?.setNext(this._nextPiece, this._frames);
         this.syncPiece();
@@ -329,7 +370,7 @@ export class GameController extends Component {
         if (run.mutation && run.mutation.mirrors > 0) {
             mirrorX = run.mutation.mirrorOf(piece.cells, piece.x, this._model.cols).x;
         }
-        this._view.piece?.sync(piece, ghostY, dir, mirrorX, this._mirrorColor);
+        this._view.piece?.sync(piece, ghostY, dir, mirrorX, run.mutation?.params.independentColor ? this._mirrorColor : undefined);
     }
 
     private tryMove(dx: number, dy: number): boolean {
@@ -364,23 +405,28 @@ export class GameController extends Component {
         const run = this._run;
         if (!piece || !run || !this._fsm.canAcceptInput()) return;
         const targetY = dropYForPose(this._model, piece.cells, piece.x, piece.y, run.mutation);
+        const inputY = piece.y;
         const fell = targetY !== piece.y;
         if (fell) {
             this._view.board?.showDropTrail(piece, targetY);
             piece.y = targetY;
             this.syncPiece();
         }
-        void this.lock(fell);
+        void this.lock(fell, inputY);
     }
 
     update(dt: number): void {
+        if (this._fsm.state === 'tutorial') {
+            if (!this._appHidden) this._tutorial?.update(Math.min(dt * 1000, TUNING.input.frameClampMs));
+            return;
+        }
         if (!this._fsm.canAcceptInput() || !this._piece) return;
         const run = this._run;
         if (!run) return;
         const clamped = Math.min(dt * 1000, TUNING.input.frameClampMs);
         this._dropAcc += clamped;
         this._elapsed += clamped;
-        const interval = this._level.dropIntervalMs * run.mods.dropIntervalMul;
+        const interval = this._input?.softDropping ? Math.min(this._interval, TUNING.input.softDropMs) : this._interval;
         if (this._dropAcc >= interval) {
             this._dropAcc = 0;
             this.stepDown();
@@ -417,7 +463,7 @@ export class GameController extends Component {
         }
     }
 
-    private async lock(hardDropped = false): Promise<void> {
+    private async lock(hardDropped = false, inputY = this._piece?.y): Promise<void> {
         const run = this._run;
         const piece = this._piece;
         if (!run || !piece || this._fsm.state !== 'playing' || this._locking) return;
@@ -427,6 +473,7 @@ export class GameController extends Component {
         this._view.sugarRail?.setHintVisible(false);
         if (run.mods.undoCharges > this._undoUsed) {
             this._undoRun = this._captureRun(run, piece);
+            this._undoRun.piece.y = inputY ?? piece.y;
             this._undoSnapshot = captureUndo(this._model, this._score, this._level, run);
         }
         this._input?.cancel();
@@ -435,30 +482,28 @@ export class GameController extends Component {
         this._piece = null;
         this._view.piece?.setVisible(false);
         this._dropAcc = 0;
-        run.lockCount++;
-        if (TUNING.rules.gameOverOnLockAboveTop && run.shieldsUsed < run.mods.shieldCharges &&
-            piece.cells.some(c => !this._model.inBounds(piece.y + dir * c.r, piece.x + c.c))) {
+        const outside = () => piece.cells.some(c => !this._model.inBounds(piece.y + dir * c.r, piece.x + c.c));
+        if (outside() && run.shieldsUsed < run.mods.shieldCharges) {
             this._useShield(run, dir);
             piece.y = dropYForPose(this._model, piece.cells, piece.x, piece.y, run.mutation);
         }
-        run.recorder?.recordLock({ shape: piece.shapeIndex, color: piece.color, rotation: piece.rotation, x: piece.x, y: piece.y });
-
-        let overflow = false;
-        for (const cell of piece.cells) {
-            const r = dir === 1 ? piece.y + cell.r : piece.y - cell.r;
-            if (r < 0 || r >= this._model.rows) {
-                overflow = true;
-                continue;
-            }
-            this._model.set(r, piece.x + cell.c, { type: piece.color, pid: piece.pid });
+        if (outside()) {
+            if (run.goal?.done) await this._complete(run);
+            else this._fail(dir === 1 ? '堆到顶了' : '触顶了', true, piece);
+            return;
         }
+        run.lockCount++;
+        run.recorder?.recordLock({ shape: piece.shapeIndex, color: piece.color, cells: piece.shapeIndex === -1 ? piece.cells.map(p => ({ ...p, color: p.color! })) : undefined,
+            rotation: piece.rotation, x: piece.x, y: piece.y });
+
+        writePiece(this._model, piece.cells, piece.x, piece.y, piece.color, piece.pid, dir);
         if (run.mutation && run.mutation.mirrors > 0) {
             const mirrored = run.mutation.mirrorOf(piece.cells, piece.x, this._model.cols);
             for (const cell of mirrored.cells) {
                 const r = dir === 1 ? piece.y + cell.r : piece.y - cell.r;
                 if (r < 0 || r >= this._model.rows) continue;
                 if (!this._model.get(r, mirrored.x + cell.c)) {
-                    this._model.set(r, mirrored.x + cell.c, { type: this._mirrorColor, pid: -2 * piece.pid - 1 });
+                    this._model.set(r, mirrored.x + cell.c, { type: run.mutation.params.independentColor ? this._mirrorColor : cell.color ?? piece.color, pid: -2 * piece.pid - 1 });
                 }
             }
         }
@@ -468,11 +513,6 @@ export class GameController extends Component {
         try {
             await this._view.board?.rebuild(this._model, 0, this._fogOpts(piece.color));
             if (run.cancelled) return;
-            if (overflow && TUNING.rules.gameOverOnLockAboveTop) {
-                if (run.goal?.done) await this._complete(run);
-                else this._fail(dir === 1 ? '堆到顶了' : '触顶了', true);
-                return;
-            }
             await this._settle(run, piece);
             if (!run.cancelled && !this._fsm.isOver) this._nextTurn();
         } catch (err) {
@@ -485,15 +525,16 @@ export class GameController extends Component {
     private _setTitle(run: RunContext): void {
         const cfg = run.config;
         const daily = cfg.mode === 'daily';
-        const theme = cfg.levelId ? Math.ceil(cfg.levelId / 20) : daily ? 4 : 5;
-        const title = daily ? cfg.title + ' · 余 ' + run.movesLeft + ' 步' : cfg.title;
+        const level = cfg.levelId ? levelById(cfg.levelId) : null;
+        const theme = level ? CHAPTERS[level.chapter - 1].theme : daily ? 4 : 5;
+        const title = cfg.basicRules && cfg.levelId === 1 && run.lockCount === 0 ? '第 1 关 · 对准落点后直落' : cfg.title;
         this._view.hud?.setTitle(title, theme);
     }
 
     private _refreshProgress(run: RunContext): void {
-        if (run.config.mode === 'daily') this._setTitle(run);
+        if (run.config.basicRules && run.config.levelId === 1) this._setTitle(run);
         run.goal?.syncScore(this._score.score);
-        this._view.hud?.setGoal(!!run.goal, run.goal?.text(), run.goal?.progressText());
+        this._view.hud?.showRunGoal(run);
         this._view.hud?.setScore(this._score.score);
         this._view.hud?.setProgress(this._level.progress(this._score.score));
         this._view.sugarRail?.setValue(run.sugar.value);
@@ -533,7 +574,7 @@ export class GameController extends Component {
                 run.token.throwIfCancelled();
                 if (event.type === 'backflowFlush' || event.type === 'frostRain' || (event.type === 'magnet' && event.shifted)) {
                     this._presenter.prepare(run.config.specials && event.type !== 'frostRain', anchor, piece.color);
-                    const after = await this._presenter.run(run, event.type === 'backflowFlush');
+                    const after = await this._presenter.run(run, event.type);
                     run.token.throwIfCancelled();
                     removed += after.removedCells;
                     chainSum += after.chainSum;
@@ -630,19 +671,26 @@ export class GameController extends Component {
         const dialog = await UIManager.instance?.open<DialogView>('dialog');
         if (this._run !== run) return;
         if (!dialog) { nav.toHome(); return; }
+        const level = run.config.mode === 'level' ? levelById(run.config.levelId!) : null;
+        const next = level && levelById(level.id + 1);
         this._showResult(dialog, run, baseCoins, {
             tag: run.config.mode === 'daily' ? '每日挑战' : '关卡结算',
             title: stars === 3 ? '完美通关' : '通关成功',
             score: String(this._score.score),
-            subtitle: `等级 ${this._level.level} · 消除 ${run.rowsCleared} 行 · 步数 ${run.lockCount}${saved ? '' : ' · 记录保存失败'}`,
+            subtitle: (run.config.mode === 'daily' ? `消除 ${run.goal!.cleared} 格 · 用了 ${run.lockCount} 步` :
+                run.config.basicRules ? `消除 ${run.goal!.cleared} 格` :
+                `等级 ${this._level.level} · 消除 ${run.rowsCleared} 行 · 步数 ${run.lockCount}`) + (saved ? '' : ' · 记录保存失败'),
             stars,
             buttons: [
                 {
-                    text: run.config.mode === 'level' && (run.config.levelId ?? 120) < 120 ? '下一关' : '返回',
+                    text: next ? '下一关' : level ? '返回选关' : '返回',
                     kind: 'primary',
                     onClick: () => {
-                        if (run.config.mode === 'level' && run.config.levelId && run.config.levelId < 120) {
-                            return nav.startLevel(run.config.levelId + 1);
+                        if (next) {
+                            return nav.startLevel(next.id);
+                        } else if (level) {
+                            UIManager.instance?.close('dialog');
+                            nav.toChapter(level.chapter);
                         } else if (run.config.mode === 'daily') {
                             UIManager.instance?.close('dialog');
                             nav.toDaily();
@@ -661,11 +709,11 @@ export class GameController extends Component {
         let busy = false;
         let claimed = false;
         const current = () => this._run === run && isValid(this, true);
-        const leave = async (action: () => void, offerInterstitial: boolean) => {
+        const leave = async (action: () => void) => {
             if (busy || !current()) return;
             busy = true;
             dialog.setActionsEnabled(false);
-            if (offerInterstitial) await platform.ads.leaveResult(run.rewardAdShown);
+            await platform.ads.leaveResult(run.rewardAdShown);
             if (!current()) return;
             try { await action(); }
             catch (err) { Logger.warn('GameController', '结算页跳转失败', err); }
@@ -692,8 +740,7 @@ export class GameController extends Component {
             void UIManager.instance?.toast(claimed ? `已额外领取 ${extra} 金币` : '未获得额外金币');
         };
         dialog.show({ ...opts,
-            onReplay: opts.onReplay ? () => void leave(opts.onReplay, false) : undefined,
-            buttons: opts.buttons.map(button => ({ ...button, onClick: () => void leave(button.onClick, true) })),
+            buttons: opts.buttons.map(button => ({ ...button, onClick: () => void leave(button.onClick) })),
             reward: extra > 0 && platform.ads.ready('bonus')
                 ? { text: `看视频额外领 ${extra} 金币`, onClick: () => void claim() } : undefined,
         });
@@ -702,7 +749,7 @@ export class GameController extends Component {
     private _saveLevel(id: number, stars: number): number {
         const data = storage.levelProgress();
         data.stars[id] = Math.max(data.stars[id] ?? 0, stars);
-        data.unlocked = Math.max(data.unlocked, Math.min(120, id + 1));
+        data.unlocked = Math.max(data.unlocked, Math.min(LEVELS.length, id + 1));
         storage.setJson(StorageKey.LevelStars, data);
         const reward = stars * 5;
         if (reward > 0) storage.set(StorageKey.Coins, storage.getNumber(StorageKey.Coins) + reward);
@@ -710,6 +757,10 @@ export class GameController extends Component {
     }
 
     private _saveRun(run: RunContext): void {
+        if (run.config.mode === 'endless') {
+            platform.leaderboard.record(this._score.score);
+            platform.syncLeaderboard();
+        }
         run.recorder?.recordFrame(this._model, this._score.score);
         const record = run.recorder?.finalize(this._score.score);
         if (record) replayStore.save(record);
@@ -745,7 +796,6 @@ export class GameController extends Component {
         const dialog = await UIManager.instance?.open<DialogView>('dialog');
         if (run.cancelled || this._run !== run) return;
         if (!dialog) { this._finishFailure(run, reason); return; }
-        const rows = Math.min(this._model.rows, WECHAT_ADS.revive.clearRows);
         let chosen = false;
         const choose = async (watch: boolean) => {
             if (chosen || run.cancelled || this._run !== run) return;
@@ -759,7 +809,18 @@ export class GameController extends Component {
                     run.adRevives++;
                     run.recorder?.recordFrame(this._model, this._score.score);
                     run.recorder?.recordRevive();
-                    this._model.clearRows(Array.from({ length: rows }, (_, i) => this._model.rows - 1 - i));
+                    const board = this._model;
+                    const dir = run.mutation?.dir ?? 1;
+                    const spawnRow = dir === 1 ? 0 : board.rows - 1;
+                    let remaining = Math.ceil(board.blockCount() / 2);
+                    for (let r = spawnRow; r >= 0 && r < board.rows && remaining > 0; r += dir) {
+                        for (let c = 0; c < board.cols && remaining > 0; c++) {
+                            if (!board.get(r, c)) continue;
+                            board.set(r, c, null);
+                            remaining--;
+                        }
+                    }
+                    settleFragments(board, dir);
                     run.recorder?.recordFrame(this._model, this._score.score);
                     this._undoSnapshot = null;
                     this._undoRun = null;
@@ -782,7 +843,7 @@ export class GameController extends Component {
             Logger.warn('GameController', '复活失败', err);
             this._finishFailure(run, reason);
         });
-        dialog.show({ title: reason, subtitle: `看完视频清除底部 ${rows} 行，继续本局`, buttons: [
+        dialog.show({ title: reason, subtitle: '看完视频清除一半方块，继续本局', buttons: [
             { text: '看视频复活', onClick: () => select(true) },
             { text: '直接结算', onClick: () => select(false) },
         ] });
@@ -801,26 +862,28 @@ export class GameController extends Component {
             try { this._saveRun(run); }
             catch (err) { Logger.error('GameController', '结算记录保存失败', err); }
         }
-        void (async () => {
-            const dialog = await UIManager.instance?.open<DialogView>('dialog');
-            if (this._run !== run) return;
-            if (!dialog) { nav.toHome(); return; }
-            this._showResult(dialog, run, 0, {
-                onReplay: run?.config.mode === 'endless' && replayStore.best() ? () => {
-                    UIManager.instance?.close('dialog');
-                    UIManager.instance?.close('gameScreen');
-                    nav.openReplay();
-                } : undefined,
-                tag: '本局结束',
-                title: reason,
-                score: String(this._score.score),
-                subtitle: `等级 ${this._level.level} · 消除 ${run?.rowsCleared ?? 0} 行`,
-                buttons: [
-                    { text: '再来一局', kind: 'primary', onClick: () => { UIManager.instance?.close('dialog'); void this.startRun(this._config); } },
-                    { text: '返回首页', kind: 'secondary', onClick: () => { UIManager.instance?.close('dialog'); nav.toHome(); } },
-                ],
-            });
-        })();
+        void this._showFailureResult(run, reason);
+    }
+
+    private async _showFailureResult(run: RunContext, reason: string): Promise<void> {
+        if (this._run !== run || !isValid(this, true)) return;
+        const dialog = await UIManager.instance?.open<DialogView>('dialog');
+        if (this._run !== run) return;
+        if (!dialog) { nav.toHome(); return; }
+        this._showResult(dialog, run, 0, {
+            leaderboard: run.config.mode === 'endless' ? {
+                text: '全服排行', onClick: () => nav.openLeaderboard(() => void this._showFailureResult(run, reason)),
+            } : undefined,
+            tag: '本局结束',
+            title: reason,
+            score: String(this._score.score),
+            subtitle: run.config.mode === 'daily' ? `消除 ${run.goal!.cleared} 格 · 用了 ${run.lockCount} 步` :
+                run.config.basicRules ? `消除 ${run.goal!.cleared} 格 · 0 星` : `等级 ${this._level.level} · 消除 ${run?.rowsCleared ?? 0} 行`,
+            buttons: [
+                { text: '再来一局', kind: 'primary', onClick: () => { UIManager.instance?.close('dialog'); this.restartRun(); } },
+                { text: '返回首页', kind: 'secondary', onClick: () => { UIManager.instance?.close('dialog'); nav.toHome(); } },
+            ],
+        });
     }
 
     private async tryBurst(): Promise<void> {
@@ -877,7 +940,8 @@ export class GameController extends Component {
             void UIManager.instance?.toast('今天的提示已使用');
             return;
         }
-        const cells = rotationCells(hint.shape, hint.rotation);
+        let cells = piece.cells;
+        for (let i = 0; i < (4 + hint.rotation - piece.rotation) % 4; i++) cells = rotateCellsClockwise(cells);
         const dir = run.mutation?.dir ?? 1;
         const startY = dir === 1 ? 0 : this._model.rows - 1;
         const prefab = assets.getPrefab('prefabs/game/Highlight');
@@ -914,9 +978,11 @@ export class GameController extends Component {
             this._highlightNodes.push(node);
             const pos = this._view.board?.cellToLocal(y + dir * cell.r, hint.x + cell.c);
             node.setPosition(pos ?? new Vec3(0, 0, 0));
-            node.getComponent(HighlightView)?.flash(TUNING.daily.hintMs);
+            const highlight = node.getComponent(HighlightView);
+            if (highlight?.border) highlight.border.color = THEME.blockColors[cell.color ?? piece.color];
+            highlight?.flash(TUNING.daily.hintMs);
         }
-        this.scheduleOnce(() => this._clearHints(), TUNING.daily.hintMs / 1000 + 0.2);
+        this.scheduleOnce(() => { if (!run.cancelled) this._clearHints(); }, TUNING.daily.hintMs / 1000 + 0.2);
         storage.set(StorageKey.Coins, coins - cost);
         replayStore.markHintUsed();
         audio.play('ui_hint');
@@ -928,7 +994,7 @@ export class GameController extends Component {
             piece: piece.clone(), next: this._nextPiece?.clone(), source: this._source.capture(),
             rng: run.rng.getState(), goal: run.goal?.snapshot(), recorder: run.recorder?.capture(),
             talents: run.talents.capture(), mutation: run.mutation?.capture(), pieces: run.pieces,
-            mirrorColor: this._mirrorColor, shields: run.shieldsUsed, stones: run.stoneCleared,
+            interval: this._interval, mirrorColor: this._mirrorColor, shields: run.shieldsUsed, stones: run.stoneCleared,
             skippedCoins: run.talents.skipCoins, bursts: run.burstsUsed,
         };
     }
@@ -963,11 +1029,9 @@ export class GameController extends Component {
         run.stoneCleared = before.stones;
         run.burstsUsed = before.bursts;
         run.pieces = before.pieces;
+        this._interval = before.interval;
         this._mirrorColor = before.mirrorColor;
         this._piece = before.piece;
-        const dir = run.mutation?.dir ?? 1;
-        const startY = dir === 1 ? 0 : this._model.rows - 1;
-        if (legalPose(this._model, before.piece.cells, before.piece.x, startY, run.mutation)) before.piece.y = startY;
         this._nextPiece = before.next ?? null;
         this._dropAcc = 0;
         this._view.clearScoreStars();
@@ -1013,12 +1077,17 @@ export class GameController extends Component {
         this._view.pad?.setEnabled(true);
         this._fsm.force('playing');
         this._dropAcc = 0;
+        if (this._tutorialRequested) this.requestTutorial();
+    }
+
+    private restartRun(): void {
+        void this.startRun(this._config.mode === 'endless' ? endlessConfig(Date.now()) : this._config);
     }
 
     requestRestart(): void {
         if (!this._fsm.canAcceptInput()) return;
         if (this._score.score <= 0 || !TUNING.rules.confirmRestart) {
-            void this.startRun(this._config);
+            this.restartRun();
             return;
         }
         const run = this._run;
@@ -1031,7 +1100,7 @@ export class GameController extends Component {
                 title: '重新开始？',
                 subtitle: '当前进度会清空',
                 buttons: [
-                    { text: '确认重开', kind: 'primary', onClick: () => { UIManager.instance?.close('dialog'); void this.startRun(this._config); } },
+                    { text: '确认重开', kind: 'primary', onClick: () => { UIManager.instance?.close('dialog'); this.restartRun(); } },
                     { text: '继续游戏', kind: 'secondary', onClick: () => { UIManager.instance?.close('dialog'); this.resume(); } },
                 ],
             });
@@ -1071,6 +1140,10 @@ export class GameController extends Component {
 
     private _onAppHide(): void {
         this._appHidden = true;
+        if (this._fsm.state === 'tutorial') {
+            this._tutorial?.cancelTouch();
+            return;
+        }
         if (this._fsm.isOver) return;
         if (this._fsm.state === 'playing') this.requestPause();
         else if (this._run && !this._run.cancelled && this._fsm.state !== 'paused') this._pauseRequested = true;
@@ -1083,6 +1156,7 @@ export class GameController extends Component {
         game.off(Game.EVENT_HIDE, this._onAppHide, this);
         game.off(Game.EVENT_SHOW, this._onAppShow, this);
         this._input?.destroy();
+        this._tutorial?.destroy();
         if (this._run) this._run.cancel();
         this._run = null;
     }

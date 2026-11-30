@@ -13,8 +13,18 @@ export interface GoalDef {
     color?: number;
 }
 
+export interface TrackedGoal {
+    type: GoalType | 'cells' | 'dual';
+    target: number;
+    color?: number;
+    /** 双目标的 target 是格数，scoreTarget 是分数。 */
+    scoreTarget?: number;
+}
+
 export interface GoalSnapshot {
-    type: GoalType;
+    type: TrackedGoal['type'];
+    cleared: number;
+    score: number;
     target: number;
     value: number;
     ratio: number;
@@ -26,12 +36,12 @@ const COLOR_NAMES = ['草莓', '蜜橙', '青柠', '汽水', '葡萄'];
 export class GoalTracker {
     private _value = 0;
     private _score = 0;
-    private _done = false;
+    private _cleared = 0;
 
-    constructor(readonly goal: GoalDef) {}
+    constructor(readonly goal: TrackedGoal) {}
 
     get value(): number {
-        return this._value;
+        return this.goal.type === 'cells' || this.goal.type === 'dual' ? this._cleared : this._value;
     }
 
     get target(): number {
@@ -39,24 +49,26 @@ export class GoalTracker {
     }
 
     get done(): boolean {
-        return this._done || this._value >= this.goal.target;
+        return this.value >= this.target &&
+            (this.goal.type !== 'dual' || this.score >= this.goal.scoreTarget!);
     }
 
     get ratio(): number {
         if (this.goal.target <= 0) return 1;
-        return Math.max(0, Math.min(1, this._value / this.goal.target));
+        const primary = this.value / this.target;
+        return Math.max(0, Math.min(1, primary, this.goal.type === 'dual' ? this.score / this.goal.scoreTarget! : 1));
     }
 
     reset(): void {
         this._value = 0;
         this._score = 0;
-        this._done = false;
+        this._cleared = 0;
     }
 
     restore(snapshot: GoalSnapshot): void {
         this._value = snapshot.value;
-        this._done = snapshot.done;
-        if (this.goal.type === 'score') this._score = this._value;
+        this._cleared = snapshot.cleared;
+        this._score = snapshot.score;
     }
 
     /** 同步总分（score 目标用） */
@@ -65,12 +77,15 @@ export class GoalTracker {
         if (this.goal.type === 'score') this._value = score;
     }
 
+    get cleared(): number { return this._cleared; }
+
     get score(): number {
         return this._score;
     }
 
     /** 一次消除：统计颜色格与石块 */
     onPop(removed: readonly BlockData[], stoneDamageBonus = 0): void {
+        this._cleared += removed.length;
         if (this.goal.type === 'color') {
             const color = this.goal.color ?? 0;
             for (const b of removed) {
@@ -100,10 +115,21 @@ export class GoalTracker {
         return {
             type: this.goal.type,
             target: this.goal.target,
-            value: this.goal.type === 'score' ? this._score : this._value,
+            value: this.value,
+            score: this.score,
+            cleared: this.cleared,
             ratio: this.ratio,
             done: this.done,
         };
+    }
+
+    levelLines(): string[] {
+        const { type, target, scoreTarget } = this.goal;
+        const cells = this.cleared >= target ? `已完成 · 消除 ${target} 格` : `还需消除 ${target - this.cleared} 格`;
+        if (type === 'cells') return [cells];
+        const threshold = type === 'dual' ? scoreTarget! : target;
+        const score = `${this.score >= threshold ? '已完成 · ' : ''}得分 ${this.score.toLocaleString('en-US')} / ${threshold.toLocaleString('en-US')}`;
+        return type === 'dual' ? [cells, score] : [score];
     }
 
     /** HUD 文案："目标 3200" / "消 8 行" / "清 12 个蜜橙" / "造 4 个特殊糖" / "糖爆 2 次" / "清 10 块霜石" */

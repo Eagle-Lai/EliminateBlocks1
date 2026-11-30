@@ -2,31 +2,33 @@
  * 三种模式的配置入口：无尽 / 关卡 / 每日残局。
  * 只产出数据，不碰引擎。
  */
-import type { GoalDef } from '../core/GoalTracker';
+import type { DailyPuzzleData } from '../core/DailyPuzzle';
+import type { TrackedGoal } from '../core/GoalTracker';
 import type { PieceSpec } from '../core/PieceSource';
 import type { MutationTier } from '../config/MutationTable';
 import { TUNING } from '../config/GameTuning';
 
-export type GameModeKind = 'endless' | 'level' | 'daily' | 'replay';
+import { selectThreshold, type PieceThreshold } from '../core/ProgressivePieces';
+
+export type GameModeKind = 'endless' | 'level' | 'daily';
 
 export interface LevelLike {
+    threshold?: PieceThreshold;
     id: number;
     chapter: number;
     slot: number;
     name: string;
-    mutationId: number;
-    tier: MutationTier;
-    goalType: 'score' | 'rows' | 'color' | 'special' | 'burst' | 'stone';
+    goalType: 'score' | 'cells' | 'dual';
+    scoreTarget?: number;
+    opening: { colors: number; board: string[]; prefix: PieceSpec[] };
     target: number;
-    goalColor?: number;
     star2: number;
     star3: number;
     seed: number;
-    stoneSeed?: number;
-    stoneCount?: number;
 }
 
 export interface RunConfig {
+    threshold?: PieceThreshold;
     mode: GameModeKind;
     seed: number;
     levelId?: number;
@@ -44,7 +46,9 @@ export interface RunConfig {
     /** 是否采样影子 */
     shadow: boolean;
     /** 关卡/残局目标 */
-    goal?: GoalDef;
+    goal?: TrackedGoal;
+    basicRules?: boolean;
+    piecePrefix?: PieceSpec[];
     /** 残局步数上限 */
     moveLimit?: number;
     /** 初始盘面（字符画） */
@@ -75,6 +79,7 @@ export interface LevelResult {
 export function endlessConfig(seed: number): RunConfig {
     return {
         mode: 'endless',
+        threshold: selectThreshold(seed, TUNING.progressive.endless),
         seed,
         mutations: [],
         mutationTier: 'light',
@@ -91,47 +96,46 @@ export function endlessConfig(seed: number): RunConfig {
 export function levelConfig(level: LevelLike): RunConfig {
     return {
         mode: 'level',
+        threshold: level.threshold ?? selectThreshold(level.seed, level.target <= (level.goalType === 'score' ? 400 : 20) ? TUNING.progressive.short : TUNING.progressive.standard),
         seed: level.seed,
         levelId: level.id,
-        mutations: level.mutationId > 0 ? [level.mutationId] : [],
-        mutationTier: level.tier,
-        specials: true,
-        sugar: true,
-        talents: true,
+        mutations: [],
+        mutationTier: 'light',
+        basicRules: true,
+        specials: false,
+        sugar: false,
+        talents: false,
+        initialBoard: level.opening.board,
+        piecePrefix: level.opening.prefix,
         shadow: false,
         goal: {
             type: level.goalType,
             target: level.target,
-            color: level.goalColor,
+            scoreTarget: level.scoreTarget,
         },
-        colorCount: TUNING.board.colorCount,
+        colorCount: level.opening.colors,
         minGroupSize: TUNING.rules.minGroupSize,
         title: level.name,
         star2: level.star2,
         star3: level.star3,
-        stoneSeed: level.stoneSeed,
-        stoneCount: level.goalType === 'stone' ? (level.stoneCount ?? level.target + 2) : 0,
     };
 }
 
-export function dailyConfig(puzzle: {
-    id: number;
-    moveLimit: number;
-    goal: GoalDef;
-    board: string[];
-    queue: PieceSpec[];
-    mutationId?: number;
-    hint?: { shape: number; rotation: number; x: number };
-}, puzzleYear = new Date().getFullYear()): RunConfig {
+export function dailyConfig(
+    puzzle: Pick<DailyPuzzleData, 'id' | 'moveLimit' | 'goal' | 'board' | 'queue'> & { hint?: DailyPuzzleData['hint']; threshold?: PieceThreshold },
+    puzzleYear = new Date().getFullYear(),
+): RunConfig {
     return {
         mode: 'daily',
+        threshold: puzzle.threshold ?? selectThreshold(puzzle.id, TUNING.progressive.short),
         seed: puzzle.id * 104729,
         dailyId: puzzle.id,
         dailyYear: puzzleYear,
-        mutations: puzzle.mutationId ? [puzzle.mutationId] : [],
-        mutationTier: 'standard',
-        specials: true,
-        sugar: true,
+        mutations: [],
+        basicRules: true,
+        mutationTier: 'light',
+        specials: false,
+        sugar: false,
         talents: false,
         shadow: false,
         goal: puzzle.goal,
@@ -146,7 +150,7 @@ export function dailyConfig(puzzle: {
 }
 
 /** 星级：score 目标按 1.4 / 2.0 倍；其他目标按 base*m 的 1.2 / 1.8 倍（由关卡表预先算好） */
-export function starsFor(score: number, goal: GoalDef, star2: number, star3: number): number {
+export function starsFor(score: number, goal: TrackedGoal, star2: number, star3: number): number {
     if (score >= star3) return 3;
     if (score >= star2) return 2;
     if (goal.type === 'score') return score >= goal.target ? 1 : 0;

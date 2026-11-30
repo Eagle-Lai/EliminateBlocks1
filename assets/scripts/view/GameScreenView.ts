@@ -31,6 +31,7 @@ export class GameScreenView extends UIView {
     @property(BannerView) banner: BannerView | null = null;
     @property(FloatTextView) floats: FloatTextView | null = null;
     @property(MutationBadgeView) mutationBadge: MutationBadgeView | null = null;
+    @property(Node) tutorialHost: Node | null = null;
     @property(Node) fxLayer: Node | null = null;
     @property(Node) flyingStars: Node | null = null;
     @property(Node) hudHost: Node | null = null;
@@ -42,6 +43,7 @@ export class GameScreenView extends UIView {
             ['board', this.board],
             ['piece', this.piece],
             ['hud', this.hud],
+            ['tutorialHost', this.tutorialHost],
             ['pad', this.pad],
             ['sugarRail', this.sugarRail],
             ['banner', this.banner],
@@ -58,7 +60,8 @@ export class GameScreenView extends UIView {
     flyScoreStars(anchor: Vec3, count: number): void {
         const layer = this.flyingStars?.getComponent(UITransform);
         const board = this.boardHost?.getComponent(UITransform);
-        const score = this.hud?.scoreLabel?.node;
+        const score = this.hud?.scoreLabel?.node.activeInHierarchy
+            ? this.hud.scoreLabel.node : this.hud?.goalValueLabel?.node;
         if (!layer || !board || !score) return;
         const start = layer.convertToNodeSpaceAR(board.convertToWorldSpaceAR(anchor));
         const end = layer.convertToNodeSpaceAR(score.worldPosition);

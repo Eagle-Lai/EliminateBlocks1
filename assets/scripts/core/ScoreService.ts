@@ -1,6 +1,6 @@
 /**
  * 计分（纯计算 + 累计）。
- * 组：每组 size*(size+1)/2*15，全部求和后乘连锁倍率。
+ * 普通消除：每格 20 分，全部求和后乘连锁倍率。
  * 行：行数*200*等级，不乘连锁倍率。
  * 天赋只通过可选 ModifierSet 介入；不传时与基线完全一致。
  */
@@ -21,6 +21,8 @@ export interface GroupScoreResult {
 
 export class ScoreService {
     private _score = 0;
+
+    constructor(private readonly legacyReplayV1 = false) {}
 
     get score(): number {
         return this._score;
@@ -44,7 +46,9 @@ export class ScoreService {
         let base = 0;
         let biggest = 0;
         for (const g of groups) {
-            base += (g.size * (g.size + 1)) / 2 * TUNING.score.groupPair;
+            base += this.legacyReplayV1
+                ? g.size * (g.size + 1) / 2 * 15
+                : g.size * TUNING.score.pointsPerCell;
             biggest = Math.max(biggest, g.size);
         }
         if (mods) base += mods.groupScoreAdd * groups.length;

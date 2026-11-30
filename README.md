@@ -1,6 +1,6 @@
 # 落块乐消消 · Tetris Match（Cocos Creator 3.8.8）
 
-俄罗斯方块式落块 + 同色连通消除的休闲游戏。玩法规格来自 `docs/tetris-match-cocos-prompt.md`，本工程是它的完整实现。
+俄罗斯方块式落块 + 横竖同色连线消除的休闲游戏。
 
 ---
 
@@ -12,9 +12,8 @@
    预览页默认是浏览器窗口大小，但游戏是**竖屏**的：窗口比 750:1334 更宽时，画布会收成竖屏框居中（四周是糖果底色），
    想看得更大可在预览工具栏把分辨率选成竖屏设备（如 iPhone 13）。
 4. 操作：
-   - 棋盘上拖动 = 左右/向下移动
-   - 轻点棋盘 = 顺时针旋转
-   - 底部按钮：← → ↻ 直落（← → 支持长按连发）
+   - 在对局空白处左右拖动来移动落块，轻点旋转，长按加速下落，松手恢复。沿重力方向拖动也可逐格移动。
+   - 右下角「直落」可立即落定。首次对局会打开互动练习，左上角「？」可随时从头重看。
    - 键盘（浏览器调试）：← → ↓ ↑/X 空格
 
 > 入口：`GameEntry` 按**脚本 uuid（cid）**序列化在 `Main.scene` 的 Canvas 上（`"__type__": "e3b44zIIG5P26wmc+9MfW5v"`）。
@@ -57,13 +56,14 @@ docs/                              # 玩法规格与实现提示词
 | 项 | 值 |
 |---|---|
 | 棋盘 | 10 × 16，5 色 |
-| 消除判定 | 4 邻域同色连通 ≥3 格 **且** 至少来自 2 个不同骨牌 |
-| 组得分 | `size*(size+1)/2*15`，多组求和 × 连锁倍率 |
+| 普通消除 | 横向或纵向连续同色 ≥3 格，每条线内至少有两个不同骨牌的格子。异变可调整长度门槛 |
+| 基础消除得分 | 本轮命中的格数 × 20 × 连锁倍率，横竖交点只算一格 |
 | 连锁倍率 | `1 + 0.5×(chain-1)` |
 | 消行 | `行数 × 200 × 等级`，不乘倍率，消行后 chain 归零 |
 | 升级 | `score ≥ level×1500`，支持一次升多级 |
-| 下落 | `max(130, 850-(lv-1)×60)` ms |
-| 输入 | 轻点 <420ms 且位移 <0.45 格 = 旋转；按钮长按 250/90ms 连发 |
+| 出牌 | 开局使用单色四格基础牌。达到分数或落块门槛后，新生成的预览有机会出现逐格配色的变化牌。每日牌序固定 |
+| 自动下落 | 无尽从 850 毫秒/格逐级缩短至 450。关卡按目标完成比例、每日按用步比例取 850、820、790、760 四档 |
+| 输入 | 轻点 <420ms 且位移 <0.45 格 = 旋转；原地按住达到 420ms 后每 90ms 软降一格 |
 
 ---
 
@@ -71,7 +71,7 @@ docs/                              # 玩法规格与实现提示词
 
 **模型与表现分离**：`core/` 下 8 个文件零 `import 'cc'`，可直接跑 Node 单测，也能搬到服务端做校验/回放。
 
-**结算管线**（`ResolvePipeline`）：消除组 → 重力 → 满行 → 循环，最多 24 次迭代；每个 `await` 后校验 `CancelToken`，重开/切后台可立即中断，修掉了原型"重开时旧协程改新棋盘"的串局缺陷。
+`ResolvePipeline` 优先结算落定时已形成的同色线和满行。普通落定保持骨牌形状和下方空洞。同色消除、糖爆或满行删除后，全盘按原骨牌和上下左右的连接关系划分残段。满行先带动上方各行整体下移。每段保持形状，落到棋盘底部或下方已获支撑的残段上；不同骨牌侧面相邻不能互相承托。所有残段落稳后再复查同色线和满行。异步结算检查 `CancelToken`，重开时中止上一局。
 
 **棋盘 diff**：`BoardView` 用 `BlockData` 对象身份映射节点，重力与消行的位移不需要额外数据就能得到"从哪到哪"，因此动画只做一次 `rebuild`。
 
@@ -111,7 +111,7 @@ docs/                              # 玩法规格与实现提示词
 2. 设备方向设为 **竖屏**（`game.json` 的 `deviceOrientation: portrait`）。
 3. 保留项目的「微信本地分包」配置。构建后运行 `node scripts/verify-wechat-package.cjs build/wechatgame`（独立输出目录请替换路径），校验主包、分包及启动图。
 4. 已接：安全区（`wx.getSystemInfoSync().safeArea`）、分享菜单与结算分享、切后台自动暂停、震动、静音开关（`StorageService`）。
-5. 微信小游戏广告已接入首页与章节地图横幅、结算离页插屏、无尽复活和通关额外金币。广告位 ID 默认留空，开发者工具和真机均跳过空点位。已发布的客户端可从微信云开发读取五个广告位 ID。建库、导入配置和真机验收见[微信广告接入说明](docs/wechat-ads.md)。开放数据域排行榜仍为预留接口。
+5. 首页、章节地图和无尽对局共用一个微信原生模板实例。结算离页插屏、无尽复活视频和通关金币视频使用各自的展示流程。包内已填写三个广告位 ID，原有五个云配置字段可覆盖包内值。建库、导入配置和真机验收见[微信广告接入说明](docs/wechat-ads.md)。无尽模式的全服排行榜从首页和最终结算页进入，固定展示前五名和我的排名。开通环境、配置集合与索引、部署云函数及真机验收见[微信全服排行榜配置指南](docs/wechat-global-leaderboard.md)。
 6. 在「项目设置 → 插屏设置」维护游戏自己的方块标志和糖晶工坊背景。微信主包在场景加载前绘制首屏，随后才打开 `Boot.prefab`。检查冷启动时，请在微信开发者工具中编译本次构建目录。Web Mobile 正式构建启用「压缩引擎内部属性」，运行 `node scripts/verify-package.cjs build/web-mobile` 检查实际输出体积。
 
 ---
@@ -161,7 +161,7 @@ docs/                              # 玩法规格与实现提示词
 ## 9. 后续可扩展
 
 - 特殊块（炸弹/彩虹）：给 `BlockData` 加 `kind`，在 `MatchFinder` 之后接规则链。
-- 关卡模式：新增 `LevelDirector` 读取目标配置，复用现有主循环。
+- 关卡模式：从生成表读取初盘、种子与目标，复用现有主循环。
 - 排行榜：补 `openDataContext` 子域 + `SubContextView`。
 - 皮肤：替换 `ThemeConfig` 的色值与 `art` 路径即可。
 
@@ -224,20 +224,21 @@ npm run mcp:call -- --schema component_remove            # 查某个工具的入
 
 ### 新增能力
 
-- **三模式**：无尽 / 关卡（6 章 × 20 关）/ 每日残局（365 题，84 个异变日）。
+- **三模式**：无尽 / 关卡（9 章 × 20 关，消除格数、得分或两者同时达标）/ 每日残局（365 道普通方块限步题，每题固定开局与牌序，6～10 步内完成格数、得分或双目标）。
 - **6 套玩法**：异变 8×3、特殊块 5 种、糖能糖爆、天赋 30 个、影子、回放。
-- **UI 100% Prefab**：38 个预制体（`assets/resources/prefabs/**`），`view/`、`ui/`、`controller/` 0 处 `new Node` / `Graphics`。
+- **UI 100% Prefab**：37 个预制体（`assets/resources/prefabs/**`），`view/`、`ui/`、`controller/` 0 处 `new Node` / `Graphics`。
 - **棋盘也 Prefab 化**：`GridCell / Block / PieceCell / GhostCell / FogCell` 全部实例化 + 池化。
 - **分包**：`audio-bgm`、`ch1..ch6`、`daily`、`audio-sfx`；章节背景与 BGM 进章加载，SFX 开机预载。
 
 ### 命令
 
 ```bash
-npm run gen:levels    # 120 关（公式 + 机器人可达率校准）
+npm run gen:levels    # 180 关（固定种子、合法落点与星级校准）
 npm run gen:daily     # 365 题（beam search + 回放校验）
+npm run report:pieces # 固定种子抽样、三模式解锁手序与试玩样例 → docs/progressive-pieces-report.md
 npm run art:gen       # 100 张图（程序化，色板统一）
 npm run art:meta      # 9-slice / packable
-npm run audio:synth   # 60 个音效和 8 首 BGM，直接写入对应分包
+npm run audio:synth   # 58 个音效和 8 首 BGM，直接写入对应分包
 npm run audio:synth -- --sfx hard_drop chain_2 chain_3 shield   # 只生成新增的棋盘音效
 npm run typecheck
 npm run test          # 139 项（29 基线 + 82 玩法 + 28 内容）
@@ -249,7 +250,7 @@ npm run shot:screens  # 5 关键屏 × 3 分辨率
 ### 文档
 
 - 实施报告与缺口：`docs/implementation-report.md`
-- 120 关计划与可达率：`docs/level-plan.csv`、`docs/level-report.md`
+- 180 关配置与正式种子逐关落块数、得分：`docs/level-plan.csv`、`docs/level-report.md`
 - 365 题报告：`docs/daily-report.md`
 - 美术审计：`art_report.csv`
 - 关键屏幕截图：`docs/screenshots/`

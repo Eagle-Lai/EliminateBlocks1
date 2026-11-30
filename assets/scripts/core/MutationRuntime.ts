@@ -206,7 +206,7 @@ export class MutationRuntime {
         let maxC = 0;
         for (const cell of cells) maxC = Math.max(maxC, cell.c);
         return {
-            cells: cells.map((cell) => ({ r: cell.r, c: maxC - cell.c })),
+            cells: cells.map((cell) => ({ ...cell, c: maxC - cell.c })),
             x: boardCols - 1 - (x + maxC),
         };
     }

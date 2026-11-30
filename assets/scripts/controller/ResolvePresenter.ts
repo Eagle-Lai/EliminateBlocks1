@@ -59,13 +59,13 @@ export class ResolvePresenter {
         return this._stats;
     }
 
-    async run(run: RunContext, flushGravity = false): Promise<ResolveStats> {
-        const pipeline = new ResolvePipeline(this.model, this.score, this.level, this._hooks(run), this._rules(run));
-        await pipeline.run(run.token, { flushGravity });
+    async run(run: RunContext, trigger?: 'burst' | 'backflowFlush' | 'magnet' | 'frostRain'): Promise<ResolveStats> {
+        const pipeline = new ResolvePipeline(this.model, this.score, this.level, this._hooks(run), this._rules(run, trigger === 'burst'));
+        await pipeline.run(run.token, { flushGravity: trigger === 'backflowFlush' });
         return this._stats;
     }
 
-    private _rules(run: RunContext): ResolveRules {
+    private _rules(run: RunContext, afterBurst: boolean): ResolveRules {
         const mods = run.mods;
         const mutation = run.mutation;
         const baseMin = mutation?.minGroupSize || run.config.minGroupSize;
@@ -76,7 +76,7 @@ export class ResolvePresenter {
             skipKinds: ['stone', 'brittle'],
             gravity: {
                 dir: mutation?.dir ?? 1,
-                policy: mutation && mutation.deferredEvery > 0 ? 'deferred' : 'immediate',
+                policy: mutation?.deferredEvery && !afterBurst ? 'deferred' : 'immediate',
             },
             modifiers: mods,
             expandPop: (info, baseCells) => {
@@ -198,8 +198,10 @@ export class ResolvePresenter {
                 const pos = this.view.board?.cellToLocal(anchor.r, anchor.c) ?? new Vec3(0, 0, 0);
                 this.view.floats?.spawn(`+${gain}`, pos, THEME.floatScore);
                 run.goal?.syncScore(total);
+                if (run.config.basicRules) this.view.hud?.showRunGoal(run);
             },
             onLevelUp: (level: number) => {
+                if (run.config.basicRules) return;
                 this.view.hud?.setLevel(level);
                 this.view.hud?.setProgress(this.level.progress(this.score.score));
                 this.view.banner?.show(`升至 ${level} 级`, 'level');
