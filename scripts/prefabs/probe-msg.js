@@ -6,7 +6,7 @@ const frames = JSON.parse(fs.readFileSync(path.join(PROJ, 'scripts/prefabs/frame
 const res = await Editor.Message.request('scene', 'execute-scene-script', {
   name: 'ccreator-mcp',
   method: 'evalScript',
-  args: [[{ code: buildCode, args: { batch: { start: 24, count: 1 }, frames, fontUuid: 'ececa094-2038-405c-ba60-fed397822d6f', anims: {} } }]],
+  args: [[{ code: buildCode, args: { batch: { start: 23, count: 1 }, frames, fontUuid: 'ececa094-2038-405c-ba60-fed397822d6f', anims: {} } }]],
 });
 const item = res.items[0];
 const arr = typeof item.json === 'string' ? JSON.parse(item.json) : item.json;

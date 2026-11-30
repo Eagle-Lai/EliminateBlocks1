@@ -1,0 +1,16 @@
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "6ff1ab2b-01f3-5b09-8242-9daf91b29276",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "isBundle": true,
+    "bundleName": "bright-park",
+    "priority": 1,
+    "compressionType": {},
+    "isRemoteBundle": false,
+    "bundleConfigID": "wechat-local"
+  }
+}

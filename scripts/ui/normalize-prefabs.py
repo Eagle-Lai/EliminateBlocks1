@@ -5,14 +5,13 @@ Prefab 规范化：把 UI Prefab 里烤死的字号/高度/位置统一到糖果
 （规范定义见 assets/scripts/config/ThemeConfig.ts 头注释与 docs/ui-style-candy.md）。
 
 规则摘要：
-  · 弹窗/页面标题统一 34/43（ColorPicker 30→34、Replay 30→34、Dialog 36→34）
+  · 弹窗/页面标题统一 34/43（ColorPicker 30→34、Dialog 36→34）
   · Dialog 卡片 600×560→600×640 并重排内容（原次按钮底边贴卡片边缘，0 内边距）
   · Dialog 主/次按钮 500×92/500×70 → 500×88/500×72（同卡内高度差 22px→16px）
-  · 次/ghost/返回按钮统一高 72、字号 24（Replay/Daily/ChapterMap/Settings/TalentPicker）
-  · 主按钮文字统一 30（Settings 返回、Replay 播放）
+  · 次/ghost/返回按钮统一高 72、字号 24（Daily/ChapterMap/Settings/TalentPicker）
+  · 主按钮文字统一 30（Settings 返回）
   · HUD 卡片小字统一 caption 16（14/15 → 16）
   · Banner 金字统一强调金 (255,196,64)，字号 26→24
-  · Home 回放 ghost 按钮 70→72
 运行：python scripts/ui/normalize-prefabs.py
 """
 import json
@@ -37,13 +36,6 @@ FIXES = {
     },
     "ColorPicker.prefab": {
         "Card/Title": {"label": {"fontSize": 34, "lineHeight": 43}},
-    },
-    "Replay.prefab": {
-        "Title": {"label": {"fontSize": 34, "lineHeight": 43}},
-        "Btn_Play/Label": {"label": {"fontSize": 30, "lineHeight": 38}},
-        "Btn_Speed": {"size": [110, 72]},
-        "Btn_Speed/Label": {"label": {"fontSize": 24, "lineHeight": 30}},
-        "Btn_Close": {"size": [160, 72]},
     },
     "DailyPanel.prefab": {
         "Status": {"label": {"fontSize": 16, "lineHeight": 20}},

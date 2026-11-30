@@ -452,14 +452,7 @@ def hud(pf, pre=""):
 
 
 def pad(pf, pre=""):
-    # 控制区水平居中（原布局整体偏左 37px）
-    pos(pf, pre + "Btn_Left", -233, 14)
-    pos(pf, pre + "Btn_Right", -113, 14)
-    pos(pf, pre + "Btn_Rotate", 7, 14)
-    pos(pf, pre + "Btn_Drop", 177, 14)
-    icon_button(pf, pre + "Btn_Left", "ctrl_left", 0.5)
-    icon_button(pf, pre + "Btn_Right", "ctrl_right", 0.5)
-    icon_button(pf, pre + "Btn_Rotate", "ctrl_rotate", 0.5)
+    pos(pf, pre + "Btn_Drop", 202, 0)
 
 
 def sugar_rail(pf, pre=""):
@@ -524,13 +517,10 @@ def special(pf, name):
         float_text(pf)
     elif name in ("Board.prefab",):
         board(pf)
-    elif name == "Replay.prefab":
-        board(pf, "BoardHost/")
-        lab(pf, "Title", **TITLE_DARK)
-        lab(pf, "Score", color=GOLD, outline=(GOLD_OUTLINE, 3), shadow=(SOFT_SHADOW, -2, 2))
     elif name == "GhostCell.prefab":
-        spr(pf, "Fill", frame="ghost_fill", color=(255, 78, 140, 70))
+        pf.set_active(pf.find("Fill"), False)
         spr(pf, "GoldBorder", frame="ghost_border", color=(255, 128, 190, 235))
+        pf.comp(pf.find("GoldBorder"), "cc.Sprite").update(_type=0, _isTrimmedMode=False)
     elif name == "Highlight.prefab":
         spr(pf, "Fill", frame="ghost_fill", color=(255, 200, 56, 90))
     elif name == "Home.prefab":
@@ -788,10 +778,8 @@ def illustrated_layout(pf, name):
         if name != "HUD.prefab":
             pre = "Pad/" if name == "GameScreen.prefab" else ""
             size(pf, pre.rstrip("/"), 750, 136)
-            for path, x, w in [("Btn_Left", -255, 118), ("Btn_Right", -123, 118),
-                                ("Btn_Rotate", 9, 118), ("Btn_Drop", 202, 238)]:
-                pos(pf, pre + path, x, 0)
-                size(pf, pre + path, w, 106)
+            pos(pf, pre + "Btn_Drop", 202, 0)
+            size(pf, pre + "Btn_Drop", 238, 106)
         if name == "GameScreen.prefab":
             glimmers(pf, [(-357, 350, 27), (343, 217, 26), (-354, -309, 21), (350, -388, 32)])
             lab(pf, "Banner/Panel/Text", text="连锁 ×2")
@@ -818,7 +806,7 @@ def illustrated_layout(pf, name):
         lab(pf, "GameTitle", size=84, color=(255, 244, 218, 255),
             outline=((64, 26, 66, 255), 5), shadow=((73, 35, 96, 240), -4, 4))
         rule, _ = pf.add_node(root, "MatchRule", 680, 42, 0, 382)
-        label = pf.add_label(rule, "不同落块的同色糖块，三个相连即可消除", 24, (236, 225, 255, 255), bold=False)
+        label = pf.add_label(rule, "不同落块的同色糖块，横竖三连即可消除", 24, (236, 225, 255, 255), bold=False)
         pf.label_style(label, outline=(OUTLINE_DARK, 2))
         glimmers(pf, [(-170, -100, 29), (131, -104, 21), (-60, -158, 34),
                       (176, 195, 20), (-232, 290, 18), (89, -192, 17)])
@@ -960,16 +948,6 @@ def motion_layout(pf, name):
     elif name == "MutationIntro.prefab":
         picture(pf, pf.find("Card/Panorama"), "EmblemHalo", "ring", 124, 124, 0, 0,
                 (182, 236, 255, 214))
-    elif name == "Replay.prefab":
-        header = illustrated_header(pf, root, 5, 640, 82, 600)
-        kids = pf.node(root)["_children"]
-        hdr = {"__id__": header}
-        kids.remove(hdr)
-        kids.insert(kids.index({"__id__": pf.find("Bg")}) + 1, hdr)
-        bind_node(pf, root, "playBtn", "meter", meter(pf, header, 189, 0))
-        _, fill = picture(pf, pf.find("Slider"), "TimelineFill", "bar_fill", 490, 14, 0, 0)
-        pf.data[fill].update(_type=3, _fillType=0, _fillStart=0, _fillRange=0)
-        bind_node(pf, root, "playBtn", "timelineFill", fill)
 
 
 def light_plane(pf, parent, name, material, width, height, x=0, y=0, alpha=255, index=0):
@@ -1039,10 +1017,6 @@ def screen_vfx(pf, name):
         light_plane(pf, root, "SpeakerHalo", "orbit", 866, 866, alpha=146, index=1)
         wave = light_plane(pf, pf.find("Card/HeaderArt"), "SoundTrace", "wave", 223, 64, 121, 0, 222)
         bind_node(pf, root, "muteBtn", "soundTrace", wave)
-    elif name == "Replay.prefab":
-        wave = light_plane(pf, root, "PlaybackTrace", "wave", 646, 85, 0, -453, 171, 1)
-        bind_node(pf, root, "playBtn", "playbackTrace", wave)
-        light_plane(pf, pf.find("HeaderArt"), "RecorderStars", "constellation", 636, 75, alpha=160)
     elif name == "ColorPicker.prefab":
         light_plane(pf, root, "PrismWheel", "prism-wheel", 842, 846, alpha=244, index=1)
         light_plane(pf, pf.find("Card/HeaderArt"), "PrismRefraction", "silk", 520, 72, alpha=175)
@@ -1124,7 +1098,7 @@ def ambient_vfx(pf, name):
         light_plane(pf, root, "CalendarMint", "mint", 145, 145, 220, 557, 212, 3)
     elif name == "DayCell.prefab":
         light_plane(pf, pf.find("Selected"), "MintSeal", "mint", 48, 48, -28, 32, 240)
-    if name in ("GameScreen.prefab", "Replay.prefab", "Board.prefab"):
+    if name in ("GameScreen.prefab", "Board.prefab"):
         host = root if name == "Board.prefab" else pf.find("BoardHost")
         edges, _ = pf.add_node(host, "RimCurrents", 0, 0)
         for i in range(2):
@@ -1145,6 +1119,69 @@ def ambient_vfx(pf, name):
         bind_node(pf, root, "fxLayer", "flyingStars", stars)
 
 
+def tutorial_label(pf, parent, name, value, font_size, x, y, color=WHITE):
+    n, _ = pf.add_node(parent, name, 520, font_size * 1.5, x, y)
+    label = pf.add_label(n, value, font_size, color)
+    label.update(_horizontalAlign=1, _verticalAlign=1, _enableShadow=False, _enableOutline=False)
+    return n
+
+
+def touch_button(pf, parent, name, value, skin, frame, x, y, w, h, font_size):
+    n, _ = pf.add_node(parent, name, w, h, x, y)
+    bg = pf.add_sprite(n, frame, sliced=skin != "icon")
+    label = tutorial_label(pf, n, "Label", value, font_size, 0, 0)
+    pf.set_size(label, w, h)
+    button = pf.comp(n, UIBUTTON)
+    if button is None:
+        button = copy.deepcopy(pf._template(UIBUTTON))
+        button.update(_id=rid(), node={"__id__": n})
+        pf.data[n]["_components"].append({"__id__": len(pf.data)})
+        pf.data.append(button)
+    button.update(skin=skin, bg={"__id__": bg}, label={"__id__": pf.comp_index(label, "cc.Label")},
+                  iconSprite=None, iconNode=None)
+    return pf.comp_index(n, UIBUTTON)
+
+
+def touch_layout(pf, name):
+    if name not in ("GameScreen.prefab", "HUD.prefab"):
+        return
+    hud = pf.find("HUD") if name == "GameScreen.prefab" else pf.root()
+    prefix = "HUD/" if name == "GameScreen.prefab" else ""
+    help_button = touch_button(pf, hud, "Btn_Help", "?", "icon", "btn_icon", -330, 44, 56, 56, 33)
+    view_binding(pf, hud, "pauseBtn")["helpBtn"] = {"__id__": help_button}
+    pos(pf, prefix + "Brand", -162, 56)
+    pos(pf, prefix + "Title", -162, 28)
+    pos(pf, prefix + "ModeArt", -158, 43)
+    if name != "GameScreen.prefab":
+        return
+    root, _ = pf.add_node(pf.root(), "TouchTutorial", 750, 1334)
+    view_binding(pf, pf.root(), "boardHost")["tutorialHost"] = {"__id__": root}
+    piece, _ = pf.add_node(root, "PracticePiece", 0, 0)
+    for i in range(4):
+        n, _ = pf.add_node(piece, f"Block_{i}", 60, 60)
+        pf.add_sprite(n, "block_2")
+
+    shade, _ = pf.add_node(root, "Shade", 0, 0)
+    for part in ("Top", "Bottom", "Left", "Right", "Spot"):
+        n, _ = pf.add_node(shade, part, 0, 0)
+        pf.add_sprite(n, "guide_spot" if part == "Spot" else "mask", (12, 8, 32, 207))
+
+    # The last step temporarily places the live hard-drop button in this layer.
+    pf.add_node(root, "Target", 0, 0)
+    cue, _ = pf.add_node(root, "Gesture", 0, 0)
+    ring, _ = pf.add_node(cue, "Ripple", 82, 82)
+    pf.add_sprite(ring, "ring", (185, 249, 255, 255))
+    hand, _ = pf.add_node(cue, "Hand", 106, 106)
+    pf.add_sprite(hand, "guide_hand")
+    pf.comp(hand, "cc.UITransform")["_anchorPoint"].update(x=.185, y=.895)
+    copy_root, _ = pf.add_node(root, "Instruction", 0, 0)
+    tutorial_label(pf, copy_root, "Progress", "操作指引  ·  1 / 4", 24, 0, 41, (199, 194, 233, 255))
+    tutorial_label(pf, copy_root, "Hint", "左右拖动，移动落块", 42, 0, -8)
+    touch_button(pf, root, "Skip", "跳过", "ghost", "btn_ghost", 294, 550, 108, 58, 24)
+    touch_button(pf, root, "RestartGuide", "?", "icon", "btn_icon", -330, 550, 56, 56, 33)
+    pf.set_active(root, False)
+
+
 def main():
     random.seed(20261125)
     total = 0
@@ -1160,6 +1197,7 @@ def main():
         motion_layout(pf, name)
         screen_vfx(pf, name)
         ambient_vfx(pf, name)
+        touch_layout(pf, name)
         if pf.hits:
             pf.save()
             print(f"[restyle-v4] {os.path.relpath(f, ROOT)}: {pf.hits} 处")

@@ -14,7 +14,7 @@ def strip_comments(src):
 
 
 SOURCES = (
-    ['assets/scripts/core/DailyPuzzle.ts']
+    ['assets/scripts/core/DailyPuzzle.ts', 'assets/scripts/core/GoalTracker.ts']
     + glob.glob('assets/scripts/config/**/*.ts', recursive=True)
     + glob.glob('assets/scripts/app/**/*.ts', recursive=True)
     + glob.glob('assets/scripts/view/**/*.ts', recursive=True)

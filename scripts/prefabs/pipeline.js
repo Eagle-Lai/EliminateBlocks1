@@ -18,7 +18,7 @@ const anims = {
 };
 
 const BATCH = 5;
-const TOTAL = 38;
+const TOTAL = 37;
 const written = [];
 const errors = [];
 const audit = [];

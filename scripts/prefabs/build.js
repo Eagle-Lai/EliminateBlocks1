@@ -1,5 +1,5 @@
 /* eslint-disable */
-// 在 Cocos 编辑器「场景进程」里执行：程序化搭建 38 个 Prefab 的节点树，返回 root uuid。
+// 在 Cocos 编辑器「场景进程」里执行：程序化搭建 37 个 Prefab 的节点树，返回 root uuid。
 // 由 scripts/prefabs/run.cjs 通过 MCP scene_script 注入，args.frames 是 图片路径 → spriteFrame uuid 映射。
 const W = 750;
 const H = 1334;
@@ -207,8 +207,10 @@ async function buildGhostCell() {
   const root = node('GhostCell', null, 96, 96);
   const fill = node('Fill', root, 96, 96);
   await sprite(fill, 'art/board/cell', { color: [78, 203, 138, 70] });
+  fill.active = false;
   const gold = node('GoldBorder', root, 96, 96);
-  await sprite(gold, 'art/ui/frame_gold', { color: [255, 196, 64, 210] });
+  const border = await sprite(gold, 'art/board/ghost_border', { sliced: false, color: [255, 128, 190, 235] });
+  border.trim = false;
   attach(root, 'GhostCellView', { fill: fill.getComponent(cc.Sprite), goldBorder: gold.getComponent(cc.Sprite) });
   return root;
 }
@@ -425,6 +427,7 @@ async function buildHud() {
     n.active = false;
   }
 
+  const help = await button(root, 'Btn_Help', '?', 'icon', 56, 56, -330, 44, 32);
   const pause = await button(root, 'Btn_Pause', 'Ⅱ', 'icon', 56, 56, 330, 54, 26);
   const restart = await button(root, 'Btn_Restart', '重', 'icon', 56, 56, 268, 54, 24);
 
@@ -444,6 +447,7 @@ async function buildHud() {
     next1: nextSprites[1],
     next2: nextSprites[2],
     next3: nextSprites[3],
+    helpBtn: help.btn,
     pauseBtn: pause.btn,
     restartBtn: restart.btn,
   });
@@ -453,14 +457,8 @@ async function buildHud() {
 async function buildPad() {
   const root = node('Pad', null, 750, 172);
   widget(root, { left: 0, right: 0, bottom: 0 });
-  const left = await button(root, 'Btn_Left', '←', 'secondary', 104, 104, -270, 14, 40);
-  const right = await button(root, 'Btn_Right', '→', 'secondary', 104, 104, -150, 14, 40);
-  const rotate = await button(root, 'Btn_Rotate', '旋', 'secondary', 104, 104, -30, 14, 32);
   const drop = await button(root, 'Btn_Drop', '直落', 'primary', 216, 104, 140, 14, 30);
   attach(root, 'PadView', {
-    leftBtn: left.btn,
-    rightBtn: right.btn,
-    rotateBtn: rotate.btn,
     dropBtn: drop.btn,
   });
   return root;
@@ -817,36 +815,6 @@ async function buildSettings() {
   return root;
 }
 
-async function buildReplay() {
-  const root = node('Replay', null, W, H);
-  const bg = node('Bg', root, W, H);
-  await sprite(bg, 'art/bg/bg_result');
-  const title = node('Title', root, 500, 50, 0, 600);
-  const titleL = label(title, '最佳局回放', { size: 30, bold: true });
-  const host = node('BoardHost', root, 560, 896, 0, 60);
-  const layers = await buildBoardLayers(host, false);
-  void layers;
-  const score = node('Score', root, 240, 50, -200, -470);
-  const scoreL = label(score, '0', { size: 34, bold: true });
-  const time = node('Time', root, 300, 30, 80, -470);
-  const timeL = label(time, '0 锁', { size: 18, color: [139, 115, 85] });
-  const slider = node('Slider', root, 500, 20, 0, -520);
-  await sprite(slider, 'art/ui/bar_track');
-  const play = await button(root, 'Btn_Play', '播放', 'primary', 180, 80, -220, -590, 26);
-  const speed = await button(root, 'Btn_Speed', '1×', 'secondary', 110, 64, -60, -590, 22);
-  const close = await button(root, 'Btn_Close', '关闭', 'secondary', 160, 70, 240, -590, 24);
-  attach(root, 'ReplayView', {
-    board: comp(host, 'BoardView'),
-    scoreLabel: scoreL,
-    timeLabel: timeL,
-    titleLabel: titleL,
-    playBtn: play.btn,
-    speedBtn: speed.btn,
-    closeBtn: close.btn,
-  });
-  return root;
-}
-
 async function buildBackground() {
   const root = node('Background', null, W, H);
   const fill = node('BgFill', root, W, H);
@@ -995,7 +963,6 @@ const specs = [
   ['dailyPanel', 'ui/DailyPanel', buildDailyPanel],
   ['dayCell', 'ui/DayCell', buildDayCell],
   ['settings', 'ui/Settings', buildSettings],
-  ['replay', 'ui/Replay', buildReplay],
   ['background', 'ui/Background', buildBackground],
   ['gameScreen', 'game/GameScreen', buildGameScreen],
   ['hud', 'game/HUD', buildHud],

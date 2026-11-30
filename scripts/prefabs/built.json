@@ -49,12 +49,6 @@
       "name": "Settings"
     },
     {
-      "key": "replay",
-      "rel": "ui/Replay",
-      "uuid": "eaoaY75TZCgI006FwaIWqZ",
-      "name": "Replay"
-    },
-    {
       "key": "background",
       "rel": "ui/Background",
       "uuid": "59FXWsmThES646hCJ7rhx9",
@@ -230,5 +224,5 @@
     }
   ],
   "tempUuid": "f77YeS0rBJeqK4nuIzcbP0",
-  "count": 38
+  "count": 37
 }

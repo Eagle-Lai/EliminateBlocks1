@@ -69,8 +69,7 @@ export const THEME = {
     selected: new Color(190, 220, 255, 255),
     danger: new Color(255, 84, 112, 255),
 
-    /** 落点虚影：填充 alpha / 描边 alpha（颜色取骨牌色） */
-    ghostFillAlpha: 70,
+    /** 空心落点虚线框的透明度，颜色取骨牌色 */
     ghostBorderAlpha: 235,
     /** 旧口径（白色虚影），保留给兜底 */
     ghost: new Color(255, 255, 255, 90),

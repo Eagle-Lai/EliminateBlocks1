@@ -3,7 +3,7 @@
 """
 音频生产管线：合成游戏音效与 8 首 BGM。
 SFX：44.1k / 16bit / mono WAV，指数衰减 + 噪声瞬态。
-BGM：45s 循环，96kbps stereo MP3（lameenc）；循环点对齐小节线，不淡入淡出。
+BGM：约 45s 循环，单声道 VBR MP3（lameenc，质量档 4）。
 
 用法：python scripts/audio/synth.py
 只生成指定音效：python scripts/audio/synth.py --sfx hard_drop chain_2 chain_3 shield
@@ -324,14 +324,6 @@ def sfx_undo():
     return mix(sweep(700, 400, 0.14, 0.3), noise(0.03, 0.2, 0.6))
 
 
-def sfx_replay_play():
-    return mix(sine(660, 0.05, 0.3) * env_ad(int(0.05 * SR), 0.001, 0.05), bell(880, 0.1, 0.2))
-
-
-def sfx_replay_pause():
-    return mix(sine(440, 0.05, 0.3) * env_ad(int(0.05 * SR), 0.001, 0.05), sine(330, 0.08, 0.25) * np.concatenate([np.zeros(int(0.03 * SR)), env_ad(int(0.05 * SR), 0.001, 0.05)]))
-
-
 SFX = {
     "ui_click": sfx_ui_click, "ui_back": sfx_ui_back, "ui_error": sfx_ui_error,
     "ui_coin": sfx_coin, "ui_star": sfx_star, "ui_unlock": sfx_unlock,
@@ -356,7 +348,6 @@ SFX = {
     "frost_insert": sfx_frost_insert, "magnet_shift": sfx_magnet_shift,
     "brittle_break": sfx_brittle_break, "fog_reveal": sfx_fog_reveal,
     "stone_break": sfx_stone_break, "undo": sfx_undo,
-    "replay_play": sfx_replay_play, "replay_pause": sfx_replay_pause,
 }
 for i in range(8):
     SFX[f"mutation_{i + 1}"] = (lambda idx: lambda: sfx_mutation(idx))(i)
@@ -433,13 +424,13 @@ def write_mp3(path, x):
     ensure(os.path.dirname(path))
     x = np.clip(normalize(x, 0.8), -1, 1)
     pcm = (x * 32767).astype(np.int16)
-    stereo = np.column_stack([pcm, pcm]).reshape(-1)
     enc = lameenc.Encoder()
-    enc.set_bit_rate(96)
     enc.set_in_sample_rate(SR)
-    enc.set_channels(2)
+    enc.set_channels(1)
+    enc.set_vbr(lameenc.VBR_MTRH)
+    enc.set_vbr_quality(4)
     enc.set_quality(5)
-    data = enc.encode(stereo.tobytes())
+    data = enc.encode(pcm.tobytes())
     data += enc.flush()
     with open(path, "wb") as f:
         f.write(data)

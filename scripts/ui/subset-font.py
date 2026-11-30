@@ -28,8 +28,9 @@ def used_chars():
     for sub in ("config", "app", "view", "controller"):
         for p in glob.glob(os.path.join(ROOT, "assets", "scripts", sub, "**", "*.ts"), recursive=True):
             chars.update(ch for ch in strip_comments(open(p, encoding="utf-8").read()) if ord(ch) > 127)
-    daily = os.path.join(ROOT, "assets", "scripts", "core", "DailyPuzzle.ts")
-    chars.update(ch for ch in strip_comments(open(daily, encoding="utf-8").read()) if ord(ch) > 127)
+    for name in ("DailyPuzzle", "GoalTracker"):
+        source = os.path.join(ROOT, "assets", "scripts", "core", name + ".ts")
+        chars.update(ch for ch in strip_comments(open(source, encoding="utf-8").read()) if ord(ch) > 127)
     for p in glob.glob(os.path.join(ROOT, "assets", "resources", "prefabs", "**", "*.prefab"), recursive=True):
         for m in re.finditer(r'"_string":\s*"([^"]*)"', open(p, encoding="utf-8").read()):
             chars.update(ch for ch in m.group(1) if ord(ch) > 127)

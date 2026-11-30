@@ -515,11 +515,16 @@ def make_ghost_fill(rel):
 
 
 def make_ghost_border(rel):
-    w = h = 96
-    S = SS
-    img = new_canvas(w, h)
-    box = [S, S, (w - 1) * S, (h - 1) * S]
-    stroke_ring(img, box, 8 * S, 3 * S, WHITE, 255)
+    size = 96
+    img = new_canvas(size, size)
+    box = [4 * SS, 4 * SS, 92 * SS, 92 * SS]
+    stroke_ring(img, box, 9 * SS, 4 * SS, WHITE)
+    # 对称留出四段空隙，转角连续；缩到棋盘单格时仍能看清虚线。
+    draw = ImageDraw.Draw(img)
+    for start in (16, 35, 54, 73):
+        low, high = start * SS, (start + 7) * SS
+        draw.rectangle((low, 0, high, img.height), fill=(0, 0, 0, 0))
+        draw.rectangle((0, low, img.width, high), fill=(0, 0, 0, 0))
     save(img, rel)
 
 
@@ -882,6 +887,50 @@ def make_placeholder():
 
 
 # ────────────────────────── 主流程 ──────────────────────────
+def make_gesture_art():
+    # Pointing glove. Coordinates are in a 96 px square, with its fingertip at (18, 10).
+    scale = 4
+    glove = Image.new("RGBA", (96 * scale, 96 * scale))
+    pen = ImageDraw.Draw(glove)
+    outline = [(18, 9)]
+    def curve(a, b, end):
+        start = outline[-1]
+        for t in np.linspace(0, 1, 12)[1:]:
+            outline.append(tuple((1-t)**3 * start[i] + 3*t*(1-t)**2*a[i] +
+                                 3*t*t*(1-t)*b[i] + t**3*end[i] for i in (0, 1)))
+    curve((11, 7), (8, 14), (12, 21))
+    curve((16, 28), (25, 42), (33, 54))
+    curve((24, 49), (19, 45), (14, 50))
+    curve((9, 56), (17, 63), (25, 69))
+    curve((35, 78), (41, 81), (48, 84))
+    curve((52, 86), (53, 90), (57, 91))
+    curve((67, 91), (83, 81), (87, 73))
+    curve((89, 69), (86, 66), (85, 62))
+    curve((86, 53), (83, 46), (76, 37))
+    curve((71, 31), (66, 32), (63, 36))
+    curve((59, 27), (53, 25), (48, 31))
+    curve((44, 24), (38, 23), (34, 29))
+    curve((28, 20), (24, 12), (18, 9))
+    points = [(round(x*scale), round(y*scale)) for x, y in outline]
+    pen.polygon(points, fill=(252, 251, 255, 255))
+    pen.line(points + points[:1], fill=(71, 47, 116, 255), width=4*scale, joint="curve")
+    for x, y, dx, dy in [(34, 29, 9, 14), (48, 31, 8, 12), (63, 36, 6, 9)]:
+        pen.line((x*scale,y*scale,(x+dx)*scale,(y+dy)*scale), fill=(179,159,217,255), width=3*scale)
+    pen.line([(50*scale,81*scale),(61*scale,79*scale),(76*scale,70*scale),(83*scale,63*scale)],
+             fill=(176,154,219,255), width=4*scale, joint="curve")
+    glove.resize((144, 144), Image.Resampling.LANCZOS).save(os.path.join(ART, "icon", "guide_hand.png"))
+
+    # The opaque perimeter joins the four flat shade strips at exactly the same alpha.
+    side = 192
+    y, x = np.mgrid[:side, :side]
+    distance = np.hypot((x + .5 - side / 2) / (side / 2), (y + .5 - side / 2) / (side / 2))
+    t = np.clip((distance - .69) / .30, 0, 1)
+    alpha = np.uint8(255 * t * t * (3 - 2 * t))
+    spot = Image.new("RGBA", (side, side), "white")
+    spot.putalpha(Image.fromarray(alpha))
+    spot.save(os.path.join(ART, "fx", "guide_spot.png"))
+
+
 def main():
     ensure(ART)
 
@@ -960,6 +1009,8 @@ def main():
                 ("ctrl_settings", "settings"), ("ctrl_undo", "undo"), ("ctrl_burst", "burst")]
     for name, symbol in controls:
         make_ctrl(f"art/icon/{name}.png", symbol)
+
+    make_gesture_art()
 
     # 2 星级
     make_icon("art/icon/star_filled.png", "star", GOLD)

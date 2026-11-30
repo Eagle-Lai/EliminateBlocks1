@@ -1313,7 +1313,7 @@
       "b": 255,
       "a": 255
     },
-    "_string": "不同落块的同色糖块，三个相连即可消除",
+    "_string": "不同落块的同色糖块，横竖三连即可消除",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 24,
