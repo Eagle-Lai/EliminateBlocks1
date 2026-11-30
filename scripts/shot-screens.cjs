@@ -27,7 +27,6 @@ const OPEN = {
     talent: "(async () => { const v = await cc.js.getClassByName('UIManager').instance.open('talentPicker'); const offers = [{ id: 1, name: '甜度加成', desc: '所有得分 +8%', rarity: 'common', category: 'score', icon: 'talent_score', mods: {} }, { id: 13, name: '连锁大师', desc: '连锁倍率 +0.25', rarity: 'rare', category: 'score', icon: 'talent_chain', mods: {} }, { id: 25, name: '糖爆共振', desc: '糖爆分数 ×1.5', rarity: 'legendary', category: 'sugar', icon: 'talent_special', mods: {} }]; v.play(offers); })()",
     mutationIntro: "(async () => { const v = await cc.js.getClassByName('UIManager').instance.open('mutationIntro'); v.play(1, 'standard'); })()",
     colorPicker: "cc.js.getClassByName('UIManager').instance.open('colorPicker')",
-    replay: "cc.js.getClassByName('UIManager').instance.open('replay', { title: '最佳局 3600' })",
 };
 
 (async () => {

@@ -151,8 +151,6 @@ export const SFX_PATHS = {
     fog_reveal: 'audio/sfx/fog_reveal',
     stone_break: 'audio/sfx/stone_break',
     undo: 'audio/sfx/undo',
-    replay_play: 'audio/sfx/replay_play',
-    replay_pause: 'audio/sfx/replay_pause',
 } as const;
 
 export type SfxKey = keyof typeof SFX_PATHS;

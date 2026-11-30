@@ -5,25 +5,25 @@ export type GameState =
     | 'ready'
     | 'home'
     | 'playing'
+    | 'tutorial'
     | 'resolving'
     | 'paused'
     | 'over'
     | 'mutationIntro'
     | 'talentPick'
-    | 'itemSelect'
-    | 'replay';
+    | 'itemSelect';
 
 const ALLOWED: Record<GameState, GameState[]> = {
     ready: ['home', 'playing', 'mutationIntro'],
-    home: ['playing', 'mutationIntro', 'replay', 'ready'],
-    playing: ['resolving', 'paused', 'over', 'talentPick', 'itemSelect', 'home'],
+    home: ['playing', 'mutationIntro', 'ready'],
+    tutorial: ['playing', 'home'],
+    playing: ['tutorial', 'resolving', 'paused', 'over', 'talentPick', 'itemSelect', 'home'],
     resolving: ['playing', 'over', 'paused', 'talentPick', 'itemSelect', 'home'],
     paused: ['playing', 'over', 'home'],
     over: ['ready', 'playing', 'home'],
     mutationIntro: ['playing', 'home', 'over'],
     talentPick: ['playing', 'over', 'home'],
     itemSelect: ['playing', 'over', 'paused', 'home'],
-    replay: ['home', 'ready'],
 };
 
 export class GameFSM {
@@ -49,7 +49,7 @@ export class GameFSM {
     /** 覆盖层：禁止重开/暂停，但不等同 busy */
     isOverlay(): boolean {
         const s = this._state;
-        return s === 'talentPick' || s === 'itemSelect' || s === 'mutationIntro' || s === 'replay' || s === 'home';
+        return s === 'tutorial' || s === 'talentPick' || s === 'itemSelect' || s === 'mutationIntro' || s === 'home';
     }
 
     transition(to: GameState): boolean {
