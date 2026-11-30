@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AD_CONFIG_CLOUD, type AdUnitIds } from '../assets/scripts/config/WechatAds';
+import { AD_CONFIG_CLOUD, AD_PLACEMENTS, WECHAT_ADS, type AdUnitIds } from '../assets/scripts/config/WechatAds';
 import { CloudAdConfig, type AdConfigCloud } from '../assets/scripts/service/CloudAdConfig';
 
 const sample = JSON.parse(readFileSync('docs/wechat-ad-config.json', 'utf8'));
@@ -55,8 +55,13 @@ async function main() {
         now += 30_000;
         getDocument = async () => sample;
         await sync.refresh();
-        assert.deepEqual(applied[2], empty);
-        assert.deepEqual(cache, { schemaVersion: 1, adUnits: empty });
+        assert.deepEqual(applied[2], sample.adUnits);
+        for (const key of AD_PLACEMENTS) assert.equal(applied[2][key], WECHAT_ADS[key].adUnitId);
+        assert.deepEqual(cache, { schemaVersion: 1, adUnits: sample.adUnits });
+        now += 30_000;
+        getDocument = async () => ({ schemaVersion: 1, adUnits: empty });
+        await sync.refresh();
+        assert.deepEqual(applied[3], empty);
         now += 30_000;
         let finish: (data: unknown) => void;
         getDocument = () => new Promise(resolve => { finish = resolve; });
@@ -68,13 +73,13 @@ async function main() {
         sync.stop();
         finish(next);
         await pending;
-        assert.equal(applied.length, 3);
+        assert.equal(applied.length, 4);
         assert.equal(inits, 1);
         const offline = new CloudAdConfig(cloud, () => cache, () => assert.fail('offline write'), ids => applied.push(ids));
         getDocument = async () => { throw new Error('offline'); };
         offline.start();
         await tick();
-        assert.deepEqual(applied[3], empty);
+        assert.deepEqual(applied[4], empty);
         offline.stop();
         console.log('云广告位配置通过：导入模板、缓存、整条校验、刷新节流、离线恢复、停用和迟到响应');
     } finally {

@@ -5,21 +5,42 @@ import { WechatAds } from '../assets/scripts/service/WechatAds';
 class FakeFullAd {
     closed?: (value?: { isEnded: boolean }) => void;
     error?: (error: unknown) => void;
+    loads = 0;
     shows = 0;
     destroyed = false;
     failShow = false;
-    async load() {}
-    async show() { this.shows++; if (this.failShow) throw Error('no fill'); }
+    private loaded = false;
+    private dispatchingClose = false;
+    async load() {
+        assert.equal(this.dispatchingClose, false);
+        assert.equal(this.destroyed, false);
+        this.loads++;
+        this.loaded = true;
+    }
+    async show() {
+        assert.equal(this.loaded, true);
+        this.loaded = false;
+        this.shows++;
+        if (this.failShow) throw Error('no fill');
+    }
+    emitClose(value?: { isEnded: boolean }) {
+        this.dispatchingClose = true;
+        try { this.closed?.(value); }
+        finally { this.dispatchingClose = false; }
+    }
     onClose(cb: typeof this.closed) { this.closed = cb; }
     onLoad() {}
     onError(cb: typeof this.error) { this.error = cb; }
     offLoad() {}
     offClose() {}
     offError() {}
-    destroy() { this.destroyed = true; }
+    destroy() {
+        assert.equal(this.dispatchingClose, false);
+        this.destroyed = true;
+    }
 }
 
-class FakeBanner {
+class FakeCustom {
     loaded?: () => void;
     resized?: (size: { width: number; height: number }) => void;
     shows = 0;
@@ -35,28 +56,28 @@ class FakeBanner {
 
 async function main() {
     let full: FakeFullAd;
-    let banner: FakeBanner;
+    let custom: FakeCustom;
     let customCount = 0;
     const wx = {
         createRewardedVideoAd: () => full = new FakeFullAd(),
         createInterstitialAd: () => full = new FakeFullAd(),
-        createBannerAd: opts => banner = new FakeBanner(opts.style),
-        createCustomAd: opts => { customCount++; return banner = new FakeBanner(opts.style); },
+        createBannerAd: () => assert.fail('ordinary banner created'),
+        createCustomAd: opts => { customCount++; return custom = new FakeCustom(opts.style); },
         getWindowInfo: () => ({ windowWidth: 400, windowHeight: 900, safeArea: { left: 4, right: 396, bottom: 878 } }),
     };
     let last = 0;
     const visibility: boolean[] = [];
     const ads = new WechatAds(() => wx, showing => visibility.push(showing), () => last, t => { last = t; });
-    for (const page of ['home', 'chapterMap'] as const) {
-        assert.equal(ads.bannerEnabled(page), false);
-        ads.showBanner(page, 560, { width: 750, height: 1650 });
-    }
+    const empty = { home: '', chapterMap: '', interstitial: '', revive: '', bonus: '' };
+    ads.applyAdUnits(empty);
+    const atBottom = ({ safe, size }) => ({ left: safe.left, top: safe.bottom - size.height });
+    ads.placeNative('home', atBottom);
     for (const key of ['interstitial', 'revive', 'bonus'] as const) {
         ads.prepare(key);
         assert.equal(ads.ready(key), false);
         assert.deepEqual(await ads.present(key), { shown: false, ended: false });
     }
-    assert.equal(banner, undefined);
+    assert.equal(custom, undefined);
     assert.equal(full, undefined);
     assert.deepEqual(visibility, []);
 
@@ -70,28 +91,29 @@ async function main() {
         return ad;
     };
     const live = new WechatAds(() => ({ ...wx, createRewardedVideoAd: native, createInterstitialAd: native,
-        createBannerAd: opts => { bannerId = opts.adUnitId; return new FakeBanner(opts.style); } }),
+        createCustomAd: opts => { bannerId = opts.adUnitId; return new FakeCustom(opts.style); } }),
         () => {}, () => 0, () => {});
+    live.applyAdUnits(empty);
     live.prepare('interstitial');
     live.prepare('revive');
-    assert.deepEqual(live.applyAdUnits(units), ['home']);
-    live.showBanner('home', 560, { width: 750, height: 1650 });
+    live.applyAdUnits(units);
+    live.placeNative('home', atBottom);
     assert.equal(bannerId, units.home);
     assert.deepEqual(natives.map(x => x.id), [units.interstitial, units.revive]);
     const first = natives[1].ad;
     await Promise.resolve();
     const reward = live.present('revive');
     const update = { ...units, home: '', interstitial: '', revive: 'adunit-b' };
-    assert.deepEqual(live.applyAdUnits(update), ['home']);
-    assert.equal(live.bannerEnabled('home'), false);
+    live.applyAdUnits(update);
     assert.ok(natives[0].ad.destroyed);
     assert.equal(first.destroyed, false);
     assert.equal(natives.length, 2);
-    first.closed?.({ isEnded: true });
+    first.emitClose({ isEnded: true });
+    assert.equal(first.destroyed, false);
     assert.deepEqual(await reward, { shown: true, ended: true });
     assert.ok(first.destroyed);
     assert.equal(natives[2].id, 'adunit-b');
-    assert.deepEqual(live.applyAdUnits({ ...update, revive: 'adunit-c' }), []);
+    live.applyAdUnits({ ...update, revive: 'adunit-c' });
     assert.ok(natives[2].ad.destroyed);
     await Promise.resolve();
     assert.equal(natives[3].id, 'adunit-c');
@@ -101,7 +123,9 @@ async function main() {
     assert.deepEqual(await rewardC, { shown: true, ended: false });
     live.dispose();
 
-    for (const key of ['revive', 'bonus', 'interstitial', 'home', 'chapterMap'] as const) WECHAT_ADS[key].adUnitId = key;
+    ads.dispose();
+    ads.applyAdUnits({ ...units, bonus: units.revive, chapterMap: units.home });
+    ads.placeNative('home', atBottom);
     const ready = async (key: 'revive' | 'bonus' | 'interstitial') => {
         ads.prepare(key);
         await Promise.resolve();
@@ -111,18 +135,40 @@ async function main() {
     const early = ads.present('revive');
     assert.deepEqual(await ads.present('revive'), { shown: false, ended: false });
     const old = full;
-    old.closed?.();
+    old.emitClose({ isEnded: false });
+    assert.equal(old.loads, 1);
     assert.deepEqual(await early, { shown: true, ended: false });
-    assert.ok(old.destroyed);
+    assert.equal(old.destroyed, false);
+    assert.equal(old.loads, 2);
+    assert.ok(ads.ready('revive'));
+
+    const retry = ads.present('revive');
+    assert.equal(full, old);
+    assert.equal(old.shows, 2);
+    old.emitClose({ isEnded: true });
+    old.emitClose({ isEnded: false });
+    assert.deepEqual(await retry, { shown: true, ended: true });
+    assert.equal(old.destroyed, false);
+    assert.equal(old.loads, 3);
+
     await ready('bonus');
+    const bonus = full;
     const complete = ads.present('bonus');
     old.closed?.({ isEnded: true });
-    assert.equal(full.destroyed, false);
-    full.closed?.({ isEnded: true });
-    full.closed?.({ isEnded: false });
+    bonus.emitClose({ isEnded: true });
+    bonus.emitClose({ isEnded: false });
+    bonus.error?.(new Error('late error while closing'));
+    assert.equal(bonus.loads, 1);
     assert.deepEqual(await complete, { shown: true, ended: true });
+    assert.equal(bonus.destroyed, false);
+    assert.ok(ads.ready('bonus'));
+    const replay = ads.present('bonus');
+    assert.equal(bonus.shows, 2);
+    bonus.emitClose({ isEnded: true });
+    assert.deepEqual(await replay, { shown: true, ended: true });
+
     await ready('revive');
-    full.failShow = true;
+    old.failShow = true;
     assert.deepEqual(await ads.present('revive'), { shown: false, ended: false });
 
     // Native show resolves but no close/error ever arrives. Run the watchdog deterministically.
@@ -136,7 +182,9 @@ async function main() {
         expire();
         assert.deepEqual(await hung, { shown: true, ended: false });
     } finally { globalThis.setTimeout = originalTimer; }
-    assert.deepEqual(visibility, [true, false, true, false, true, false, true, false]);
+    assert.deepEqual(visibility, [
+        true, false, true, false, true, false, true, false, true, false, true, false,
+    ]);
 
     await ready('interstitial');
     for (let i = 0; i < 2; i++) {
@@ -162,22 +210,26 @@ async function main() {
     full.closed?.();
     await next;
 
-    const design = { width: 750, height: 1650 };
-    ads.showBanner('home', 560, design);
-    const stale = banner;
-    ads.hideBanner(); // Navigate to board before the first onLoad.
-    stale.resized?.({ width: 320, height: 80 });
-    stale.loaded?.();
-    assert.equal(stale.shows, 0);
-    WECHAT_ADS.chapterMap.kind = 'custom';
-    ads.showBanner('chapterMap', 560, design);
-    banner.loaded?.();
-    banner.resized?.({ width: 300, height: 80 });
+    const firstCustom = custom;
+    ads.placeNative('chapterMap', atBottom);
+    ads.placeNative(null, null); // old page has closed, no new page has committed
+    custom.resized?.({ width: 182, height: 48 });
+    custom.loaded?.();
+    assert.equal(custom.shows, 0);
+    ads.placeNative('home', () => null); // measured creative cannot fit
+    assert.equal(custom.shows, 0);
+    ads.placeNative('endless', () => ({ left: 20, top: 790 }));
+    ads.applyAdUnits({ ...units, bonus: units.revive, chapterMap: units.home });
+    custom.loaded?.();
+    assert.deepEqual([custom.style.left, custom.style.top, custom.shows], [20, 790, 1]);
+    ads.placeNative(null, null);
+    ads.placeNative('home', atBottom);
+    custom.resized?.({ width: 182, height: 55 });
+    assert.deepEqual([custom.style.left, custom.style.top, custom.shows], [4, 823, 1]);
     assert.equal(customCount, 1);
-    assert.deepEqual([banner.style.left, banner.style.top, banner.shows], [50, 798, 1]);
-    banner.resized?.({ width: 300, height: 170 });
-    assert.equal(banner.destroyed, true);
+    assert.equal(custom, firstCustom);
+    assert.equal(custom.destroyed, false);
     ads.dispose();
-    console.log('微信广告适配通过：实例隔离、完整观看、无填充、关闭超时、插屏频控、安全区和延迟 Banner');
+    console.log('广告通过：原生单例、延迟加载与尺寸回调、全屏视频、无填充、插屏频控');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });
