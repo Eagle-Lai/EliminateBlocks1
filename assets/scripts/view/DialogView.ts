@@ -34,6 +34,7 @@ export class DialogView extends UIView {
     @property(Node) rewardSparks: Node | null = null;
     @property(Node) quietOrbit: Node | null = null;
     @property(Node) victoryRays: Node | null = null;
+    @property(Node) resultVortex: Node | null = null;
     @property(Node) fountains: Node | null = null;
     @property(Label) tagLabel: Label | null = null;
     @property(Label) titleLabel: Label | null = null;
@@ -90,6 +91,7 @@ export class DialogView extends UIView {
         const won = (opts.stars ?? 0) > 0;
         setActive(this.quietOrbit, !won);
         setActive(this.victoryRays, won);
+        setActive(this.resultVortex, won);
         setActive(this.fountains, won);
         if (won) this.fountains?.getComponentsInChildren(ParticleSystem2D).forEach(emitter => emitter.resetSystem());
         setActive(this.rewardSparks, won);

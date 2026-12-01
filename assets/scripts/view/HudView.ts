@@ -1,6 +1,5 @@
 /**
- * 顶部 HUD：品牌行（异变角标 / 暂停 / 重开）、得分卡、等级卡 + 进度条、目标卡、下一块预览。
- * 所有子节点来自 Prefab，代码只改字符串、进度与显隐。
+ * 顶部 HUD：左侧操作按钮与异变角标、右侧品牌，以及下方的对局卡片。
  */
 import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, Vec3, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
@@ -8,11 +7,13 @@ import { UIButton } from '../ui/UIButton';
 import { loadSprite, setLabel, setActive, setSize, setPos, fmt } from './ViewUtils';
 import { ART } from '../config/AssetKeys';
 import { TUNING } from '../config/GameTuning';
+import { THEME } from '../config/ThemeConfig';
 import type { RunContext } from '../app/RunContext';
 import type { PieceModel } from '../core/PieceModel';
 import { popArt, scatter } from './UIMotion';
 
 const { ccclass, property } = _decorator;
+const CARDS_Y = -42;
 
 @ccclass('HudView')
 export class HudView extends UIView {
@@ -27,6 +28,7 @@ export class HudView extends UIView {
     @property(Label) goalValueLabel: Label | null = null;
     @property(Sprite) progressFill: Sprite | null = null;
     @property(Node) goalCard: Node | null = null;
+    @property(Sprite) goalGlint: Sprite | null = null;
     @property(Node) mutationBadgeHost: Node | null = null;
     @property(Node) nextCard: Node | null = null;
     @property(Sprite) next0: Sprite | null = null;
@@ -40,6 +42,9 @@ export class HudView extends UIView {
     private _lastScore = -1;
     private _lastLevel = -1;
     private _lastProgress = -1;
+    private _titleOffset = 0;
+    private _goalValue: string | null = null;
+    private _goalFlash = THEME.goalGlint.clone();
 
     onOpen(): void {
         this.assertRefs([
@@ -60,6 +65,17 @@ export class HudView extends UIView {
     setTitle(text: string, theme: number): void {
         loadSprite(this.artwork, ART.chapterScene(theme));
         setLabel(this.titleLabel, text);
+    }
+
+    setTitleOffset(offset: number): void {
+        const shift = offset - this._titleOffset;
+        if (!shift) return;
+        this._titleOffset = offset;
+        const nodes = [this.artwork?.node, this.brandLabel?.node, this.titleLabel?.node,
+            this.scoreLabel?.node.parent, this.levelLabel?.node.parent, this.goalCard, this.nextCard];
+        for (const node of nodes) {
+            if (node) setPos(node, node.position.x, node.position.y - shift);
+        }
     }
 
     setScore(score: number): void {
@@ -110,14 +126,21 @@ export class HudView extends UIView {
             lines.length === 2 ? '完成以下两项目标' : '本关目标';
         const dailyHeading = `${lines.length === 2 ? '双目标' : '本题目标'} · 余 ${run.movesLeft} 步`;
         setLabel(this.goalLabel, run.config.mode === 'daily' ? dailyHeading : heading);
-        setLabel(this.goalValueLabel, lines.join('\n'));
+        const value = lines.join('\n');
+        const changed = this._goalValue !== null && this._goalValue !== value;
+        this._goalValue = value;
+        setLabel(this.goalValueLabel, value);
+        if (changed) this._flashGoal();
     }
 
     setBasicLayout(basic: boolean): void {
+        this._goalValue = null;
+        this._clearGoalFlash();
         setActive(this.scoreLabel?.node.parent ?? null, !basic);
         setActive(this.levelLabel?.node.parent ?? null, !basic);
         setSize(this.goalCard, basic ? 558 : 170, 96);
-        setPos(this.goalCard, basic ? -67 : 135, -34);
+        setSize(this.goalGlint?.node ?? null, basic ? 530 : 160, 90);
+        setPos(this.goalCard, basic ? -67 : 135, CARDS_Y - this._titleOffset);
         setPos(this.goalLabel?.node ?? null, 0, basic ? 30 : 14);
         if (this.goalLabel) this.goalLabel.fontSize = basic ? 20 : 18;
         setSize(this.goalLabel?.node ?? null, basic ? 540 : 154, 28);
@@ -129,14 +152,37 @@ export class HudView extends UIView {
         if (basic) setActive(this.goalCard, true);
     }
 
+    private _flashGoal(): void {
+        const glint = this.goalGlint;
+        if (!glint) return;
+        Tween.stopAllByTarget(this._goalFlash);
+        this._goalFlash.a = 112;
+        glint.color = this._goalFlash;
+        tween(this._goalFlash).to(0.46, { a: 0 }, {
+            easing: 'quadOut',
+            onUpdate: () => { glint.color = this._goalFlash; },
+        }).start();
+    }
+
+    private _clearGoalFlash(): void {
+        Tween.stopAllByTarget(this._goalFlash);
+        this._goalFlash.a = 0;
+        if (this.goalGlint) this.goalGlint.color = this._goalFlash;
+    }
+
+    onDisable(): void {
+        this._clearGoalFlash();
+        if (this.progressFill) Tween.stopAllByTarget(this.progressFill);
+    }
+
     setGoal(visible: boolean, text = '', value = ''): void {
         if (this.goalCard && visible !== this.goalCard.active) {
             const score = this.scoreLabel?.node.parent ?? null;
             const level = this.levelLabel?.node.parent ?? null;
             setSize(score, visible ? 220 : 320, 96);
-            setPos(score, visible ? -240 : -190, -34);
+            setPos(score, visible ? -240 : -190, CARDS_Y - this._titleOffset);
             setSize(level, visible ? 170 : 246, 96);
-            setPos(level, visible ? -35 : 98, -34);
+            setPos(level, visible ? -35 : 98, CARDS_Y - this._titleOffset);
         }
         setActive(this.goalCard, visible);
         if (!visible) return;
@@ -156,7 +202,11 @@ export class HudView extends UIView {
             cells.push(sprite);
             this._extraNext.push(sprite);
         }
-        for (const sprite of cells) if (sprite) sprite.node.active = false;
+        for (const sprite of cells) {
+            if (!sprite) continue;
+            Tween.stopAllByTarget(sprite.node);
+            sprite.node.active = false;
+        }
         if (!piece) return;
 
         let maxR = 0;
@@ -176,15 +226,16 @@ export class HudView extends UIView {
             const sprite = cells[i];
             if (!sprite) continue;
             sprite.node.active = true;
-            Tween.stopAllByTarget(sprite.node);
-            sprite.node.setScale(0.75, 0.75, 1);
-            tween(sprite.node).to(0.18, { scale: Vec3.ONE }, { easing: 'backOut' }).start();
             setSize(sprite.node, cellSize * 0.94, cellSize * 0.94);
-            sprite.node.setPosition(
+            const landing = new Vec3(
                 -totalW / 2 + (cell.c + 0.5) * cellSize,
                 totalH / 2 - (cell.r + 0.5) * cellSize - TUNING.ui.nextCellShiftY,
                 0,
             );
+            sprite.node.setPosition(landing.x, landing.y + 9, 0);
+            sprite.node.setScale(0.62, 0.62, 1);
+            tween(sprite.node).delay(Math.min(i, 4) * 0.019)
+                .to(0.21, { position: landing, scale: Vec3.ONE }, { easing: 'backOut' }).start();
             sprite.spriteFrame = frames[cell.color ?? piece.color] ?? null;
         }
     }

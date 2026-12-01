@@ -437,13 +437,16 @@ TITLE_DARK = dict(color=WHITE, outline=(OUTLINE_DARK, 4), shadow=(SOFT_SHADOW, -
 
 # ────────── 4. 每个 Prefab 的专项 ──────────
 def hud(pf, pre=""):
-    # 顶部图标钮原 y=54（56 高）会超出画布上缘 4px：下移到 44
-    pos(pf, pre + "Btn_Pause", 330, 44)
-    pos(pf, pre + "Btn_Restart", 266, 44)
+    pos(pf, pre + "Btn_Restart", -258, 44)
+    pos(pf, pre + "Btn_Pause", -186, 44)
+    pos(pf, pre + "MutationBadgeHost", -46, 54)
     icon_button(pf, pre + "Btn_Pause", "ctrl_pause")
     icon_button(pf, pre + "Btn_Restart", "ctrl_restart")
     lab(pf, pre + "Score", )
     for card in ("ScoreCard", "LevelCard", "GoalCard", "NextCard"):
+        node = pf.find(pre + card)
+        if node is not None:
+            pf.set_pos(node, pf.data[node]["_lpos"]["x"], -42)
         spr(pf, pre + card, color=WHITE)
     lab(pf, pre + "ScoreCard/Score", color=WHITE, outline=(OUTLINE_DARK, 3), shadow=(SOFT_SHADOW, -2, 2))
     lab(pf, pre + "LevelCard/Level", color=GOLD, outline=(GOLD_OUTLINE, 3), shadow=(SOFT_SHADOW, -2, 2))
@@ -648,7 +651,7 @@ def view_binding(pf, node, field):
                 if field in pf.data[c["__id__"]])
 
 
-def glimmers(pf, points, parent=None, index=1):
+def glimmers(pf, points, parent=None, index=1, tint=(205, 231, 255, 195)):
     parent = pf.root() if parent is None else parent
     group, _ = pf.add_node(parent, "Glimmers", 0, 0, index=index)
     # Cocos 的压缩脚本 UUID，对应 SceneGlimmers.ts.meta
@@ -658,7 +661,7 @@ def glimmers(pf, points, parent=None, index=1):
         pf.data.append({"__type__": component, "_name": "", "_objFlags": 0,
                         "node": {"__id__": group}, "_enabled": True, "__prefab": None, "_id": rid()})
     for i, (x, y, side) in enumerate(points):
-        picture(pf, group, f"Spark_{i}", "spark", side, side, x, y, (205, 231, 255, 195))
+        picture(pf, group, f"Spark_{i}", "spark", side, side, x, y, tint)
 
 
 def card_grid(pf, path, y, width, height, columns, cw, ch, gap):
@@ -1119,6 +1122,238 @@ def ambient_vfx(pf, name):
         bind_node(pf, root, "fxLayer", "flyingStars", stars)
 
 
+def live_accents(pf, name):
+    root = pf.root()
+
+    def light(parent, node, material, w, h, x=0, y=0, alpha=200, index=0):
+        return light_plane(pf, parent, node, material, w, h, x, y, alpha, index)
+
+    if name == "Boot.prefab":
+        light(root, "WorkshopCrystals", "crystal-drift", 760, 610, 0, -54, 229, 2)
+        light(pf.find("ProgressBar"), "BenchLight", "glass-rail", 574, 27, 0, -15, 196)
+    elif name == "Home.prefab":
+        light(root, "SkyRibbon", "crystal-ribbon", 798, 168, 0, 546, 210, 2)
+        light(root, "GardenCrystals", "crystal-drift", 788, 230, 0, -495, 255, 3)
+        hero = pf.find("Hero")
+        light(hero, "StageRefraction", "crystal-ribbon", 288, 69, 190, -63, 214, 2)
+        for path, caption in [("Btn_Endless", "刷新最高分"), ("Btn_Levels", "解锁新章节"),
+                              ("Btn_Daily", "限步解题")]:
+            button = pf.find(path)
+            pos(pf, path + "/Label", 77, 21)
+            detail, _ = pf.add_node(button, "ModeDetail", 223, 32, 77, -29)
+            label = pf.add_label(detail, caption, 20, WHITE, bold=False)
+            pf.label_style(label, outline=(OUTLINE_DARK, 2), shadow=False)
+    elif name == "ChapterMap.prefab":
+        light(root, "RouteCrystals", "crystal-drift", 794, 174, 0, -560, 245, 3)
+        track, _ = picture(pf, root, "ChapterTrack", "bar_track", 256, 10, 0, 523,
+                           (204, 185, 255, 255), index=pf.children(root).index(pf.find("Tabs")), sliced=True)
+        _, fill = picture(pf, track, "Fill", "bar_fill", 250, 8, 0, 0, (177, 224, 255, 255))
+        head, _ = picture(pf, track, "TravelGem", "star", 22, 22, -125, 0,
+                          (189, 244, 255, 255), index=1)
+        bind_node(pf, root, "levelGrid", "progressFill", fill)
+        bind_node(pf, root, "levelGrid", "progressHead", head)
+    elif name == "DailyPanel.prefab":
+        light(root, "CalendarCrystals", "crystal-drift", 794, 179, 0, 560, 192, 4)
+        card = pf.find("InfoCard")
+        light(card, "PuzzleLight", "glass-rail", 617, 19, 0, 79, 237)
+        stamp = spark_burst(pf, card, "DateSparks", 7, 17, -214, 0)
+        bind_node(pf, root, "goalLabel", "dateSparks", stamp)
+    elif name == "Background.prefab":
+        light(root, "DistantCrystals", "crystal-drift", 760, 305, 0, -498, 196, 2)
+    elif name == "Leaderboard.prefab":
+        light(root, "RankingHalo", "prism-wheel", 866, 1014, alpha=177, index=1)
+        card = pf.find("Card")
+        light(pf.find("Card/HeaderArt"), "RankingRibbon", "crystal-ribbon", 552, 68, alpha=196)
+        for i in range(1, 4):
+            row = pf.find(f"Card/Row{i}")
+            tint = [(255, 216, 132, 164), (162, 225, 255, 136), (255, 158, 195, 116)][i - 1]
+            picture(pf, row, "RankGlow", "glow", 97, 51, -222, 0, tint)
+        light(card, "RankDivider", "glass-rail", 523, 21, 0, -129, 235)
+    elif name == "Settings.prefab":
+        light(root, "SpeakerCrystals", "crystal-drift", 766, 628, alpha=162, index=2)
+    elif name == "Dialog.prefab":
+        light(pf.find("Card/HeaderArt"), "DialogRefraction", "crystal-ribbon", 510, 110, alpha=145)
+        light(pf.find("QuietOrbit"), "QuietCrystals", "crystal-drift", 778, 760, alpha=171)
+        light(pf.find("VictoryRays"), "VictoryCrystals", "crystal-drift", 790, 1150, alpha=251)
+    elif name == "TalentPicker.prefab":
+        light(root, "OfferingCrystals", "crystal-drift", 778, 400, 0, -298, 230,
+              pf.children(root).index(pf.find("HeaderArt")))
+    elif name == "TalentCard.prefab":
+        light(pf.find("CardFace"), "CardLight", "glass-rail", 170, 20, 0, -116, 170)
+    elif name == "ColorPicker.prefab":
+        light(root, "PrismCrystals", "crystal-drift", 776, 655, alpha=214, index=2)
+    elif name == "MutationIntro.prefab":
+        light(root, "MutationCrystals", "crystal-drift", 779, 660, alpha=233, index=2)
+    elif name == "MutationBadge.prefab":
+        light(root, "MutationEdge", "glass-rail", 164, 12, 6, -21, 180)
+    if name in ("GameScreen.prefab", "Board.prefab"):
+        board = pf.find("BoardHost") if name == "GameScreen.prefab" else root
+        trim, _ = pf.add_node(board, "RimTrim", 0, 0, index=pf.children(board).index(pf.find(
+            "BoardHost/GridRoot" if name == "GameScreen.prefab" else "GridRoot")))
+        for i, y in enumerate((501, -501)):
+            light(trim, f"Rail_{i}", "glass-rail", 632, 18, 0, y, 216, i)
+        bind_node(pf, board, "gridRoot", "rimTrim", trim)
+    if name == "GameScreen.prefab":
+        light(root, "ArenaCrystals", "crystal-drift", 782, 244, 0, -570, 173, 1)
+        light(pf.find("Pad"), "ControlRail", "glass-rail", 704, 24, 0, -57, 232)
+    if name in ("GameScreen.prefab", "HUD.prefab"):
+        prefix = "HUD/" if name == "GameScreen.prefab" else ""
+        hud = pf.find("HUD") if prefix else root
+        next_card = pf.find(prefix + "NextCard")
+        light(next_card, "PreviewEdge", "glass-rail", 94, 15, 0, -37, 234)
+        goal, _ = picture(pf, pf.find(prefix + "GoalCard"), "GoalGlint", "glow", 160, 90, 0, 0,
+                          (132, 211, 255, 0))
+        bind_node(pf, hud, "goalLabel", "goalGlint", pf.comp_index(goal, "cc.Sprite"))
+    if name in ("GameScreen.prefab", "SugarRail.prefab"):
+        prefix = "SugarRail/" if name == "GameScreen.prefab" else ""
+        rail = pf.find("SugarRail") if prefix else root
+        ready = pf.find(prefix + "Btn_Burst/ReadyRing")
+        light(ready, "ChargedHalo", "orbit", 110, 110, alpha=242)
+        head, _ = picture(pf, pf.find(prefix + "Fill"), "EnergyGem", "spark", 31, 31, 0, -410,
+                          (255, 207, 243, 253))
+        pf.set_active(head, False)
+        bind_node(pf, rail, "burstBtn", "energyHead", head)
+
+
+def violet_stage_layout(pf, name):
+    root = pf.root()
+    if name == "Boot.prefab":
+        light_plane(pf, root, "WorkshopGate", "violet-vortex", 746, 596, 0, 69, 182, 2)
+    elif name == "Home.prefab":
+        # Full-width illustrated stage, a single main action and paired scenic shortcuts.
+        pos(pf, "Hero", 0, 355)
+        size(pf, "Hero", 750, 562.5)
+        spr(pf, "Hero", "aurora_gate", WHITE)
+        for path in ("Logo", "Hero/MatchPortal", "Hero/StageRefraction", "SkyRibbon"):
+            pf.set_active(pf.find(path), False)
+        for path, y in (("MatchPieces", 49), ("MatchWave", 49), ("MatchSparks", 49),
+                        ("StageGlow", 57), ("LandingHalo", 28)):
+            pos(pf, "Hero/" + path, 0, y)
+        size(pf, "Hero/StageGlow", 300, 245)
+        size(pf, "Hero/LandingHalo", 218, 38)
+        spr(pf, "Hero/LandingHalo", color=(204, 160, 255, 195))
+        hero = pf.find("Hero")
+        light_plane(pf, hero, "HeroBackgroundLight", "hero-background-light", 750, 562.5, 0, 0, 221)
+        glimmers(pf, [(-321, 78, 27), (-259, 126, 21), (-294, -45, 30), (-311, -171, 36),
+                      (306, 94, 28), (252, 47, 25), (314, -65, 32), (289, -173, 39)], parent=hero, index=1,
+                 tint=(234, 192, 255, 204))
+        light_plane(pf, hero, "GateCurrent", "violet-vortex", 324, 324, 0, 56, 204, 1)
+        orbit, _ = pf.add_node(hero, "GateOrbit", 0, 0, 0, 51)
+        for i in range(4):
+            picture(pf, orbit, f"Crystal_{i}", "block_4", 57, 57, 0, 0,
+                    (225, 189 + i * 14, 255, 237), index=i)
+        bind_node(pf, root, "endlessBtn", "gateOrbit", orbit)
+        for i in range(6):
+            size(pf, f"Hero/MatchPieces/Jelly_{i}", 55, 55)
+        pos(pf, "GameTitle", 0, 190)
+        lab(pf, "GameTitle", size=78, color=(252, 233, 255, 255), outline=(OUTLINE_DARK, 7),
+            shadow=((128, 59, 241, 221), 0, -6))
+        pos(pf, "GameSubtitle", 0, 119)
+        lab(pf, "GameSubtitle", size=23, color=(235, 211, 255, 255), outline=(OUTLINE_DARK, 3))
+        pos(pf, "CoinTag", -253, 590)
+        pos(pf, "Btn_Leaderboard", 191, 590)
+        pos(pf, "Btn_Settings", 313, 590)
+        pos(pf, "BestTag", 0, -325)
+        pos(pf, "Hint", 0, -455)
+        lab(pf, "Hint", size=22, color=(231, 208, 255, 255), outline=(OUTLINE_DARK, 3))
+        stage = pf.find("Btn_Endless")
+        pos(pf, "Btn_Endless", 0, 14)
+        size(pf, "Btn_Endless", 668, 111)
+        pos(pf, "Btn_Endless/Label", 6, 12)
+        lab(pf, "Btn_Endless/Label", size=41)
+        pos(pf, "Btn_Endless/ModeDetail", 6, -26)
+        pos(pf, "Btn_Endless/Medallion", -257, 3)
+        pos(pf, "Btn_Endless/ModeIcon", -257, 4)
+        pos(pf, "Btn_Endless/Arrow", 266, 3)
+        pf.set_active(pf.find("Btn_Endless/Cover"), False)
+        size(pf, "Btn_Endless/CandyGlaze", 620, 79)
+        picture(pf, stage, "CtaLight", "glow", 618, 43, 0, -51, (255, 172, 236, 134))
+
+        for path, x in (("Btn_Levels", -173), ("Btn_Daily", 173)):
+            button = pf.find(path)
+            pos(pf, path, x, -157)
+            size(pf, path, 322, 198)
+            set_skin(pf, path, "tile")
+            spr(pf, path, "panel_card", WHITE)
+            pos(pf, path + "/Cover", 0, 35)
+            size(pf, path + "/Cover", 300, 116)
+            spr(pf, path + "/Cover", color=(216, 176, 255, 255))
+            picture(pf, button, "TileCaption", "panel_strip", 300, 80, 0, -47,
+                    (58, 36, 105, 247), index=1, sliced=True)
+            pos(pf, path + "/Label", 0, -34)
+            lab(pf, path + "/Label", size=31, color=WHITE, outline=(OUTLINE_DARK, 3))
+            pos(pf, path + "/ModeDetail", 0, -65)
+            pos(pf, path + "/Medallion", -110, 45)
+            pos(pf, path + "/ModeIcon", -110, 47)
+            pos(pf, path + "/Arrow", 118, -36)
+            size(pf, path + "/Arrow", 24, 24)
+            light_plane(pf, button, "ShortcutRim", "glass-rail", 302, 16, 0, -88, 170, 2)
+    elif name == "ChapterMap.prefab":
+        title_index = pf.children(root).index(pf.find("Title"))
+        card, _ = picture(pf, root, "WorldCard", "panel_card", 692, 186, 0, 554,
+                          (187, 152, 255, 255), index=title_index, sliced=True)
+        _, art = picture(pf, card, "WorldArt", "scene_1", 668, 160, 0, 0, (161, 125, 219, 255))
+        picture(pf, card, "TitleMat", "panel_strip", 356, 117, -154, 7, (52, 27, 97, 225), index=1, sliced=True)
+        light_plane(pf, card, "WorldPortal", "violet-vortex", 315, 288, 181, 0, 175, 2)
+        _, emblem = picture(pf, card, "WorldEmblem", "chapter_1", 125, 125, 181, 0, WHITE, index=3)
+        bind_node(pf, root, "levelGrid", "worldArt", art)
+        bind_node(pf, root, "levelGrid", "worldEmblem", emblem)
+        pos(pf, "Title", -155, 585)
+        pos(pf, "Progress", -155, 538)
+        pos(pf, "ChapterTrack", -155, 511)
+        lab(pf, "Title", size=37)
+        pos(pf, "Tabs", 0, 374)
+        pos(pf, "LevelGrid", 0, -137)
+        pf.set_active(pf.find("ChapterStars"), False)
+    elif name == "DailyPanel.prefab":
+        pos(pf, "Title", 0, 595)
+        lab(pf, "Title", size=46)
+        pos(pf, "Month", 0, 543)
+        lab(pf, "Month", size=25)
+        pos(pf, "InfoCard", 0, 390)
+        size(pf, "InfoCard", 692, 204)
+        pos(pf, "InfoCard/Artwork", -190, 0)
+        size(pf, "InfoCard/Artwork", 280, 160)
+        spr(pf, "InfoCard/Artwork", color=(218, 183, 255, 255))
+        pos(pf, "InfoCard/DateSparks", -190, 0)
+        pos(pf, "Goal", 126, 395)
+        pos(pf, "Status", 126, 447)
+        pos(pf, "Streak", 126, 335)
+        lab(pf, "Goal", size=38)
+        pf.set_active(pf.find("CalendarOrbit"), False)
+        light_plane(pf, pf.find("InfoCard"), "PuzzleAura", "violet-vortex", 286, 241, -189, 0, 148, 1)
+        pos(pf, "Calendar", 0, -17)
+        calendar_index = pf.children(root).index(pf.find("Calendar"))
+        shell, _ = picture(pf, root, "CalendarCase", "panel_card", 724, 620, 0, -31,
+                           (165, 131, 245, 255), index=calendar_index, sliced=True)
+        light_plane(pf, shell, "CalendarRim", "glass-rail", 676, 24, 0, -290, 195)
+        pos(pf, "Btn_Play", 0, -421)
+    elif name == "GameScreen.prefab":
+        arena = pf.find("BoardHost")
+        idx = pf.children(root).index(arena)
+        halo = light_plane(pf, root, "ArenaVortex", "violet-vortex", 799, 1270, 0, 0, 230, idx)
+        bind_node(pf, root, "boardHost", "arenaVortex", halo)
+        pulse = light_plane(pf, root, "ArenaPulse", "violet-vortex", 780, 1180, 0, 0, 0, idx + 1)
+        pf.set_active(pulse, False)
+        bind_node(pf, root, "boardHost", "arenaPulse", pf.comp_index(pulse, "cc.Sprite"))
+        pf.set_active(pf.find("ArenaSky"), False)
+    elif name == "Dialog.prefab":
+        curtain = light_plane(pf, root, "ResultVortex", "violet-vortex", 940, 1090, 0, 34, 234,
+                              pf.children(root).index(pf.find("Card")))
+        bind_node(pf, root, "starRow", "resultVortex", curtain)
+        card = pf.find("Card")
+        title = pf.find("Card/HeaderArt")
+        spr(pf, "Card/HeaderArt", "aurora_gate", (201, 163, 246, 255))
+        light_plane(pf, title, "ResultTitleLight", "violet-vortex", 462, 175, 0, 0, 172, 2)
+        picture(pf, card, "ResultLens", "glow", 426, 235, 0, 90, (160, 106, 243, 174), index=1)
+    elif name in ("Settings.prefab", "Leaderboard.prefab", "ColorPicker.prefab", "MutationIntro.prefab"):
+        card_index = pf.children(root).index(pf.find("Card"))
+        light_plane(pf, root, "VioletBackdrop", "violet-vortex", 910, 930, 0, 0, 201, card_index)
+    elif name == "TalentPicker.prefab":
+        light_plane(pf, root, "OfferingVortex", "violet-vortex", 926, 1058, 0, -67, 229,
+                    pf.children(root).index(pf.find("Cards")))
+
+
 def tutorial_label(pf, parent, name, value, font_size, x, y, color=WHITE):
     n, _ = pf.add_node(parent, name, 520, font_size * 1.5, x, y)
     label = pf.add_label(n, value, font_size, color)
@@ -1149,9 +1384,9 @@ def touch_layout(pf, name):
     prefix = "HUD/" if name == "GameScreen.prefab" else ""
     help_button = touch_button(pf, hud, "Btn_Help", "?", "icon", "btn_icon", -330, 44, 56, 56, 33)
     view_binding(pf, hud, "pauseBtn")["helpBtn"] = {"__id__": help_button}
-    pos(pf, prefix + "Brand", -162, 56)
-    pos(pf, prefix + "Title", -162, 28)
-    pos(pf, prefix + "ModeArt", -158, 43)
+    pos(pf, prefix + "Brand", 213, 56)
+    pos(pf, prefix + "Title", 213, 28)
+    pos(pf, prefix + "ModeArt", 213, 43)
     if name != "GameScreen.prefab":
         return
     root, _ = pf.add_node(pf.root(), "TouchTutorial", 750, 1334)
@@ -1197,6 +1432,8 @@ def main():
         motion_layout(pf, name)
         screen_vfx(pf, name)
         ambient_vfx(pf, name)
+        live_accents(pf, name)
+        violet_stage_layout(pf, name)
         touch_layout(pf, name)
         if pf.hits:
             pf.save()

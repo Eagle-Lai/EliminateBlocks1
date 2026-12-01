@@ -4,6 +4,7 @@
  */
 import { _decorator, Node, Sprite, Tween, UITransform, Vec3, Widget, tween } from 'cc';
 import { UIView } from '../ui/UIView';
+import { THEME } from '../config/ThemeConfig';
 import { BoardView } from './BoardView';
 import { PieceView } from './PieceView';
 import { HudView } from './HudView';
@@ -36,6 +37,8 @@ export class GameScreenView extends UIView {
     @property(Node) flyingStars: Node | null = null;
     @property(Node) hudHost: Node | null = null;
     @property(Node) padHost: Node | null = null;
+    @property(Node) arenaVortex: Node | null = null;
+    @property(Sprite) arenaPulse: Sprite | null = null;
 
     onOpen(): void {
         this.assertRefs([
@@ -58,6 +61,7 @@ export class GameScreenView extends UIView {
 
     /** 从实际消除点划弧飞向分数。复用三颗星，连续结算时接续最新的轨迹。 */
     flyScoreStars(anchor: Vec3, count: number): void {
+        this.flashArena(count);
         const layer = this.flyingStars?.getComponent(UITransform);
         const board = this.boardHost?.getComponent(UITransform);
         const score = this.hud?.scoreLabel?.node.activeInHierarchy
@@ -90,6 +94,10 @@ export class GameScreenView extends UIView {
     }
 
     clearScoreStars(): void {
+        if (this.arenaPulse) {
+            Tween.stopAllByTarget(this.arenaPulse.node);
+            this.arenaPulse.node.active = false;
+        }
         this.flyingStars?.children.forEach(star => {
             Tween.stopAllByTarget(star);
             star.active = false;
@@ -97,6 +105,26 @@ export class GameScreenView extends UIView {
     }
 
     onDisable(): void { this.clearScoreStars(); }
+
+    /** 沿棋盘外缘扩散，文字和格区由更靠前的层覆盖。 */
+    private flashArena(count: number): void {
+        const pulse = this.arenaPulse;
+        if (!pulse) return;
+        const node = pulse.node;
+        Tween.stopAllByTarget(node);
+        node.active = true;
+        const tint = THEME.arenaPulse.clone();
+        const strength = count >= 3 ? 255 : 194;
+        tint.a = 0;
+        pulse.color = tint;
+        node.setScale(0.94, 0.94, 1);
+        tween(node).update(0.63, (_, t) => {
+            const spread = 0.94 + 0.21 * (1 - (1 - t) ** 2);
+            node.setScale(spread, spread, 1);
+            tint.a = Math.round(strength * Math.min(t * 9, 1) * (1 - t) ** 1.4);
+            pulse.color = tint;
+        }).call(() => { node.active = false; }).start();
+    }
 
     /** 安全区：HUD 顶对齐、Pad 底对齐的 Widget 叠加刘海/Home 条高度（只改 Widget 偏移） */
     private _applySafeArea(layout: LayoutInfo): void {
@@ -117,6 +145,7 @@ export class GameScreenView extends UIView {
     /** 设置棋盘与右轨的位置/尺寸；HUD/Pad 的位置由 Prefab 的 Widget 决定（叠加安全区） */
     applyLayout(layout: LayoutInfo): void {
         this._applySafeArea(layout);
+        this.hud?.setTitleOffset(layout.titleOffset);
         if (this.boardHost) {
             const ut = this.boardHost.getComponent(UITransform);
             if (ut) ut.setContentSize(layout.boardW, layout.boardH);
@@ -124,6 +153,10 @@ export class GameScreenView extends UIView {
         }
         this.fxLayer?.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
         this.floats?.node.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
+        for (const light of [this.arenaVortex, this.arenaPulse?.node]) {
+            light?.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
+            light?.getComponent(UITransform)?.setContentSize(layout.boardW + 265, layout.boardH + 330);
+        }
         if (this.sugarRail) {
             const ut = this.sugarRail.node.getComponent(UITransform);
             if (ut) ut.setContentSize(this.sugarRail.node.getComponent(UITransform)?.width ?? 56, layout.boardH);

@@ -35,7 +35,7 @@ CCProgram light-vs %{
 CCProgram light-fs %{
   precision highp float;
   #include <builtin/uniforms/cc-global>
-  #pragma define-meta LIGHT_STYLE range([0, 11])
+  #pragma define-meta LIGHT_STYLE range([0, 16])
   in vec2 uv;
   in vec4 tint;
 
@@ -212,6 +212,86 @@ CCProgram light-fs %{
     return mix(vec3(0.30, 0.84, 1.0), vec3(1.0, 0.68, 0.90), p.y)
          * ((0.16 + 1.70 * head) * core + (0.28 + head) * side + 0.35 * head * softLine(p.x - 0.52, 0.28));
   }
+  #elif LIGHT_STYLE == 12
+  // Phase-shifted columns keep a sparse field visible through the whole loop.
+  vec3 crystalDrift(vec2 p, float t) {
+    float column = floor(p.x * 8.0);
+    float flow = p.y * 2.8 - t * (0.12 + 0.035 * sin(column * 4.7)) + column * 0.618;
+    float seed = floor(flow) * 3.13 + column * 7.37;
+    float center = 0.5 + 0.25 * sin(seed + t * 0.54);
+    vec2 d = vec2(fract(p.x * 8.0) - center, (fract(flow) - 0.5) * 2.5);
+    float turn = seed + t * 0.57;
+    d = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * d;
+    float size = 0.035 + 0.021 * (1.0 + cos(seed * 1.6));
+    float facet = abs(d.x) + 0.73 * abs(d.y);
+    float gem = 1.0 - smoothstep(size * 0.76, size, facet);
+    float halo = softLine(length(d), size * 0.72);
+    float pulse = 0.48 + 0.52 * pow(0.5 + 0.5 * sin(t * 1.4 + seed), 2.0);
+    vec3 color = mix(vec3(0.38, 0.91, 1.0), vec3(1.0, 0.51, 0.84), 0.5 + 0.5 * sin(seed));
+    return color * pulse * (gem * (0.65 + 0.55 * step(0.0, d.y - d.x)) + 0.62 * halo);
+  }
+  #elif LIGHT_STYLE == 13
+  vec3 glassRail(vec2 p, float t) {
+    float travel = fract(p.x - t * 0.19);
+    float head = softLine(min(travel, 1.0 - travel), 0.035);
+    float echo = softLine(fract(p.x + t * 0.13), 0.07);
+    float band = softLine(p.y - 0.5, 0.10);
+    float glints = softLine(fract(p.x * 12.0) - 0.5, 0.09);
+    return vec3(0.39, 0.87, 1.0) * (0.30 + 1.5 * head) * band
+         + vec3(1.0, 0.55, 0.86) * (0.32 + 0.78 * echo) * softLine(p.y - 0.29, 0.065)
+         + vec3(0.8, 0.94, 1.0) * glints * (0.26 + head) * softLine(p.y - 0.73, 0.10);
+  }
+  #elif LIGHT_STYLE == 14
+  vec3 crystalRibbon(vec2 p, float t) {
+    float x = p.x * 6.28318;
+    float center = 0.50 + 0.13 * sin(x + t * 0.53);
+    float spread = 0.08 + 0.13 * sin(x * 0.64 - t * 0.46);
+    float fold = 0.5 + 0.5 * cos(x * 5.0 + t * 1.1);
+    float high = p.y - center - spread;
+    float low = p.y - center + spread;
+    float body = softLine(p.y - center, 0.19) * (0.22 + fold * 0.22);
+    float glint = softLine(fract(p.x + t * 0.15) - 0.5, 0.06);
+    return vec3(0.32, 0.88, 1.0) * (body + (0.48 + 0.5 * glint) * softLine(high, 0.025))
+         + vec3(0.94, 0.38, 0.86) * (body * 0.52 + 0.58 * softLine(low, 0.037));
+  }
+  #elif LIGHT_STYLE == 15
+  vec3 violetVortex(vec2 p, float t) {
+    float r = length(p);
+    float a = atan(p.y, p.x + 0.00001);
+    float wave = 0.5 + 0.5 * cos(3.0 * a - t * 1.7);
+    float inner = r - 0.59 - 0.052 * sin(5.0 * a + t * 1.1);
+    float outer = r - 0.83 - 0.036 * cos(3.0 * a - t);
+    float light = orbitTrail(a, r, 0.66, t * 1.5) + orbitTrail(-a, r, 0.81, t * 1.12 + 2.4);
+    float facets = smoothstep(0.38, 0.78, cos(a * 28.0 + t * 0.8));
+    float halo = softLine(inner, 0.13) * (0.17 + 0.24 * wave);
+    return vec3(0.67, 0.32, 1.0) * (halo + (0.32 + 0.74 * wave) * softLine(inner, 0.018))
+         + vec3(0.91, 0.66, 1.0) * (light * 1.55 + (0.16 + 0.53 * facets) * softLine(outer, 0.012));
+  }
+  #elif LIGHT_STYLE == 16
+  // The two paths follow the ribbons painted into aurora_gate.jpg.
+  vec3 heroBackgroundLight(vec2 p, float t) {
+    float right = step(0.5, p.x);
+    float x = min(p.x, 1.0 - p.x);
+    if (x >= 0.34) return vec3(0.0);
+    float bend = x - 0.067;
+    float ribbon = 0.698 - 2.86 * bend * bend - right * 0.036;
+    float d = p.y - ribbon - 0.008 * sin(x * 27.0 - t * 1.19 + right * 2.5);
+    float phase = fract(t * 0.38 + right * 0.52);
+    float lead = 0.31 * (1.0 - phase);
+    float trail = x - lead;
+    float sweep = softLine(trail, 0.018) + 0.49 * softLine(trail, 0.063) * smoothstep(-0.016, 0.016, trail);
+    float mask = 1.0 - smoothstep(0.235, 0.334, x);
+    float breathe = 0.5 + 0.5 * cos(x * 22.0 - t * 1.77 + 2.3 * right);
+    vec3 band = mask * (vec3(0.72, 0.36, 1.0) * (0.28 + 0.49 * sweep) * softLine(d, 0.023)
+              + vec3(1.0, 0.75, 0.97) * ((0.12 + 0.22 * breathe + 1.1 * sweep) * softLine(d, 0.007)
+              + 0.42 * sweep * softLine(d + 0.029, 0.005)));
+
+    // A separate pass of light catches the foreground crystal faces in each corner.
+    vec2 facet = (vec2(x, p.y) - vec2(0.078, 0.167 + right * 0.029)) * vec2(10.0, 5.2);
+    float envelope = 1.0 - smoothstep(0.31, 1.05, length(facet));
+    float glint = softLine(facet.x + facet.y * 0.9 - 0.81 * cos(t * 1.2 + right * 2.4), 0.065);
+    return band + vec3(0.90, 0.57, 1.0) * envelope * (0.56 * glint + 0.20 * breathe);
+  }
   #endif
 
   vec4 frag () {
@@ -240,6 +320,16 @@ CCProgram light-fs %{
       light = peppermint(p, t);
     #elif LIGHT_STYLE == 11
       light = borderCurrent(p, t + tint.b * 10.0);
+    #elif LIGHT_STYLE == 12
+      light = crystalDrift(p, t + tint.b * 11.0);
+    #elif LIGHT_STYLE == 13
+      light = glassRail(p, t + tint.b * 6.0);
+    #elif LIGHT_STYLE == 14
+      light = crystalRibbon(p, t + tint.b * 9.0);
+    #elif LIGHT_STYLE == 15
+      light = violetVortex(p * 2.0 - 1.0, t);
+    #elif LIGHT_STYLE == 16
+      light = heroBackgroundLight(p, t);
     #else
       light = silk(p, t * 0.55, 0.0, vec3(0.13, 0.84, 0.95))
             + silk(p, -t * 0.36, 1.85, vec3(0.73, 0.23, 0.92));

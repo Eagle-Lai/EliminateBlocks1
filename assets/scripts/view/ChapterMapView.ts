@@ -2,13 +2,14 @@
  * 章节地图：Tabs / LevelGrid / Progress / Btn_Back。
  * 关卡格由 LevelNode.prefab 实例化到 LevelGrid（Layout 在 Prefab 里配好）。
  */
-import { _decorator, Color, Label, Node, Prefab, Sprite, instantiate } from 'cc';
+import { _decorator, Color, Label, Node, Prefab, Sprite, Tween, UITransform, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { ChapterTabView } from './ChapterTabView';
 import { LevelNodeView } from './LevelNodeView';
-import { revealGrid, setLabel } from './ViewUtils';
+import { loadSprite, revealGrid, setLabel } from './ViewUtils';
 import { assets } from '../service/AssetService';
+import { ART } from '../config/AssetKeys';
 import { CHAPTERS, LEVELS } from '../config/LevelTable';
 import { chapterCleared, chapterUnlocked } from '../config/LevelTable';
 import { THEME } from '../config/ThemeConfig';
@@ -23,6 +24,10 @@ export class ChapterMapView extends UIView {
     @property(Node) butterflies: Node | null = null;
     @property(Prefab) levelNodePrefab: Prefab | null = null;
     @property(Label) progressLabel: Label | null = null;
+    @property(Sprite) progressFill: Sprite | null = null;
+    @property(Node) progressHead: Node | null = null;
+    @property(Sprite) worldArt: Sprite | null = null;
+    @property(Sprite) worldEmblem: Sprite | null = null;
     @property(Label) titleLabel: Label | null = null;
     @property(UIButton) backBtn: UIButton | null = null;
 
@@ -87,6 +92,9 @@ export class ChapterMapView extends UIView {
         this._onChapter?.(chapter);
         this._buildTabs();
         const cfg = CHAPTERS[chapter - 1];
+        loadSprite(this.worldArt, ART.chapterScene(cfg.theme));
+        loadSprite(this.worldEmblem, ART.icon(cfg.icon));
+        popArt(this.worldEmblem?.node, 0, 0.69);
         const wingColor = THEME.blockColors[cfg.theme - 1] ?? THEME.accent;
         this.butterflies?.children.forEach((wing, i) => {
             const sprite = wing.getComponent(Sprite);
@@ -96,10 +104,12 @@ export class ChapterMapView extends UIView {
             popArt(wing, i * 0.045, 0.54);
         });
         setLabel(this.titleLabel, cfg?.name ?? `第 ${chapter} 章`);
+        const cleared = chapterCleared(this._stars, chapter);
         setLabel(
             this.progressLabel,
-            `本章 ${chapterCleared(this._stars, chapter)}/20 · 已获 ${this._chapterStars(chapter)} 星`,
+            `本章 ${cleared}/20 · 已获 ${this._chapterStars(chapter)} 星`,
         );
+        this._showProgress(cleared / 20);
 
         const prefab = this.levelNodePrefab ?? assets.getPrefab('prefabs/ui/LevelNode');
         if (!this.levelGrid || !prefab) return;
@@ -129,6 +139,31 @@ export class ChapterMapView extends UIView {
         const layout = this.levelGrid.getComponent('cc.Layout') as unknown as { updateLayout: () => void } | null;
         layout?.updateLayout();
         revealGrid(this.levelGrid, 4);
+    }
+
+    private _showProgress(ratio: number): void {
+        const fill = this.progressFill;
+        if (!fill) return;
+        Tween.stopAllByTarget(fill);
+        fill.type = Sprite.Type.FILLED;
+        fill.fillType = Sprite.FillType.HORIZONTAL;
+        fill.fillStart = 0;
+        fill.fillRange = 0;
+        const head = this.progressHead;
+        const width = fill.node.getComponent(UITransform)?.width ?? 0;
+        if (head) {
+            head.setPosition(-width / 2, 0, 0);
+            head.active = ratio > 0;
+        }
+        if (ratio <= 0) return;
+        tween(fill).to(0.46, { fillRange: ratio }, {
+            easing: 'cubicOut',
+            onUpdate: () => head?.setPosition(width * (fill.fillRange - 0.5), 0, 0),
+        }).start();
+    }
+
+    onClose(): void {
+        if (this.progressFill) Tween.stopAllByTarget(this.progressFill);
     }
 
     private _chapterUnlocked(chapter: number): boolean {

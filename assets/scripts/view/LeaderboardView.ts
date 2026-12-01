@@ -4,6 +4,7 @@ import { UIButton } from '../ui/UIButton';
 import { platform } from '../service/PlatformAdapter';
 import type { LeaderboardPage } from '../service/EndlessLeaderboard';
 import { Logger } from '../utils/Logger';
+import { popArt } from './UIMotion';
 
 const { ccclass, property } = _decorator;
 
@@ -19,6 +20,7 @@ export class LeaderboardView extends UIView {
     onOpen(data: { onBack: () => void }): void {
         this.backBtn!.onClick = data.onBack;
         this.retryBtn!.onClick = () => void this.load();
+        popArt(this.node.getChildByName('Card'), 0, 0.91);
         void this.load();
     }
 
@@ -49,6 +51,7 @@ export class LeaderboardView extends UIView {
             const color = row?.isMe ? new Color(255, 223, 115) : Color.WHITE;
             label.color = color;
             this.scores[index].color = color;
+            if (row) popArt(label.node.parent, index * 0.04, 0.93);
         });
         this.mine!.string = page?.me
             ? '第 ' + page.me.rank.toLocaleString('en-US') + ' 名    ·    ' + page.me.score.toLocaleString('en-US') + ' 分'
