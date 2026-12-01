@@ -113,6 +113,7 @@ docs/                              # 玩法规格与实现提示词
 4. 已接：安全区（`wx.getSystemInfoSync().safeArea`）、分享菜单与结算分享、切后台自动暂停、震动、静音开关（`StorageService`）。
 5. 首页、章节地图和无尽对局共用一个微信原生模板实例。结算离页插屏、无尽复活视频和通关金币视频使用各自的展示流程。包内已填写三个广告位 ID，原有五个云配置字段可覆盖包内值。建库、导入配置和真机验收见[微信广告接入说明](docs/wechat-ads.md)。无尽模式的全服排行榜从首页和最终结算页进入，固定展示前五名和我的排名。开通环境、配置集合与索引、部署云函数及真机验收见[微信全服排行榜配置指南](docs/wechat-global-leaderboard.md)。
 6. 在「项目设置 → 插屏设置」维护游戏自己的方块标志和糖晶工坊背景。微信主包在场景加载前绘制首屏，随后才打开 `Boot.prefab`。检查冷启动时，请在微信开发者工具中编译本次构建目录。Web Mobile 正式构建启用「压缩引擎内部属性」，运行 `node scripts/verify-package.cjs build/web-mobile` 检查实际输出体积。
+7. 微信发布包使用「游戏深度保护」插件。首次在微信开发者工具的扩展市场搜索并安装 `codeFortify`，再打开 Cocos 生成的微信小游戏目录。构建模板中的 `code.fortify.config.json` 为 `assets/main/index.js` 配置了低等级混淆和代码水印。发布前确认插件完成加固，检查包体积并真机回归启动、对局和结算。加固产物与对应的 `.js.map` 保持同目录，按微信文档一同提审。[微信官方接入说明](https://developers.weixin.qq.com/minigame/dev/devtools/codeprotect.html)
 
 ---
 
