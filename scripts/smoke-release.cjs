@@ -83,6 +83,7 @@ window.__sm = (() => {
     label(p) { const n = byPath(p); const l = n && n.getComponent(LBL); return l ? l.string : null; },
     active(p) { return !!byPath(p); },
     hide() { (cc.game || window.cc.game).emit('game_on_hide'); },
+    show() { (cc.game || window.cc.game).emit('game_on_show'); },
     open(key, data) { return ui().open(key, data).then(() => true); },
   };
 })();
@@ -99,7 +100,8 @@ window.__sm = (() => {
     let totalFail = 0;
 
     for (const vp of VIEWPORTS) {
-        const page = await browser.newPage();
+        const context = await browser.createBrowserContext();
+        const page = await context.newPage();
         const errors = [];
         const fails = [];
         const passes = [];
@@ -205,7 +207,9 @@ window.__sm = (() => {
             await ev('__sm.hide()');
             await sleep(700);
             check('切后台自动暂停', (await state()).state === 'paused' && (await stack()).includes('popup:dialog'));
+            await ev('__sm.show()');
             await tap('Dialog/Card/Btn_Primary', 600);
+            check('切回前台后可继续', (await state()).state === 'playing');
 
             // 堆顶判负
             let over = false;
@@ -326,7 +330,7 @@ window.__sm = (() => {
         report.push({ vp: vp.name, pass: passes.length, fail: fails, errors: errors.slice(0, 5) });
         console.log(`\n[${vp.name}] 通过 ${passes.length} 项，失败 ${fails.length} 项`);
         for (const f of fails) console.log('   ✗ ' + f);
-        await page.close();
+        await context.close();
     }
     await browser.close();
     fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));

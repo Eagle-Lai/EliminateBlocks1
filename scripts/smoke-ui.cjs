@@ -30,28 +30,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const mgr = ui.getComponent(cc.js.getClassByName('UIManager'));
         return mgr.debugStack();
     });
-    const click = async (x, y) => {
-        const el = await page.evaluate(() => {
+    const click = async (key, path) => {
+        const point = await page.evaluate((viewKey, nodePath) => {
+            const manager = cc.js.getClassByName('UIManager').instance;
+            const node = manager.get(viewKey)?.node.getChildByPath(nodePath);
+            if (!node?.activeInHierarchy) throw new Error(`未找到按钮 ${viewKey}/${nodePath}`);
             const c = document.getElementById('GameCanvas') || document.querySelector('canvas');
-            return { w: c.clientWidth, h: c.clientHeight };
-        });
-        await page.mouse.click((x / 750) * el.w, (y / 1334) * el.h);
+            const rect = c.getBoundingClientRect();
+            const visible = cc.view.getVisibleSize();
+            return { x: rect.left + node.worldPosition.x * rect.width / visible.width,
+                y: rect.bottom - node.worldPosition.y * rect.height / visible.height };
+        }, key, path);
+        await page.mouse.click(point.x, point.y);
     };
 
     const checks = [];
     checks.push(['home', await stack()]);
-    await click(375, 825);
+    await click('home', 'Btn_Levels');
     await sleep(1400);
     checks.push(['chapter', await stack()]);
-    await click(105, 1237); // 返回
+    await click('chapterMap', 'Btn_Back');
     await sleep(1000);
     checks.push(['back-home', await stack()]);
-    await click(375, 987);
+    await click('home', 'Btn_Daily');
     await sleep(1400);
     checks.push(['daily', await stack()]);
-    await click(150, 1217);
+    await click('dailyPanel', 'Btn_Back');
     await sleep(800);
-    await click(695, 107);
+    await click('home', 'Btn_Settings');
     await sleep(1000);
     checks.push(['settings', await stack()]);
 
