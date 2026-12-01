@@ -15,7 +15,12 @@ import { Logger } from '../utils/Logger';
 interface SafeInsets {
     top: number;
     bottom: number;
+    /** 顶部到微信胶囊下方留白的距离，设计单位。 */
+    capsuleBottom: number;
 }
+
+const WECHAT_CAPSULE_GAP = 8;
+const WECHAT_CAPSULE_FALLBACK_DEPTH = 48;
 
 class PlatformAdapterImpl {
     private get _wx(): any {
@@ -35,24 +40,42 @@ class PlatformAdapterImpl {
         }
     }
 
-    /** Convert window safe-area edges into insets inside the centered design canvas. */
+    /** Convert window safe-area edges and capsule clearance into design units. */
     getSafeInsets(designWidth: number, designHeight?: number): SafeInsets {
         const wx = this._wx;
         try {
             const info = wx?.getWindowInfo?.() ?? wx?.getSystemInfoSync?.();
-            if (!info) return { top: 0, bottom: 0 };
+            if (!info) return { top: 0, bottom: 0, capsuleBottom: 0 };
             const w = info.windowWidth || info.screenWidth || designWidth;
             const h = info.windowHeight || info.screenHeight;
             const scale = designHeight && h ? Math.min(w / designWidth, h / designHeight) : w / designWidth;
             const margin = designHeight && h ? Math.max(0, (h - designHeight * scale) / 2) : 0;
             const origin = info.screenTop ?? 0;
-            const top = (info.safeArea?.top ?? info.statusBarHeight ?? origin) - origin;
+            const safeTop = info.safeArea?.top ?? info.statusBarHeight ?? origin;
+            const top = safeTop - origin;
             const bottom = info.safeArea && h ? h + origin - info.safeArea.bottom : 0;
-            return { top: Math.max(0, top - margin) / scale, bottom: Math.max(0, bottom - margin) / scale };
+            const capsule = designHeight ? this._getCapsuleBottom(info.statusBarHeight ?? safeTop) : 0;
+            return {
+                top: Math.max(0, top - margin) / scale,
+                bottom: Math.max(0, bottom - margin) / scale,
+                capsuleBottom: Math.max(0, capsule - origin - margin) / scale,
+            };
         } catch (err) {
             Logger.warn('Platform', '读取安全区失败', err);
-            return { top: 0, bottom: 0 };
+            return { top: 0, bottom: 0, capsuleBottom: 0 };
         }
+    }
+
+    private _getCapsuleBottom(statusBarBottom: number): number {
+        try {
+            const rect = this._wx?.getMenuButtonBoundingClientRect?.();
+            if (rect && Number.isFinite(rect.top) && Number.isFinite(rect.bottom) && rect.top >= 0 && rect.bottom > rect.top) {
+                return rect.bottom + WECHAT_CAPSULE_GAP;
+            }
+        } catch {
+            // Some WeChat runtimes expose the API without returning usable bounds.
+        }
+        return statusBarBottom + WECHAT_CAPSULE_FALLBACK_DEPTH + WECHAT_CAPSULE_GAP;
     }
 
     watchWindowResize(listener: () => void): () => void {

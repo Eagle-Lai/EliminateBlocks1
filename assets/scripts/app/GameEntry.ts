@@ -309,7 +309,9 @@ export class GameEntry extends Component {
 
     private _gameLayout(): LayoutInfo {
         const l = this._layout!;
-        return this._gameAdInset ? LayoutAdapter.compute(l.width, l.height, l.safeTop, l.safeBottom + this._gameAdInset) : l;
+        return this._gameAdInset
+            ? LayoutAdapter.compute(l.width, l.height, l.safeTop, l.safeBottom + this._gameAdInset, l.titleOffset)
+            : l;
     }
 
     private _coins(): number {
@@ -510,11 +512,13 @@ export class GameEntry extends Component {
         const portrait = ratio < baseRatio - 0.005;
         const height = Math.round(width * Math.min(TUNING.ui.maxAspect, Math.max(baseRatio, ratio)));
         const insets = platform.getSafeInsets(width, height);
+        const titleOffset = Math.max(0, insets.capsuleBottom - insets.top);
         const previous = this._layout;
         const resolutionChanged = portrait !== this._portraitCanvas || previous?.height !== height;
-        const layoutChanged = resolutionChanged || previous?.safeTop !== insets.top || previous?.safeBottom !== insets.bottom;
+        const layoutChanged = resolutionChanged || previous?.safeTop !== insets.top ||
+            previous?.safeBottom !== insets.bottom || previous?.titleOffset !== titleOffset;
         this._portraitCanvas = portrait;
-        if (layoutChanged) this._layout = LayoutAdapter.compute(width, height, insets.top, insets.bottom);
+        if (layoutChanged) this._layout = LayoutAdapter.compute(width, height, insets.top, insets.bottom, titleOffset);
         if (resolutionChanged) view.setDesignResolutionSize(width, height, portrait ? GameEntry._portraitPolicy() : GameEntry._fillPolicy());
         this._syncCanvas();
         if (layoutChanged && this._layout) {
