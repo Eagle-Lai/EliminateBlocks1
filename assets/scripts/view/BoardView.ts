@@ -44,6 +44,7 @@ export class BoardView extends Component {
     @property(Sprite) frame: Sprite | null = null;
     @property(Node) dropTrail: Node | null = null;
     @property(Node) rimCurrents: Node | null = null;
+    @property(Node) rimTrim: Node | null = null;
 
     private _cols = 10;
     private _rows = 16;
@@ -84,6 +85,10 @@ export class BoardView extends Component {
         this.rimCurrents?.children.forEach((edge, i) => {
             edge.setPosition((i === 0 ? -1 : 1) * (this._boardW / 2 + 5), 0, 0);
             edge.getComponent(UITransform)?.setContentSize(20, this._boardH + 7);
+        });
+        this.rimTrim?.children.forEach((edge, i) => {
+            edge.setPosition(0, (i === 0 ? 1 : -1) * (this._boardH / 2 + 5), 0);
+            edge.getComponent(UITransform)?.setContentSize(this._boardW + 12, 18);
         });
 
         this._buildGrid();

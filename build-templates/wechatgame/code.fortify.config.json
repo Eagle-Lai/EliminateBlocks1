@@ -1,0 +1,15 @@
+{
+  "watermark": {
+    "name": "水印保护",
+    "files": ["assets/main/index.js"]
+  },
+  "obfuscation": {
+    "name": "代码混淆",
+    "tasks": [
+      {
+        "level": 1,
+        "files": ["assets/main/index.js"]
+      }
+    ]
+  }
+}

@@ -81,6 +81,8 @@ export const THEME = {
     /** 进度条 */
     progressTrack: new Color(14, 8, 44, 190),
     progressFill: new Color(255, 200, 56, 255),
+    goalGlint: new Color(132, 211, 255, 255),
+    arenaPulse: new Color(237, 172, 255, 255),
     /** 糖能轨（热粉） */
     sugarFill: new Color(255, 96, 170, 255),
     /** 影子线：当前 / 影子 */

@@ -9,7 +9,7 @@ import { THEME } from '../config/ThemeConfig';
 import { assets } from '../service/AssetService';
 
 const { ccclass, property } = _decorator;
-const CELL = 45;
+const CELL = 51;
 type MatchPattern = 'row' | 'corner' | 'cascade';
 
 export interface HomeHandlers {
@@ -26,6 +26,7 @@ export class HomeView extends UIView {
     @property(Node) demoPieces: Node | null = null;
     @property(Node) matchSparks: Node | null = null;
     @property(Node) matchWave: Node | null = null;
+    @property(Node) gateOrbit: Node | null = null;
     @property(UIButton) endlessBtn: UIButton | null = null;
     @property(UIButton) levelsBtn: UIButton | null = null;
     @property(UIButton) dailyBtn: UIButton | null = null;
@@ -50,21 +51,43 @@ export class HomeView extends UIView {
         this.setCoins(info?.coins ?? 0);
         this.setBest(info?.best ?? 0);
         popArt(this.logo?.node, 0, 0.9);
-        [this.endlessBtn, this.levelsBtn, this.dailyBtn].forEach((btn, i) =>
-            popArt(btn?.node.getChildByName('Cover'), 0.06 * i));
+        [this.endlessBtn, this.levelsBtn, this.dailyBtn].forEach((btn, i) => {
+            const title = btn?.label?.node;
+            const detail = btn?.node.getChildByName('ModeDetail');
+            if (title && detail) title.setPosition(title.position.x, detail.position.y + (i === 0 ? 38 : 31), 0);
+            const cover = btn?.node.getChildByName('Cover');
+            if (cover?.active) popArt(cover, 0.08 * i, 0.9);
+            popArt(detail, 0.04 + 0.05 * i, 0.9);
+        });
     }
 
     onEnable(): void {
         this.playMatch();
+        this.rotateGate();
     }
 
     onDisable(): void {
         this.unschedule(this.playMatch);
-        for (const group of [this.demoPieces, this.matchSparks, this.matchWave]) {
+        for (const group of [this.demoPieces, this.matchSparks, this.matchWave, this.gateOrbit]) {
             if (!group) continue;
             Tween.stopAllByTarget(group);
             group?.children.forEach(child => Tween.stopAllByTarget(child));
         }
+    }
+
+    private rotateGate(): void {
+        const orbit = this.gateOrbit;
+        if (!orbit) return;
+        const place = (turn: number) => orbit.children.forEach((crystal, i) => {
+            const angle = Math.PI * 2 * (turn + (i + 0.5) / orbit.children.length);
+            const depth = Math.sin(angle);
+            const scale = 0.76 + 0.25 * (1 - depth);
+            crystal.setPosition(Math.cos(angle) * 242, depth * 112 + Math.sin(angle * 2) * 24, 0);
+            crystal.setScale(scale, scale, 1);
+            crystal.angle = 32 * Math.sin(angle + 0.85);
+        });
+        place(0);
+        tween(orbit).repeatForever(tween<Node>().update(12, (_, turn) => place(turn))).start();
     }
 
     private nextPattern(): MatchPattern {
@@ -155,7 +178,7 @@ export class HomeView extends UIView {
                 .call(() => { node.active = false; }).start();
         });
         this.matchSparks?.setPosition(group.position.x + x, group.position.y + y, 0);
-        scatter(this.matchSparks, rx, ry, 0.06);
+        scatter(this.matchSparks, rx * 1.28, ry * 1.24, 0.035);
         const wave = this.matchWave;
         if (!wave) return;
         Tween.stopAllByTarget(wave);

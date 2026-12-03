@@ -19,15 +19,15 @@ const walk = (dir, out = []) => {
     return out;
 };
 
-// 1) 图片 112 张 = resources/art 105（v3 的 100 + v4 新增 ghost_fill/ghost_border/ctrl_settings/ctrl_undo/ctrl_burst）
-//    + bundles 7（ch1..ch6 / daily 局内背景，与 art/bg 同源，由 gen_art.py 同步）
+// 1) 主游戏美术与局内背景。其它小游戏分包有独立的资源库存。
 const artRoot = path.join(ROOT, 'assets/resources/art');
+const gameArtBundles = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6', 'daily'];
 const images = [
     ...walk(artRoot),
-    ...walk(path.join(ROOT, 'assets/bundles')),
-].filter((f) => /\.(png|jpg)$/i.test(f) && !f.includes('prefabs'));
-// 六张章节插画和一张启动海报。
-const EXPECTED_IMAGES = 112 + 6 + 1;
+    ...gameArtBundles.flatMap(name => walk(path.join(ROOT, 'assets/bundles', name))),
+].filter((f) => /\.(png|jpg)$/i.test(f));
+// 原有美术、章节插画、启动海报、教学素材和首页主视觉。
+const EXPECTED_IMAGES = 112 + 6 + 1 + 2 + 1;
 ok(images.length === EXPECTED_IMAGES, `图片数 ${images.length} ≠ ${EXPECTED_IMAGES}`);
 for (const f of images) ok(fs.statSync(f).size > 0, `0 字节图片：${f}`);
 

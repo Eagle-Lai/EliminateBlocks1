@@ -1,5 +1,5 @@
 /** 糖能轨：填充条 + 糖爆按钮 + 天赋点 + 撤销按钮。 */
-import { _decorator, Label, Node, Sprite, Tween, Vec3, tween } from 'cc';
+import { _decorator, Label, Node, Sprite, Tween, UITransform, Vec3, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { setActive, setLabel } from './ViewUtils';
@@ -16,8 +16,10 @@ export class SugarRailView extends UIView {
     @property(UIButton) hintBtn: UIButton | null = null;
     @property(Node) talentDots: Node | null = null;
     @property(Node) readyRing: Node | null = null;
+    @property(Node) energyHead: Node | null = null;
 
     private _ready: boolean | null = null;
+    private _ratio = -1;
 
     onOpen(): void {
         this.assertRefs([
@@ -30,15 +32,36 @@ export class SugarRailView extends UIView {
 
     setValue(value: number, max = 100): void {
         const ratio = Math.max(0, Math.min(1, value / max));
-        if (this.fill) {
-            this.fill.type = Sprite.Type.FILLED;
-            this.fill.fillType = Sprite.FillType.VERTICAL;
-            this.fill.fillStart = 0;
-            this.fill.fillRange = ratio;
+        const fill = this.fill;
+        if (fill && this._ratio !== ratio) {
+            const charging = this._ratio >= 0 && ratio > this._ratio && fill.node.activeInHierarchy;
+            this._ratio = ratio;
+            fill.type = Sprite.Type.FILLED;
+            fill.fillType = Sprite.FillType.VERTICAL;
+            fill.fillStart = 0;
+            Tween.stopAllByTarget(fill);
+            const height = fill.node.getComponent(UITransform)?.height ?? 0;
+            const head = this.energyHead;
+            const moveHead = () => {
+                if (!head) return;
+                head.setPosition(0, height * (fill.fillRange - 0.5), 0);
+            };
+            if (head) head.active = ratio > 0;
+            if (charging) {
+                tween(fill).to(0.31, { fillRange: ratio }, { easing: 'cubicOut', onUpdate: moveHead }).start();
+            } else {
+                fill.fillRange = ratio;
+                moveHead();
+            }
         }
         setLabel(this.percentLabel, `${Math.round(value)}`);
         const ready = ratio >= 1;
         if (ready !== this._ready) this.setBurstReady(ready);
+    }
+
+    onDisable(): void {
+        if (this.fill) Tween.stopAllByTarget(this.fill);
+        this._ratio = -1;
     }
 
     setBurstReady(ready: boolean): void {

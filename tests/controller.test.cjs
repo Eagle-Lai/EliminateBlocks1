@@ -24,7 +24,6 @@ const presentation = {
     '../service/HapticService': { haptic: { light() {}, medium() {} } },
     '../service/AssetService': { assets: {} },
     '../ui/UIView': { UIView: class {} },
-    '../ui/LayoutAdapter': {},
     '../utils/Anim': { wait: async () => {} },
 };
 const load = Module._load;
@@ -38,6 +37,7 @@ const { GameEntry } = require('../assets/scripts/app/GameEntry.ts');
 const { GameController } = require('../assets/scripts/controller/GameController.ts');
 const { dailyConfig, levelConfig, endlessConfig } = require('../assets/scripts/app/GameMode.ts');
 const { platform } = require('../assets/scripts/service/PlatformAdapter.ts');
+const { LayoutAdapter } = require('../assets/scripts/ui/LayoutAdapter.ts');
 const { LEVELS } = require('../assets/scripts/config/LevelTable.ts');
 const { findGroups } = require('../assets/scripts/core/MatchFinder.ts');
 const { writePiece } = require('../assets/scripts/core/Simulator.ts');
@@ -79,6 +79,40 @@ async function place(game, rotation, col) {
 }
 
 async function main() {
+    // Capsule clearance applies to the title and card row independently of the left controls.
+    assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 0, bottom: 0, capsuleBottom: 0 });
+    const windowInfo = { windowWidth: 375, windowHeight: 844, screenTop: 20, statusBarHeight: 44,
+        safeArea: { top: 44, bottom: 830 } };
+    globalThis.wx = {
+        getWindowInfo: () => windowInfo,
+        getMenuButtonBoundingClientRect: () => ({ top: 52, bottom: 84 }),
+    };
+    try {
+        const insets = platform.getSafeInsets(750, 1688);
+        assert.deepEqual(insets, { top: 48, bottom: 68, capsuleBottom: 144 });
+        assert.equal(platform.getSafeInsets(750).top, insets.top);
+        const titleOffset = insets.capsuleBottom - insets.top;
+        const base = LayoutAdapter.compute(750, 1688, insets.top, insets.bottom);
+        const entry = new GameEntry();
+        entry._layout = LayoutAdapter.compute(750, 1688, insets.top, insets.bottom, titleOffset);
+        assert.equal(entry._layout.headerCenterY, base.headerCenterY);
+        assert.equal(entry._layout.cardsCenterY, base.cardsCenterY - titleOffset);
+        entry._gameAdInset = 220;
+        assert.equal(entry._gameLayout().titleOffset, titleOffset);
+        assert.ok(entry._gameLayout().boardH < entry._layout.boardH);
+        assert.deepEqual(platform.getSafeInsets(750, 1334), { top: 0, bottom: 0, capsuleBottom: 0 });
+
+        // Older base libraries can return an empty rectangle or throw from the capsule API.
+        delete globalThis.wx.getWindowInfo;
+        globalThis.wx.getSystemInfoSync = () => windowInfo;
+        globalThis.wx.getMenuButtonBoundingClientRect = () => ({ top: 0, bottom: 0 });
+        assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 48, bottom: 68, capsuleBottom: 160 });
+        globalThis.wx.getMenuButtonBoundingClientRect = () => { throw new Error('unsupported'); };
+        assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 48, bottom: 68, capsuleBottom: 160 });
+    } finally {
+        delete globalThis.wx;
+    }
+
     // Award exactly the missing points on a real lock. Hand two is already promised.
     const base = { shape: 1, color: 1 };
     const single = { shape: -1, color: 1, cells: [{ r: 0, c: 0, color: 1 }] };

@@ -10,7 +10,9 @@ export interface LayoutInfo {
     height: number;
     safeTop: number;
     safeBottom: number;
-    /** 顶栏第一行（品牌 + 图标）中心 Y */
+    /** 右侧标题避开微信胶囊时，标题与卡片行的下移量。 */
+    titleOffset: number;
+    /** 左侧操作按钮行中心 Y */
     headerCenterY: number;
     /** 顶栏卡片行中心 Y */
     cardsCenterY: number;
@@ -30,7 +32,7 @@ export interface LayoutInfo {
 }
 
 const HEADER_H = 52;
-const HEADER_GAP = 8;
+const HEADER_GAP = 16;
 const CARDS_H = 96;
 const TOP_BAR_H = HEADER_H + HEADER_GAP + CARDS_H;
 
@@ -50,7 +52,7 @@ export class LayoutAdapter {
         };
     }
 
-    static compute(width: number, height: number, safeTop: number, safeBottom: number): LayoutInfo {
+    static compute(width: number, height: number, safeTop: number, safeBottom: number, titleOffset = 0): LayoutInfo {
         const margin = TUNING.ui.margin;
         const contentWidth = width - margin * 2;
 
@@ -58,8 +60,8 @@ export class LayoutAdapter {
         const bottom = -height / 2 + safeBottom;
 
         const headerCenterY = top - HEADER_H / 2;
-        const cardsCenterY = top - HEADER_H - HEADER_GAP - CARDS_H / 2;
-        const topBarBottom = top - TOP_BAR_H;
+        const cardsCenterY = top - titleOffset - HEADER_H - HEADER_GAP - CARDS_H / 2;
+        const topBarBottom = top - titleOffset - TOP_BAR_H;
 
         const hintCenterY = bottom + TUNING.ui.hintHeight / 2;
         const padBottom = bottom + TUNING.ui.hintHeight;
@@ -88,6 +90,7 @@ export class LayoutAdapter {
             height,
             safeTop,
             safeBottom,
+            titleOffset,
             headerCenterY,
             cardsCenterY,
             outerGap: Math.max(0, (boardAreaH - cell * TUNING.board.rows) / 2 - 8),

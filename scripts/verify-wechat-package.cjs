@@ -14,14 +14,23 @@ function readJson(file) {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-function bytes(dir) {
-    let total = 0;
+function measureFile(file) {
+    const raw = fs.statSync(file).size;
+    const sourceMaps = file.endsWith('.js.map') && fs.existsSync(file.slice(0, -4)) ? raw : 0;
+    return { raw, sourceMaps };
+}
+
+function measureDirectory(dir) {
+    let raw = 0;
+    let sourceMaps = 0;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isFile() && !entry.isDirectory()) continue;
         const file = path.join(dir, entry.name);
-        if (entry.isDirectory()) total += bytes(file);
-        else if (entry.isFile()) total += fs.statSync(file).size;
+        const size = entry.isDirectory() ? measureDirectory(file) : measureFile(file);
+        raw += size.raw;
+        sourceMaps += size.sourceMaps;
     }
-    return total;
+    return { raw, sourceMaps };
 }
 
 function check() {
@@ -67,7 +76,8 @@ function check() {
             assert.equal(readJson(config).name, pkg.name, 'Cocos 分包配置名称不匹配 ' + pkg.name);
             if (fs.existsSync(path.join(root, 'assets', pkg.name))) errors.push('分包资源也出现在主包 assets/' + pkg.name);
         }
-        const count = bytes(dir);
+        const size = measureDirectory(dir);
+        const count = size.raw - size.sourceMaps;
         subBytes += count;
         console.log('  ' + pkg.name + '  ' + format(count));
         if (count > 4 * mib) errors.push('单分包超过 4 MiB ' + pkg.name);
@@ -90,21 +100,28 @@ function check() {
     const localFiles = new Map([['debug.log', 'file'], ['.runtime-bridge', 'folder'], ['cloudfunctions', 'folder']]);
     let raw = 0;
     let excluded = 0;
+    let sourceMaps = 0;
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
         const file = path.join(root, entry.name);
-        const size = entry.isDirectory() ? bytes(file) : fs.statSync(file).size;
-        raw += size;
         const type = entry.isDirectory() ? 'folder' : 'file';
-        if (localFiles.get(entry.name) !== type) continue;
-        const skip = ignore.some(rule => rule?.type === type && rule.value === entry.name);
-        console.log('本地调试项 ' + entry.name + ' ' + size + ' 字节，' + (skip ? '已按发布配置排除' : '计入主包'));
-        if (skip) excluded += size;
-        else errors.push('发布配置未排除本地调试项 ' + entry.name);
+        const size = entry.isDirectory() ? measureDirectory(file) : measureFile(file);
+        raw += size.raw;
+        if (localFiles.get(entry.name) === type) {
+            const skip = ignore.some(rule => rule?.type === type && rule.value === entry.name);
+            console.log('本地调试项 ' + entry.name + ' ' + size.raw + ' 字节，' + (skip ? '已按发布配置排除' : '计入主包'));
+            if (skip) {
+                excluded += size.raw;
+                continue;
+            }
+            errors.push('发布配置未排除本地调试项 ' + entry.name);
+        }
+        sourceMaps += size.sourceMaps;
     }
-    const total = raw - excluded;
+    const total = raw - excluded - sourceMaps;
     const main = total - subBytes;
     console.log('微信主包（含引擎） ' + format(main) + '；分包 ' + format(subBytes) + '；总计 ' + format(total));
     console.log('磁盘总计 ' + raw + ' 字节；发布配置明确排除 ' + excluded + ' 字节');
+    if (sourceMaps > 0) console.log('微信包体积豁免的 JS 源映射 ' + sourceMaps + ' 字节');
     if (main > 3.9 * mib) errors.push('主包超过项目 3.9 MiB 门槛');
     if (total > 10.5 * mib) errors.push('总包超过项目 10.5 MiB 门槛');
     if (errors.length) throw new Error(errors.join('\n'));

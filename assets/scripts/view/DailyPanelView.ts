@@ -1,10 +1,10 @@
 /** 每日残局日历。日期卡、题目说明和开局共用同一个选中日期。 */
-import { _decorator, Label, Node, Prefab, Sprite, instantiate } from 'cc';
+import { _decorator, Label, Node, Prefab, Sprite, Tween, instantiate } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { DayCellView, GOAL_SCENE } from './DayCellView';
 import { revealGrid, setLabel } from './ViewUtils';
-import { popArt } from './UIMotion';
+import { popArt, scatter } from './UIMotion';
 import { assets } from '../service/AssetService';
 import { ART } from '../config/AssetKeys';
 import { DAILY_INDEX, indexForDay } from '../config/DailyIndex';
@@ -20,6 +20,7 @@ export class DailyPanelView extends UIView {
     @property(Node) calendar: Node | null = null;
     @property(Prefab) dayCellPrefab: Prefab | null = null;
     @property(Sprite) detailArt: Sprite | null = null;
+    @property(Node) dateSparks: Node | null = null;
     @property(Label) goalLabel: Label | null = null;
     @property(Label) streakLabel: Label | null = null;
     @property(Label) monthLabel: Label | null = null;
@@ -34,6 +35,7 @@ export class DailyPanelView extends UIView {
     private _calendarDate = '';
     private _displayedYear = 0;
     private _done = new Set<number>();
+    private _artRequest = 0;
 
     onOpen(): void {
         this.assertRefs([['calendar', this.calendar], ['playBtn', this.playBtn]]);
@@ -76,7 +78,14 @@ export class DailyPanelView extends UIView {
         }
     }
 
-    onClose(): void { this.unschedule(this._refreshDate); }
+    onClose(): void {
+        this.unschedule(this._refreshDate);
+        ++this._artRequest;
+        this.dateSparks?.children.forEach(spark => {
+            Tween.stopAllByTarget(spark);
+            spark.setScale(0, 0, 1);
+        });
+    }
 
     private select(day: number): void {
         const entry = indexForDay(day);
@@ -85,8 +94,10 @@ export class DailyPanelView extends UIView {
         this._selected = day;
         this._cells.get(day)?.setSelected(true);
         popArt(this._cells.get(day)?.selection, 0, 1.16);
+        scatter(this.dateSparks, 111, 63);
+        const request = ++this._artRequest;
         assets.loadSpriteFrame(ART.chapterScene(GOAL_SCENE[entry.goalType])).then(frame => {
-            if (this._selected === day && frame && this.detailArt?.isValid) {
+            if (request === this._artRequest && frame && this.detailArt?.isValid) {
                 this.detailArt.spriteFrame = frame;
                 popArt(this.detailArt.node, 0, 0.87);
             }
