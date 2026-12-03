@@ -8,7 +8,7 @@
 
 1. 用 **Cocos Creator 3.8.8** 打开本目录（`D:\EliminateBlocks\EliminateBlocks`）。
 2. 等待首次资源导入（会自动为 `assets/resources` 下的图片生成 `.meta`）。
-3. 打开 `assets/scenes/Main.scene`，点预览（浏览器即可）。
+3. 点编辑器顶部的「预览」即可进入首页。项目的预览启动场景已设为 `assets/scenes/Main.scene`。
    预览页默认是浏览器窗口大小，但游戏是**竖屏**的：窗口比 750:1334 更宽时，画布会收成竖屏框居中（四周是糖果底色），
    想看得更大可在预览工具栏把分辨率选成竖屏设备（如 iPhone 13）。
 4. 操作：

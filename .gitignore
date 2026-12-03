@@ -6,7 +6,13 @@ library/
 temp/
 local/
 build/
-profiles/
+# Creator 将预览启动场景保存在本地配置中，项目共享这一项。
+/profiles/*
+!/profiles/v2/
+/profiles/v2/*
+!/profiles/v2/packages/
+/profiles/v2/packages/*
+!/profiles/v2/packages/preview.json
 native
 #//////////////////////////
 # NPM

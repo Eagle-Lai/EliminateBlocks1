@@ -142,7 +142,7 @@ class PlatformAdapterImpl {
         const wx = this._wx;
         if (!wx || typeof wx.showShareMenu !== 'function') return;
         try {
-            wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage'] });
+            wx.showShareMenu({ withShareTicket: false, menus: ['shareAppMessage', 'shareTimeline'] });
         } catch {
             /* 静默 */
         }
