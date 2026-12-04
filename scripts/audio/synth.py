@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 音频生产管线：合成游戏音效与 8 首 BGM。
-SFX：44.1k / 16bit / mono WAV，指数衰减 + 噪声瞬态。
+SFX：16bit 单声道 WAV。消除提示音以 44.1k 合成、低通后输出 22.05k，其余以 44.1k 输出。
 BGM：约 45s 循环，单声道 VBR MP3（lameenc，质量档 4）。
 
 用法：python scripts/audio/synth.py
@@ -82,14 +82,18 @@ def mix(*parts):
     return out
 
 
-def write_wav(path, x, peak=0.9):
+def write_wav(path, x, peak=0.9, half_rate=False):
     ensure(os.path.dirname(path))
+    if half_rate:
+        taps = np.arange(-24, 25)
+        kernel = 0.44 * np.sinc(0.44 * taps) * np.hanning(len(taps))
+        x = np.convolve(x, kernel / kernel.sum(), mode="same")[::2]
     x = np.clip(normalize(x, peak), -1, 1)
     data = (x * 32767).astype(np.int16)
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(SR)
+        w.setframerate(SR // 2 if half_rate else SR)
         w.writeframes(data.tobytes())
 
 
@@ -191,7 +195,9 @@ def sfx_hard_drop():
 
 
 def sfx_chain(notes):
-    return mix(*(delayed(crystal(freq, 0.132), i * 0.054) for i, freq in enumerate(notes)))
+    lift = sweep(notes[0] / 2, notes[0], 0.05) * env_ad(int(0.05 * SR), attack=0.018)
+    return mix(lift, *(delayed(crystal(freq, 0.16) + 0.25 * crystal(freq * 2.5, 0.16),
+                               0.028 + i * 0.052) for i, freq in enumerate(notes)))
 
 
 def sfx_shield():
@@ -203,15 +209,18 @@ def sfx_shield():
 
 
 def sfx_pop(i):
-    base = [300, 500, 700][i]
-    top = [900, 1200, 1600][i]
-    dur = [0.09, 0.10, 0.12][i]
-    return mix(sweep(base, top, dur, 0.45) * env_ad(int(dur * SR), 0.002, dur),
-               noise(0.02, 0.2, 0.5))
+    base = (523, 659, 784)[i]
+    knock = sweep(310, 142, 0.049) * env_ad(int(SR * 0.049), attack=0.002)
+    return mix(knock, 0.70 * crystal(base, 0.10),
+               delayed(0.43 * crystal(base * 2.73, 0.082), 0.036),
+               delayed(0.24 * crystal(base * 3.91, 0.064), 0.066))
 
 
 def sfx_row():
-    return mix(noise(0.18, 0.35, 0.2), bell(523, 0.18, 0.25), bell(659, 0.18, 0.22), bell(784, 0.18, 0.2))
+    sweep_in = sweep(370, 1480, 0.10) * env_ad(int(SR * 0.10), attack=0.074)
+    downbeat = sweep(250, 90, 0.13) * env_ad(int(SR * 0.13), attack=0.002)
+    chord = mix(crystal(523.25, 0.22), 0.68 * crystal(659.25, 0.22), 0.42 * crystal(1046.5, 0.22))
+    return mix(0.45 * sweep_in, delayed(downbeat, 0.076), delayed(chord, 0.096))
 
 
 def sfx_levelup():
@@ -464,7 +473,8 @@ def main():
     names = args.sfx or recipes
     for name in names:
         recipe, peak = recipes[name]
-        write_wav(os.path.join(OUT_SFX, f"{name}.wav"), recipe(), peak)
+        clear_cue = name.startswith(("pop_", "chain_")) or name == "row"
+        write_wav(os.path.join(OUT_SFX, f"{name}.wav"), recipe(), peak, half_rate=clear_cue)
     print(f"[audio] SFX {len(names)}")
     if args.sfx:
         return
