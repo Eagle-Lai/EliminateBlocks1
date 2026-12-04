@@ -18,7 +18,7 @@ export interface PieceSpec {
 
 export interface PieceSource {
     /** 取下一块；耗尽返回 null（残局步数用尽） */
-    next(stage?: number): PieceModel | null;
+    next(stage?: number, completedLocks?: number): PieceModel | null;
     /** 剩余数量；Infinity 表示无限 */
     readonly remaining: number;
     reset(): void;

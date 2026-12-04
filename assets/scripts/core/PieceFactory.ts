@@ -3,6 +3,7 @@ import { QueuePieceSource, type PieceSpec } from './PieceSource';
 import { SHAPES, shapeHeight, shapeWidth } from '../config/PieceShapeTable';
 import { TUNING } from '../config/GameTuning';
 import { variation } from './ProgressivePieces';
+import { endlessPressureTier } from './EndlessPressure';
 import { PieceModel } from './PieceModel';
 import { Rng } from '../utils/Rng';
 
@@ -13,7 +14,7 @@ export class PieceFactory {
 
     constructor(private readonly rng: Rng, private readonly cols: number,
         private readonly colorCount: number, private readonly prefix: readonly PieceSpec[] = [],
-        private readonly rows: number = TUNING.board.rows, mode: GameModeKind = 'level') {
+        private readonly rows: number = TUNING.board.rows, private readonly mode: GameModeKind = 'level') {
         this.variationChances = mode === 'endless' ? TUNING.progressive.endlessChance : TUNING.progressive.chance;
         if (!Number.isInteger(colorCount) || colorCount < 1 || colorCount > TUNING.board.colorCount) throw Error('Invalid palette');
         this.available = SHAPES.map((_,i) => i).filter(i =>
@@ -27,13 +28,15 @@ export class PieceFactory {
     restore(state: number): void { this._seq = state; }
     get lastPid(): number { return this._seq; }
 
-    next(stage = -1): PieceModel { return this.create(stage); }
+    next(stage = -1, completedLocks = 0): PieceModel { return this.create(stage, completedLocks); }
 
-    create(stage = -1): PieceModel {
+    create(stage = -1, completedLocks = 0): PieceModel {
         let spec = this.prefix[this._seq];
         if (spec && stage < 0 && spec.cells) throw Error('Variation before threshold');
         if (!spec) {
-            spec = stage >= 0 && this.rng.next() < this.variationChances[stage]
+            const tier = this.mode === 'endless' ? endlessPressureTier(completedLocks + 1) : undefined;
+            const chance = tier?.chance ?? this.variationChances[stage];
+            spec = stage >= 0 && this.rng.next() < chance
                 ? variation(this.rng, stage, this.colorCount, this.cols, this.rows)
                 : { shape: this.rng.pick(this.available), color: this.rng.int(this.colorCount) };
         }

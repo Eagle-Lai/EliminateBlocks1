@@ -19,6 +19,7 @@ import { TalentService } from './TalentService';
 import { settleFragments } from './GravityResolver';
 import type { MutationTier } from '../config/MutationTable';
 import { drawStage, progressStage, visiblyDifferent } from './ProgressivePieces';
+import { endlessRiseEvents } from './EndlessPressure';
 import { PieceModel } from './PieceModel';
 import { Rng } from '../utils/Rng';
 
@@ -306,7 +307,7 @@ export class GreedyBot {
         for (let i = 0; i < locks; i++) {
             const piece = nextPiece;
             // The preview is drawn before the mutation and talent RNG for this lock.
-            nextPiece = source.next(stage());
+            nextPiece = source.next(stage(), steps);
             const mirrorColor = mutation?.params.independentColor ? rng.int(colorCount) : piece.color;
             const placements = placementsFor(board, piece, dir, true, mutation, piece.x);
             if (!placements.length) return finish(true);
@@ -373,7 +374,9 @@ export class GreedyBot {
             }
             if (this.opts.sugar !== false) sugar.add(best.result.removedCells, best.result.chainSum);
             if (done()) return finish();
-            for (const event of mutation?.onLock(board, steps, piece.color) ?? []) {
+            const events = mutation?.onLock(board, steps, piece.color) ??
+                (config?.mode === 'endless' ? endlessRiseEvents(board, config.seed, steps, null) : []);
+            for (const event of events) {
                 if (event.type === 'frostRain' && event.pushedOut > 0) return { ...finish(true), done: false };
                 if (event.type === 'backflowFlush' || event.type === 'frostRain' || (event.type === 'magnet' && event.shifted)) {
                     if (event.type === 'backflowFlush') settleFragments(board, dir);

@@ -16,7 +16,24 @@ export type MutationEvent =
     | { type: 'backflowFlush' }
     | { type: 'fog'; rows: number };
 
-const FROST_ROW_COLORS = -1;
+export function buildFrostRow(cols: number, gaps: number, rng: Rng): (BlockData | null)[] {
+    const row: (BlockData | null)[] = [];
+    for (let c = 0; c < cols; c++) row.push({ type: -1, pid: -1, kind: 'stone' });
+    const holes = Math.max(1, Math.min(cols - 1, gaps));
+    const used = new Set<number>();
+    for (let attempt = 0; used.size < holes && attempt < 200; attempt++) used.add(rng.int(cols));
+    for (const c of used) row[c] = null;
+    return row;
+}
+
+export function insertFrostRow(board: BoardModel, row: readonly (BlockData | null)[]): MutationEvent {
+    const pushedOut = board.insertBottomRow(row);
+    const cells: Cell[] = [];
+    for (let c = 0; c < board.cols; c++) {
+        if (row[c]) cells.push({ r: board.rows - 1, c });
+    }
+    return { type: 'frostRain', row: cells, pushedOut };
+}
 
 export class MutationRuntime {
     readonly def: MutationDef;
@@ -80,9 +97,7 @@ export class MutationRuntime {
             case 'frostRain': {
                 if (every <= 0 || lockCount % every !== 0) break;
                 const gaps = this.params.gaps ?? 2;
-                const row = this._buildFrostRow(board.cols, gaps);
-                const pushedOut = board.insertBottomRow(row, 1);
-                events.push({ type: 'frostRain', row: this._rowCells(board, board.rows - 1), pushedOut });
+                events.push(insertFrostRow(board, buildFrostRow(board.cols, gaps, this.rng)));
                 break;
             }
             case 'brittle': {
@@ -112,29 +127,6 @@ export class MutationRuntime {
                 break;
         }
         return events;
-    }
-
-    /** 霜雨行：默认石块，留 gaps 个缺口 */
-    private _buildFrostRow(cols: number, gaps: number): (BlockData | null)[] {
-        const row: (BlockData | null)[] = [];
-        for (let c = 0; c < cols; c++) row.push({ type: FROST_ROW_COLORS, pid: -1, kind: 'stone' });
-        const holes = Math.max(1, Math.min(cols - 1, gaps));
-        const used = new Set<number>();
-        let guard = 0;
-        while (used.size < holes && guard < 200) {
-            guard++;
-            used.add(this.rng.int(cols));
-        }
-        for (const c of used) row[c] = null;
-        return row;
-    }
-
-    private _rowCells(board: BoardModel, r: number): Cell[] {
-        const out: Cell[] = [];
-        for (let c = 0; c < board.cols; c++) {
-            if (board.get(r, c)) out.push({ r, c });
-        }
-        return out;
     }
 
     /** 随机把普通块变成脆霜 */

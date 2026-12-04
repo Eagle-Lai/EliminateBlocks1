@@ -26,6 +26,19 @@ export const TUNING = {
         sizes: [[3, 28, 32, 30, 5, 2], [3, 26, 31, 28, 8, 4]],
         colors: [[45, 50, 5], [35, 55, 10]],
     },
+    endlessPressure: {
+        anchoredFromLock: 91,
+        timed: [
+            { activeMs: 35000, every: 3, dropMs: 420 },
+            { activeMs: 85000, every: 1, dropMs: 250 },
+        ],
+        tiers: [
+            { firstLock: 11, firstRise: 11, every: 6, gaps: 3, chance: 0.40 },
+            { firstLock: 31, firstRise: 33, every: 4, gaps: 2, chance: 0.50 },
+            { firstLock: 61, firstRise: 61, every: 3, gaps: 2, chance: 0.60 },
+        ],
+        reviveGraceLocks: 6,
+    },
     score: {
         /** 同色消除的每格基础分，横竖交点只算一次 */
         pointsPerCell: 20,

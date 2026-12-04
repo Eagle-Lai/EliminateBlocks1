@@ -37,9 +37,11 @@ export class RunContext {
     burstsUsed = 0;
     undoUsed = 0;
     lastLockAt = 0;
-    elapsedMs = 0;
+    /** 当前骨牌开始时已累计的有效操作时间，锁定本手升行预告。 */
+    turnStartMs = 0;
     shieldsUsed = 0;
     adRevives = 0;
+    revivedAtLock: number | null = null;
     rewardAdShown = false;
     stoneCleared = 0;
     rows = 0;

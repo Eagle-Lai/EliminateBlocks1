@@ -14,6 +14,7 @@ import { ReplayPlayer } from '../assets/scripts/core/ReplayPlayer';
 import { endlessConfig } from '../assets/scripts/app/GameMode';
 import { Rng } from '../assets/scripts/utils/Rng';
 import { TUNING } from '../assets/scripts/config/GameTuning';
+import { endlessFrostRow, endlessRiseEvents, nextEndlessRise } from '../assets/scripts/core/EndlessPressure';
 import { settleFragments } from '../assets/scripts/core/GravityResolver';
 
 function custom(triples: number[][]): PieceSpec {
@@ -25,6 +26,35 @@ for (const [score, locks] of [[500,9],[499,10],[500,10],[700,11]]) assert.equal(
 const thresholds = new Set(Array.from({length: 500}, (_,i) => selectThreshold(i,TUNING.progressive.endless).locks));
 assert.deepEqual([...thresholds].sort((a,b) => a-b), [8,9,10,11,12]);
 const config = endlessConfig(89);
+assert.deepEqual([...new Set(Array.from({ length: 500 }, (_, i) => endlessConfig(i).threshold!.locks))].sort((a,b) => a-b), [8,9,10]);
+const rises = [11,17,23,29,33,37,41,45,49,53,57,61,64,67];
+for (let lock = 1; lock <= 67; lock++) {
+    const rise = nextEndlessRise(lock, null);
+    assert.equal(rise.lock, rises.find(n => n >= lock));
+    const row = endlessFrostRow(11, 10, rise);
+    assert.equal(row.filter(b => b === null).length, rise.lock <= 29 ? 3 : 2);
+}
+for (const revivedAt of [1,11,24,29,55,61,100]) {
+    assert.ok(nextEndlessRise(revivedAt + 1, revivedAt).lock >= revivedAt + 7);
+}
+assert.deepEqual(nextEndlessRise(11, null, 34999), { lock: 11, gaps: 3, anchored: false });
+assert.deepEqual(nextEndlessRise(1, null, 35000), { lock: 11, gaps: 3, anchored: true });
+assert.equal(nextEndlessRise(12, null, 84999).lock, 14);
+assert.equal(nextEndlessRise(12, null, 85000).lock, 12);
+assert.equal(nextEndlessRise(31, 30, 120000).lock, 37);
+
+const frost = new BoardModel(10, 16);
+endlessRiseEvents(frost, 11, 88, null);
+const earlyStones = frost.grid[15].filter(Boolean);
+assert.equal(earlyStones.length, 8);
+assert.ok(earlyStones.every(b => !b!.anchored));
+assert.deepEqual(endlessRiseEvents(frost, 11, 90, null), []);
+endlessRiseEvents(frost, 11, 91, null);
+assert.deepEqual(frost.grid[14].filter(Boolean), earlyStones);
+const newStones = frost.grid[15].filter(Boolean);
+assert.equal(newStones.length, 8);
+assert.ok(newStones.every(b => b!.anchored && b!.kind === 'stone'));
+
 const floating = BoardModel.fromPattern(['0...', '....', 'FS..', '....', '....']);
 settleFragments(floating);
 assert.equal(floating.dump(), ['....', '0...', 'F...', '....', '.S..'].join('\n'));
@@ -49,6 +79,15 @@ for (const mode of ['endless', 'level'] as const) {
         assert.equal(source.next(stage)!.shapeIndex, -1);
         run.rng.next = () => chance;
         assert.ok(source.next(stage)!.shapeIndex >= 0);
+    }
+    for (const [locks, pressureChance] of [[10,0.40],[29,0.40],[30,0.50],[59,0.50],[60,0.60],[120,0.60]]) {
+        for (const stage of [0,3]) {
+            const chance = mode === 'endless' ? pressureChance : chances[stage];
+            run.rng.next = () => chance - 0.000001;
+            assert.equal(source.next(stage, locks)!.shapeIndex, -1);
+            run.rng.next = () => chance;
+            assert.ok(source.next(stage, locks)!.shapeIndex >= 0);
+        }
     }
 }
 

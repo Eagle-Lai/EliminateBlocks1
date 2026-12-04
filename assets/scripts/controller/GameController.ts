@@ -20,6 +20,7 @@ import {
 import { CHAPTERS, LEVELS, levelById } from '../config/LevelTable';
 import { TUNING } from '../config/GameTuning';
 import { drawStage, progressStage } from '../core/ProgressivePieces';
+import { endlessFrostRow, endlessRiseEvents, endlessTimeTier, nextEndlessRise } from '../core/EndlessPressure';
 import { rotateCellsClockwise } from '../config/PieceShapeTable';
 import { THEME } from '../config/ThemeConfig';
 import { HighlightView } from '../view/HighlightView';
@@ -301,11 +302,12 @@ export class GameController extends Component {
         if (!run || run.cancelled) return;
         const stage = progressStage(run.config, this._score.score, run.lockCount, run.goal?.ratio ?? 0);
         const draw = () => this._source.next(run.config.threshold
-            ? drawStage(run.config.threshold, this._score.score, run.lockCount, stage) : -1);
+            ? drawStage(run.config.threshold, this._score.score, run.lockCount, stage) : -1, run.lockCount);
         const piece = retryPiece ?? this._nextPiece ?? draw();
         if (!retryPiece) {
             this._nextPiece = null;
-            this._interval = (run.config.mode === 'endless' ? this._level.dropIntervalMs : TUNING.speed.shortMs[stage])
+            const timeCap = run.config.mode === 'endless' ? endlessTimeTier(run.turnStartMs)?.dropMs : undefined;
+            this._interval = (run.config.mode === 'endless' ? Math.min(this._level.dropIntervalMs, timeCap ?? Infinity) : TUNING.speed.shortMs[stage])
                 * run.mods.dropIntervalMul;
         }
         if (!piece) {
@@ -534,7 +536,18 @@ export class GameController extends Component {
     private _refreshProgress(run: RunContext): void {
         if (run.config.basicRules && run.config.levelId === 1) this._setTitle(run);
         run.goal?.syncScore(this._score.score);
-        this._view.hud?.showRunGoal(run);
+        if (run.config.mode === 'endless' && run.lockCount + 1 >= TUNING.endlessPressure.tiers[0].firstLock) {
+            const rise = nextEndlessRise(run.lockCount + 1, run.revivedAtLock, run.turnStartMs);
+            const row = endlessFrostRow(run.config.seed, this._model.cols, rise);
+            const gaps: number[] = [];
+            row.forEach((block, col) => { if (!block) gaps.push(col + 1); });
+            const remaining = rise.lock - run.lockCount;
+            const heading = rise.anchored
+                ? `${remaining} 块后升固定霜石` : `再落 ${remaining} 块升行`;
+            this._view.hud?.setGoal(true, heading, `缺口列 ${gaps.join('、')}`);
+        } else {
+            this._view.hud?.showRunGoal(run);
+        }
         this._view.hud?.setScore(this._score.score);
         this._view.hud?.setProgress(this._level.progress(this._score.score));
         this._view.sugarRail?.setValue(run.sugar.value);
@@ -554,8 +567,9 @@ export class GameController extends Component {
         // 本锁已取得的目标先于随后发生的环境动作。
         run.goal?.syncScore(this._score.score + lockBonus);
         let pushedOut = false;
-        if (mutation && !run.goal?.done) {
-            const events = mutation.onLock(this._model, run.lockCount, piece.color);
+        if (!run.goal?.done && (mutation || run.config.mode === 'endless')) {
+            const events = mutation ? mutation.onLock(this._model, run.lockCount, piece.color)
+                : endlessRiseEvents(this._model, run.config.seed, run.lockCount, run.revivedAtLock, run.turnStartMs);
             for (const event of events) {
                 if (event.type === 'frostRain' && event.pushedOut > 0) {
                     pushedOut = true;
@@ -580,7 +594,7 @@ export class GameController extends Component {
                     chainSum += after.chainSum;
                 }
             }
-            this._view.mutationBadge?.setCountdown(mutation.params.every, run.lockCount);
+            if (mutation) this._view.mutationBadge?.setCountdown(mutation.params.every, run.lockCount);
         }
         if (run.config.sugar) {
             this._score.add(lockBonus);
@@ -590,10 +604,11 @@ export class GameController extends Component {
         }
         this._level.tryLevelUp(this._score.score);
         this._view.hud?.setLevel(this._level.level);
+        run.turnStartMs = this._elapsed;
         this._refreshProgress(run);
         run.recorder?.recordFrame(this._model, this._score.score);
         if (pushedOut) {
-            this._fail('被霜降挤出');
+            this._fail('被霜降挤出', run.config.mode === 'endless');
         } else if (run.goal?.done) {
             await this._complete(run);
         } else if (run.movesLeft <= 0) {
@@ -807,6 +822,7 @@ export class GameController extends Component {
                 run.rewardAdShown ||= result.shown;
                 if (result.ended) {
                     run.adRevives++;
+                    run.revivedAtLock = run.lockCount;
                     run.recorder?.recordFrame(this._model, this._score.score);
                     run.recorder?.recordRevive();
                     const board = this._model;
@@ -824,6 +840,7 @@ export class GameController extends Component {
                     run.recorder?.recordFrame(this._model, this._score.score);
                     this._undoSnapshot = null;
                     this._undoRun = null;
+                    this._refreshProgress(run);
                     this._view.sugarRail?.setUndoEnabled(false);
                     await this._view.board?.rebuild(this._model, 0, this._fogOpts());
                     if (run.cancelled || this._run !== run) return;
@@ -994,7 +1011,7 @@ export class GameController extends Component {
             piece: piece.clone(), next: this._nextPiece?.clone(), source: this._source.capture(),
             rng: run.rng.getState(), goal: run.goal?.snapshot(), recorder: run.recorder?.capture(),
             talents: run.talents.capture(), mutation: run.mutation?.capture(), pieces: run.pieces,
-            interval: this._interval, mirrorColor: this._mirrorColor, shields: run.shieldsUsed, stones: run.stoneCleared,
+            interval: this._interval, turnStartMs: run.turnStartMs, mirrorColor: this._mirrorColor, shields: run.shieldsUsed, stones: run.stoneCleared,
             skippedCoins: run.talents.skipCoins, bursts: run.burstsUsed,
         };
     }
@@ -1030,6 +1047,7 @@ export class GameController extends Component {
         run.burstsUsed = before.bursts;
         run.pieces = before.pieces;
         this._interval = before.interval;
+        run.turnStartMs = before.turnStartMs;
         this._mirrorColor = before.mirrorColor;
         this._piece = before.piece;
         this._nextPiece = before.next ?? null;

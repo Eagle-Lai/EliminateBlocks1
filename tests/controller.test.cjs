@@ -79,6 +79,24 @@ async function place(game, rotation, col) {
 }
 
 async function main() {
+    // An active-time boundary takes effect on the next hand; a paused frame contributes no time.
+    const timed = await start(endlessConfig(221));
+    timed._run.lockCount = 10;
+    timed._elapsed = 34990;
+    timed._fsm.force('paused');
+    timed.update(10);
+    assert.equal(timed._elapsed, 34990);
+    timed._fsm.force('playing');
+    timed.update(0.05);
+    await place(timed, 0, 0);
+    assert.equal(timed._model.grid.at(-1).filter(b => b?.anchored).length, 0);
+    assert.equal(timed._interval, 420);
+    timed._elapsed = 85000;
+    await place(timed, 0, 5);
+    assert.equal(timed._interval, 250);
+    await place(timed, 0, 0);
+    assert.ok(timed._model.grid.at(-1).some(b => b?.anchored));
+
     // Capsule clearance applies to the title and card row independently of the left controls.
     assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 0, bottom: 0, capsuleBottom: 0 });
     const windowInfo = { windowWidth: 375, windowHeight: 844, screenTop: 20, statusBarHeight: 44,
@@ -439,6 +457,55 @@ async function main() {
             assert.equal(game._run.adRevives, 0);
             assert.deepEqual(game._model.grid, beforeAd.grid);
         }
+
+        // The HUD promises the actual holes, and a rise can offer the same one-use revive.
+        await game.startRun(endlessConfig(221));
+        const pressureRun = game._run;
+        pressureRun.lockCount = 9;
+        let warning;
+        game._view.hud.setGoal = (_visible, heading, detail) => { warning = [heading, detail]; };
+        await place(game, 0, 0);
+        assert.equal(warning[0], '再落 1 块升行');
+        const promisedHoles = warning[1];
+        const preview = game._nextPiece;
+        game._model.set(0, 9, { type: 1, pid: 900 });
+        await place(game, 0, 0);
+        const holes = game._model.grid.at(-1).flatMap((b, i) => b ? [] : [i + 1]);
+        assert.equal(holes.length, 3);
+        assert.equal(promisedHoles, '缺口列 ' + holes.join('、'));
+        assert.equal(dialogs.at(-1).title, '被霜降挤出');
+        assert.equal(game._fsm.isOver, true);
+        dialogs.at(-1).buttons[0].onClick();
+        finishAd({ shown: true, ended: true });
+        await tick();
+        assert.equal(pressureRun.adRevives, 1);
+        assert.equal(game._piece, preview);
+        assert.equal(warning[0], '再落 7 块升行');
+        for (let lock = 12; lock <= 18; lock++) {
+            // Isolate the timer from unrelated clears and spawn collisions.
+            game._model.grid.forEach(row => row.fill(null));
+            await place(game, 0, 0);
+            const stones = game._model.grid.at(-1).filter(b => b?.kind === 'stone').length;
+            assert.equal(stones, lock === 18 ? 7 : 0);
+        }
+
+        await game.startRun(endlessConfig(221));
+        game._run.lockCount = 89;
+        await place(game, 0, 0);
+        assert.equal(warning[0], '1 块后升固定霜石');
+        game._model.set(0, 9, { type: 1, pid: 900 });
+        await place(game, 0, 0);
+        assert.equal(dialogs.at(-1).title, '被霜降挤出');
+        assert.equal(game._model.grid.at(-1).filter(b => b?.anchored).length, 8);
+        const occupied = game._model.blockCount();
+        dialogs.at(-1).buttons[0].onClick();
+        finishAd({ shown: true, ended: true });
+        await tick();
+        assert.ok(game._fsm.canAcceptInput());
+        assert.equal(game._run.adRevives, 1);
+        assert.equal(game._model.blockCount(), Math.floor(occupied / 2));
+        assert.ok(game._model.grid.at(-1).some(b => b?.anchored));
+        assert.equal(warning[0], '7 块后升固定霜石');
     } finally {
         platform.leaderboard.record = recordBest;
         ads.present = originalPresent;
