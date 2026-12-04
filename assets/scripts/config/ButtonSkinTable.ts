@@ -41,7 +41,7 @@ export const BUTTON_SKINS: Record<ButtonKind, ButtonSkin> = {
     icon: { frame: ART.ui.btnIcon, textColor: THEME.textOnDark, sliced: false, outline: { color: THEME.iconOutline, width: 2 }, lipOffset: 3 },
     close: { frame: ART.ui.btnClose, textColor: THEME.textOnDark, sliced: false, lipOffset: 3 },
     tab: { frame: ART.ui.panelCard, textColor: THEME.textOnDark, sliced: true, selectedFrame: ART.ui.btnSecondary },
-    tile: { frame: ART.ui.panelCard, textColor: THEME.textOnDark, sliced: true },
+    tile: { frame: ART.ui.panelCard, textColor: THEME.textPrimary, sliced: true },
 };
 
 export const BUTTON_FRAME_PATHS: readonly string[] = [

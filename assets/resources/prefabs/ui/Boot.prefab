@@ -857,9 +857,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "准备糖块与音效…",
@@ -885,13 +885,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 34,
-      "g": 20,
-      "b": 78,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -992,9 +992,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "",
@@ -1017,16 +1017,16 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": false,
+    "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 0,
-      "g": 0,
-      "b": 0,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -1182,9 +1182,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 244,
-      "b": 218,
+      "r": 181,
+      "g": 66,
+      "b": 52,
       "a": 255
     },
     "_string": "落块乐消消",
@@ -1210,13 +1210,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 64,
-      "g": 26,
-      "b": 66,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
     "_outlineWidth": 5,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 73,
@@ -1317,9 +1317,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 236,
-      "g": 225,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "不同落块的同色糖块，横竖三连即可消除",
@@ -1345,13 +1345,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 34,
-      "g": 20,
-      "b": 78,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -3199,9 +3199,9 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 182
+      "g": 236,
+      "b": 203,
+      "a": 51
     },
     "_spriteFrame": {
       "__uuid__": "1f17203a-8e33-4bc5-959d-71bd8b20e5c0@f9941",

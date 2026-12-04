@@ -1417,6 +1417,51 @@ def touch_layout(pf, name):
     pf.set_active(root, False)
 
 
+def daylight_layout(pf, name):
+    """晴日游园：纸卡上用墨色小字，插画上的标题保留奶白色描边。"""
+    screen = name.split(".")[0]
+    ink, rust, cream = (34, 61, 81, 255), (153, 69, 39, 255), (255, 252, 229, 255)
+    paints = {
+        "Mask": (49, 108, 122, 139), "CalendarCase": (238, 255, 251, 255),
+        "AtlasBacking": (216, 244, 241, 224), "WorldCard": WHITE, "WorldArt": WHITE,
+        "TitleMat": (40, 116, 127, 242), "TileCaption": (225, 249, 220, 252),
+        "Caption": (51, 101, 113, 235), "CardFace": (248, 251, 224, 255),
+        "CoinTag": (53, 104, 118, 238), "BestTag": (53, 104, 118, 238),
+        "Medallion": (63, 142, 150, 255), "HeaderArt": (235, 242, 225, 255),
+        "Panorama": (242, 248, 230, 255), "Artwork": WHITE,
+    }
+    for i in pf.iter_nodes():
+        node = pf.node(i)
+        key = node["_name"]
+        parent = pf.node(pf.parent(i))["_name"] if i != pf.root() else ""
+        sp = pf.comp(i, "cc.Sprite")
+        if sp:
+            if key in paints and (key != "Mask" or screen in {"Dialog","Leaderboard","Settings","TalentPicker","ColorPicker","MutationIntro"}):
+                pf.set_color(sp, paints[key])
+            if screen == "Leaderboard" and (key.startswith("Row") or key == "MyRow"):
+                pf.set_color(sp, (195, 231, 222, 255))
+            if key in {"ArenaVortex", "WorkshopGate", "VioletBackdrop"}:
+                pf.set_color(sp, (255, 236, 203, 51))
+        label = pf.comp(i, "cc.Label")
+        if screen == "Home" and key == "Arrow" and parent in {"Btn_Levels", "Btn_Daily"}:
+            pf.set_color(sp, (30, 107, 112, 255))
+        if not label:
+            continue
+        if (screen in {"LevelNode","DayCell","TalentCard"} or
+            parent in {"GoalCard","LevelCard","ScoreCard","NextCard"} or
+            (screen == "DailyPanel" and key in {"Goal","Status","Streak"}) or
+            (screen == "Leaderboard" and (parent.startswith("Row") or parent == "MyRow"))):
+            pf.label_style(label, rust if key in {"Stars","Streak","Level","Rarity","Place"} else ink,
+                           outline=(cream, 2) if key == "Index" else False, shadow=False)
+        elif screen == "Home" and parent in {"Btn_Levels","Btn_Daily"} and key in {"Label","ModeDetail"}:
+            pf.label_style(label, ink, outline=False, shadow=False)
+        elif key in {"GameTitle","GameSubtitle","MatchRule","Hint","Tip","Version","Month"} and screen in {"Boot","Home","DailyPanel"}:
+            pf.label_style(label, (181, 66, 52, 255) if key == "GameTitle" else ink,
+                           outline=(cream, 5 if key == "GameTitle" else 2), shadow=False)
+        elif key == "Title" and screen in {"DailyPanel","Dialog","Leaderboard","Settings","TalentPicker","ColorPicker"}:
+            pf.label_style(label, ink, outline=(cream, 3), shadow=False)
+
+
 def main():
     random.seed(20261125)
     total = 0
@@ -1435,6 +1480,7 @@ def main():
         live_accents(pf, name)
         violet_stage_layout(pf, name)
         touch_layout(pf, name)
+        daylight_layout(pf, name)
         if pf.hits:
             pf.save()
             print(f"[restyle-v4] {os.path.relpath(f, ROOT)}: {pf.hits} 处")

@@ -768,9 +768,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 192,
-      "g": 197,
-      "b": 222,
+      "r": 255,
+      "g": 255,
+      "b": 255,
       "a": 255
     },
     "_spriteFrame": {
@@ -877,10 +877,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 20,
-      "g": 16,
-      "b": 54,
-      "a": 232
+      "r": 51,
+      "g": 101,
+      "b": 113,
+      "a": 235
     },
     "_spriteFrame": {
       "__uuid__": "ab18416a-4a1c-47f7-89fa-1da0e9df3dc0@f9941",

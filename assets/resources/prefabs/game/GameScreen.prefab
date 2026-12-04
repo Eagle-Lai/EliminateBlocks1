@@ -1863,9 +1863,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "得分",
@@ -1897,7 +1897,7 @@
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -1998,9 +1998,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "0",
@@ -2023,7 +2023,7 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": true,
+    "_enableOutline": false,
     "_outlineColor": {
       "__type__": "cc.Color",
       "r": 34,
@@ -2032,7 +2032,7 @@
       "a": 255
     },
     "_outlineWidth": 3,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -2133,9 +2133,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "最高 0",
@@ -2167,7 +2167,7 @@
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -2390,9 +2390,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "等级",
@@ -2424,7 +2424,7 @@
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -2525,9 +2525,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 200,
-      "b": 56,
+      "r": 153,
+      "g": 69,
+      "b": 39,
       "a": 255
     },
     "_string": "1",
@@ -2550,7 +2550,7 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": true,
+    "_enableOutline": false,
     "_outlineColor": {
       "__type__": "cc.Color",
       "r": 150,
@@ -2559,7 +2559,7 @@
       "a": 255
     },
     "_outlineWidth": 3,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -2997,9 +2997,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "目标 1200",
@@ -3031,7 +3031,7 @@
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -3132,9 +3132,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "0/1200",
@@ -3166,7 +3166,7 @@
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -3395,9 +3395,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "下一块",
@@ -3429,7 +3429,7 @@
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -17129,9 +17129,9 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 230
+      "g": 236,
+      "b": 203,
+      "a": 51
     },
     "_spriteFrame": {
       "__uuid__": "1f17203a-8e33-4bc5-959d-71bd8b20e5c0@f9941",

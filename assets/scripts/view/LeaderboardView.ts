@@ -1,4 +1,5 @@
-import { _decorator, Color, Label } from 'cc';
+import { _decorator, Label } from 'cc';
+import { THEME } from '../config/ThemeConfig';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { platform } from '../service/PlatformAdapter';
@@ -48,7 +49,7 @@ export class LeaderboardView extends UIView {
             const row = page?.top[index];
             label.string = row ? (row.isMe ? row.name + '（我）' : row.name) : page ? '虚位以待' : '—';
             this.scores[index].string = row ? row.score.toLocaleString('en-US') : '—';
-            const color = row?.isMe ? new Color(255, 223, 115) : Color.WHITE;
+            const color = row?.isMe ? THEME.accentOutline : THEME.textPrimary;
             label.color = color;
             this.scores[index].color = color;
             if (row) popArt(label.node.parent, index * 0.04, 0.93);

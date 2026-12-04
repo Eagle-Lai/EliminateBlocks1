@@ -158,10 +158,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 12,
-      "g": 6,
-      "b": 40,
-      "a": 186
+      "r": 49,
+      "g": 108,
+      "b": 122,
+      "a": 139
     },
     "_spriteFrame": {
       "__uuid__": "71104635-2a19-442c-874e-3ae30742ab71@f9941",
@@ -328,9 +328,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "设置",
@@ -356,13 +356,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 34,
-      "g": 20,
-      "b": 78,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
-    "_outlineWidth": 4,
-    "_enableShadow": true,
+    "_outlineWidth": 3,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -2507,9 +2507,9 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 201
+      "g": 236,
+      "b": 203,
+      "a": 51
     },
     "_spriteFrame": {
       "__uuid__": "1f17203a-8e33-4bc5-959d-71bd8b20e5c0@f9941",

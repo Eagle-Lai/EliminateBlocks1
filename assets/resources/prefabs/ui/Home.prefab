@@ -560,10 +560,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 22,
-      "g": 14,
-      "b": 64,
-      "a": 225
+      "r": 53,
+      "g": 104,
+      "b": 118,
+      "a": 238
     },
     "_spriteFrame": {
       "__uuid__": "ab18416a-4a1c-47f7-89fa-1da0e9df3dc0@f9941",
@@ -920,10 +920,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 22,
-      "g": 14,
-      "b": 64,
-      "a": 225
+      "r": 53,
+      "g": 104,
+      "b": 118,
+      "a": 238
     },
     "_spriteFrame": {
       "__uuid__": "ab18416a-4a1c-47f7-89fa-1da0e9df3dc0@f9941",
@@ -1398,9 +1398,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "关卡模式",
@@ -1423,7 +1423,7 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": true,
+    "_enableOutline": false,
     "_outlineColor": {
       "__type__": "cc.Color",
       "r": 34,
@@ -1691,9 +1691,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "每日残局",
@@ -1716,7 +1716,7 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": true,
+    "_enableOutline": false,
     "_outlineColor": {
       "__type__": "cc.Color",
       "r": 34,
@@ -2187,9 +2187,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 231,
-      "g": 208,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "拖动移动 · 轻点旋转",
@@ -2215,13 +2215,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 34,
-      "g": 20,
-      "b": 78,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
-    "_outlineWidth": 3,
-    "_enableShadow": true,
+    "_outlineWidth": 2,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -2534,9 +2534,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 252,
-      "g": 233,
-      "b": 255,
+      "r": 181,
+      "g": 66,
+      "b": 52,
       "a": 255
     },
     "_string": "落块乐消消",
@@ -2562,13 +2562,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 34,
-      "g": 20,
-      "b": 78,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
-    "_outlineWidth": 7,
-    "_enableShadow": true,
+    "_outlineWidth": 5,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 128,
@@ -2669,9 +2669,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 235,
-      "g": 211,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "同 色 相 连 · 落 块 消 除",
@@ -2697,13 +2697,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 34,
-      "g": 20,
-      "b": 78,
+      "r": 255,
+      "g": 252,
+      "b": 229,
       "a": 255
     },
-    "_outlineWidth": 3,
-    "_enableShadow": true,
+    "_outlineWidth": 2,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -5857,9 +5857,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 82,
-      "g": 61,
-      "b": 134,
+      "r": 63,
+      "g": 142,
+      "b": 150,
       "a": 255
     },
     "_spriteFrame": {
@@ -6184,9 +6184,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 82,
-      "g": 61,
-      "b": 134,
+      "r": 63,
+      "g": 142,
+      "b": 150,
       "a": 255
     },
     "_spriteFrame": {
@@ -6402,10 +6402,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 249,
-      "b": 224,
-      "a": 235
+      "r": 30,
+      "g": 107,
+      "b": 112,
+      "a": 255
     },
     "_spriteFrame": {
       "__uuid__": "12231809-35dc-4834-a12a-07627ad710b1@f9941",
@@ -6511,9 +6511,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 82,
-      "g": 61,
-      "b": 134,
+      "r": 63,
+      "g": 142,
+      "b": 150,
       "a": 255
     },
     "_spriteFrame": {
@@ -6729,10 +6729,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 249,
-      "b": 224,
-      "a": 235
+      "r": 30,
+      "g": 107,
+      "b": 112,
+      "a": 255
     },
     "_spriteFrame": {
       "__uuid__": "12231809-35dc-4834-a12a-07627ad710b1@f9941",
@@ -9421,9 +9421,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "解锁新章节",
@@ -9446,7 +9446,7 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": true,
+    "_enableOutline": false,
     "_outlineColor": {
       "__type__": "cc.Color",
       "r": 34,
@@ -9556,9 +9556,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 34,
+      "g": 61,
+      "b": 81,
       "a": 255
     },
     "_string": "限步解题",
@@ -9581,7 +9581,7 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": true,
+    "_enableOutline": false,
     "_outlineColor": {
       "__type__": "cc.Color",
       "r": 34,
@@ -10428,10 +10428,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 58,
-      "g": 36,
-      "b": 105,
-      "a": 247
+      "r": 225,
+      "g": 249,
+      "b": 220,
+      "a": 252
     },
     "_spriteFrame": {
       "__uuid__": "ab18416a-4a1c-47f7-89fa-1da0e9df3dc0@f9941",
@@ -10649,10 +10649,10 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 58,
-      "g": 36,
-      "b": 105,
-      "a": 247
+      "r": 225,
+      "g": 249,
+      "b": 220,
+      "a": 252
     },
     "_spriteFrame": {
       "__uuid__": "ab18416a-4a1c-47f7-89fa-1da0e9df3dc0@f9941",

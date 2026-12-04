@@ -1,5 +1,5 @@
 /**
- * 主题配置 v4「极光糖晶 Aurora Jelly」：深靛紫极光背景 / 宝石果冻方块 / 立体厚边按钮 / 玻璃卡片 + 奶白弹窗。
+ * 晴日游园配色：明亮天空、奶油卡纸、珊瑚糖和薄荷绿，保留五色方块的辨识度。
  * 所有颜色、描边、字号集中在此：prefab 里烤死的数值以本文件为唯一参考标准（由 scripts/ui/restyle-v4.py 落盘），
  * 运行时颜色一律引用本文件，不得在业务代码里 new Color 硬编码。
  * 换肤只需替换本文件的 token 与 art 图集（美术由 scripts/art/gen_art.py 同步生成）。
@@ -25,9 +25,9 @@ import { Color } from 'cc';
 
 export const THEME = {
     /** 设计基准底色（深色表面参考色） */
-    bgSolid: new Color(32, 22, 90, 255),
+    bgSolid: new Color(179, 231, 232, 255),
     /** 背景图边缘主色：窗口比例与设计不一致时填满留边 / 相机清屏色 / 网页底色 */
-    bgEdge: new Color(40, 26, 100, 255),
+    bgEdge: new Color(170, 220, 224, 255),
     /** 玻璃卡（panel_card 原图已含半透明，这里保持白色不染） */
     card: new Color(255, 255, 255, 255),
     cardBorder: new Color(255, 255, 255, 90),
@@ -37,23 +37,22 @@ export const THEME = {
     emptyCell: new Color(255, 255, 255, 255),
 
     /** 浅色表面文字 */
-    textPrimary: new Color(40, 30, 90, 255),
-    textSecondary: new Color(112, 100, 160, 255),
+    textPrimary: new Color(34, 61, 81, 255),
+    textSecondary: new Color(65, 82, 99, 255),
     /** 深色表面文字 */
     textOnDark: new Color(255, 255, 255, 255),
     textOnDarkSoft: new Color(200, 190, 255, 255),
     /** 深色表面标题/大数字描边 */
     outlineDark: new Color(34, 20, 78, 255),
 
-    /** 主按钮（阳光金橙） */
-    primary: new Color(255, 176, 40, 255),
-    primaryPressed: new Color(230, 140, 24, 255),
-    primaryShadow: new Color(214, 120, 20, 255),
-    primaryOutline: new Color(178, 84, 8, 255),
-    /** 次按钮（天空蓝） */
-    secondary: new Color(70, 150, 245, 255),
-    secondaryBorder: new Color(34, 78, 186, 255),
-    secondaryOutline: new Color(28, 66, 160, 255),
+    /** 珊瑚橘主按钮、薄荷青次按钮。 */
+    primary: new Color(235, 93, 65, 255),
+    primaryPressed: new Color(215, 80, 61, 255),
+    primaryShadow: new Color(178, 73, 66, 255),
+    primaryOutline: new Color(142, 60, 41, 255),
+    secondary: new Color(26, 147, 163, 255),
+    secondaryBorder: new Color(40, 113, 137, 255),
+    secondaryOutline: new Color(28, 88, 105, 255),
     /** ghost 按钮文字（浅紫底） */
     ghostText: new Color(84, 60, 170, 255),
     /** 图标按钮（葡萄紫）描边 */
@@ -74,8 +73,8 @@ export const THEME = {
     /** 旧口径（白色虚影），保留给兜底 */
     ghost: new Color(255, 255, 255, 90),
 
-    /** 遮罩（深靛，压暗 70%） */
-    mask: new Color(12, 6, 40, 186),
+    /** 弹窗后的蓝绿色遮罩保留场景的日光。 */
+    mask: new Color(49, 108, 122, 139),
     /** 胶囊条（Toast / 标签 / 雾格）深色底 */
     strip: new Color(22, 14, 64, 225),
     /** 进度条 */

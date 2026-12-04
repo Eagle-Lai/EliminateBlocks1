@@ -39,8 +39,8 @@ BLUE = (58, 148, 255)      # 蓝宝石
 PURPLE = (172, 96, 255)    # 紫水晶
 PALETTE = [PINK, ORANGE, GREEN, BLUE, PURPLE]
 
-NIGHT_TOP = (28, 20, 84)       # 背景顶
-NIGHT_BOTTOM = (74, 34, 128)   # 背景底
+SKY_TOP = (113, 205, 246)       # 背景顶
+SKY_BOTTOM = (255, 228, 168)   # 背景底
 EDGE = (40, 26, 100)           # 背景边缘主色（留边/清屏色）
 GOLD = (255, 200, 56)          # 强调金（星星/金币/金框）
 GOLD_DEEP = (214, 120, 20)
@@ -53,13 +53,12 @@ WHITE = (255, 255, 255)
 CREAM = (255, 252, 255)
 
 CHAPTER_THEMES = {
-    # (顶色, 底色, 极光 A, 极光 B)
-    1: ((34, 22, 92), (96, 36, 132), (255, 90, 170), (90, 190, 255)),    # 莓果极光
-    2: ((24, 26, 96), (70, 44, 150), (170, 120, 255), (90, 220, 255)),   # 薰衣草夜
-    3: ((52, 22, 78), (128, 52, 96), (255, 150, 60), (255, 90, 150)),    # 琥珀晚霞
-    4: ((12, 36, 80), (24, 92, 116), (60, 230, 170), (90, 160, 255)),    # 翡翠深海
-    5: ((14, 26, 90), (36, 70, 160), (80, 200, 255), (170, 130, 255)),   # 蓝宝冰川
-    6: ((40, 16, 80), (100, 30, 130), (220, 100, 255), (255, 110, 160)), # 紫晶宫
+    1: ((115, 202, 245), (255, 210, 160), (251, 250, 222), (99, 200, 166)),
+    2: ((132, 208, 241), (204, 219, 255), (250, 247, 255), (130, 173, 214)),
+    3: ((255, 184, 141), (255, 236, 182), (255, 248, 218), (233, 158, 125)),
+    4: ((134, 220, 196), (224, 239, 174), (249, 251, 222), (93, 183, 138)),
+    5: ((106, 208, 230), (193, 233, 250), (249, 253, 232), (99, 180, 210)),
+    6: ((210, 171, 229), (255, 212, 187), (255, 244, 219), (209, 155, 186)),
 }
 
 SS = 3  # 超采样倍数
@@ -193,81 +192,24 @@ def sparkle(d, cx, cy, r, color=(255, 255, 255, 230)):
 
 
 # ────────────────────────── 背景（9 张） ──────────────────────────
-def make_background(rel, top, bottom, aurora_a, aurora_b, seed):
-    rnd = random.Random(seed)
-    W, H = 750, 1334
-    S = SS
-    size = (W * S, H * S)
-    img = grad_layer(size, top, bottom)
-
-    # 极光带：两条大弧形色带，强模糊
-    for col, cy, amp, thick, alpha in [
-        (aurora_a, 0.26, 0.10, 0.11, 120),
-        (aurora_b, 0.40, 0.08, 0.08, 95),
-        (aurora_a, 0.70, 0.06, 0.10, 60),
-    ]:
-        layer = Image.new("RGBA", size, (0, 0, 0, 0))
-        d = ImageDraw.Draw(layer)
-        phase = rnd.uniform(0, math.pi * 2)
-        pts_top, pts_bot = [], []
-        for i in range(0, 41):
-            x = (i / 40) * W * 1.3 - W * 0.15
-            y = H * (cy + amp * math.sin(i / 40 * math.pi * 1.6 + phase))
-            t = H * thick * (0.6 + 0.4 * math.sin(i / 40 * math.pi * 2.3 + phase))
-            pts_top.append((x * S, (y - t / 2) * S))
-            pts_bot.append((x * S, (y + t / 2) * S))
-        d.polygon(pts_top + pts_bot[::-1], fill=rgba(col, alpha))
-        layer = layer.filter(ImageFilter.GaussianBlur(46 * S))
-        img.alpha_composite(layer)
-
-    # 大散景光斑
-    for _ in range(9):
-        cx = rnd.randint(-80, W + 80) * S
-        cy = rnd.randint(-60, H + 60) * S
-        r = rnd.randint(60, 200) * S
-        col = rnd.choice([aurora_a, aurora_b, WHITE])
-        layer = Image.new("RGBA", size, (0, 0, 0, 0))
-        ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r], fill=rgba(col, rnd.randint(18, 42)))
-        layer = layer.filter(ImageFilter.GaussianBlur(26 * S))
-        img.alpha_composite(layer)
-
-    # 星点 + 闪光
+def make_background(rel, top, bottom, clouds, hills, seed):
+    """各章都有独立的天空色和云丘剪影，中央留给棋盘。"""
+    rng = random.Random(seed)
+    w, h = 750, 1334
+    img = grad_layer((w, h), top, bottom)
     d = ImageDraw.Draw(img)
-    for _ in range(90):
-        x = rnd.randint(4, W - 4) * S
-        y = rnd.randint(4, int(H * 0.92)) * S
-        r = rnd.choice([1, 1, 1, 2, 2, 3]) * S * 0.8
-        d.ellipse([x - r, y - r, x + r, y + r], fill=rgba(WHITE, rnd.randint(70, 200)))
-    for _ in range(9):
-        x = rnd.randint(30, W - 30) * S
-        y = rnd.randint(30, int(H * 0.8)) * S
-        sparkle(d, x, y, rnd.randint(7, 14) * S, rgba(WHITE, rnd.randint(150, 230)))
-
-    # 底部晶体丘陵剪影（低饱和，不抢棋盘）
-    for i in range(3):
-        layer = Image.new("RGBA", size, (0, 0, 0, 0))
-        ld = ImageDraw.Draw(layer)
-        base_y = H * (0.86 + i * 0.05)
-        pts = [(0, H * S)]
-        steps = 9
-        for k in range(steps + 1):
-            x = W * k / steps
-            y = base_y - rnd.randint(10, 70) * (1 - i * 0.25)
-            pts.append((x * S, y * S))
-        pts.append((W * S, H * S))
-        col = mix(bottom, (8, 4, 30), 0.35 + i * 0.2)
-        ld.polygon(pts, fill=rgba(col, 170))
-        layer = layer.filter(ImageFilter.GaussianBlur(2 * S))
-        img.alpha_composite(layer)
-
-    # 暗角
-    vig = Image.new("L", size, 0)
-    ImageDraw.Draw(vig).ellipse([-size[0] * 0.3, -size[1] * 0.18, size[0] * 1.3, size[1] * 1.18], fill=255)
-    vig = vig.filter(ImageFilter.GaussianBlur(90 * S))
-    dark = Image.new("RGBA", size, (6, 2, 24, 0))
-    dark.putalpha(vig.point(lambda v: (255 - v) * 110 // 255))
-    img.alpha_composite(dark)
-    save(img, rel)
+    for _ in range(11):
+        x, y = rng.randrange(-75, w + 40), rng.randrange(50, int(h * 0.83))
+        radius = rng.randrange(16, 45)
+        shade = rgba(mix(top, clouds, rng.uniform(.58, .94)))
+        for dx, dy, scale in [(-1, .2, .6), (0, 0, 1), (.95, .19, .72)]:
+            cx, cy, r = x + dx * radius, y + dy * radius, radius * scale
+            d.ellipse((cx-r, cy-r*.6, cx+r, cy+r*.6), fill=shade)
+    for layer in range(3):
+        phase = rng.uniform(0, 6.28)
+        ridge = [(x, h * (.88 + layer * .055) + 29 * math.sin(x / 114 + phase)) for x in range(0, w + 8, 6)]
+        d.polygon([(0, h), *ridge, (w, h)], fill=rgba(mix(bottom, hills, .36 + layer * .23)))
+    save(img, rel, ss=1)
 
 
 # ────────────────────────── 方块（7 张） ──────────────────────────
@@ -368,35 +310,44 @@ def make_special(rel, kind, color):
 
 
 # ────────────────────────── UI 面板/按钮 ──────────────────────────
-def make_popup(rel, w, h, r):
-    """模态奶白卡：紫色厚描边 + 底部唇边 + 投影；中心平坦。"""
-    S = SS
+def enamel(w, h, top, bottom, metal, glint, alpha=255, cut=18):
+    """九宫格珐琅饰面。金属包边和菱形镶钉全部落在固定尺寸的角区。"""
     img = new_canvas(w, h)
-    size = img.size
-    box = [10 * S, 8 * S, (w - 10) * S, (h - 12) * S]
-    soft_shadow(img, box, r * S, offset=(0, 6 * S), blur=8 * S, alpha=110)
-    # 唇边
-    fill_mask(img, rr_mask(size, box, r * S), rgba(VIOLET_DEEP))
-    face = [box[0], box[1], box[2], box[3] - 8 * S]
-    fill_mask(img, rr_mask(size, face, r * S), grad_layer(size, (160, 130, 255), VIOLET, y0=face[1], y1=face[3]))
-    inner = [face[0] + 6 * S, face[1] + 6 * S, face[2] - 6 * S, face[3] - 6 * S]
-    fill_mask(img, rr_mask(size, inner, (r - 6) * S), grad_layer(size, CREAM, (240, 236, 255), y0=inner[1], y1=inner[1] + 60 * S))
-    stroke_ring(img, [face[0] + 2 * S, face[1] + 2 * S, face[2] - 2 * S, face[3] - 2 * S], (r - 2) * S, 2 * S, WHITE, 90)
-    save(img, rel)
+    def outline(inset, bevel):
+        x, y = inset, inset
+        right, base = w - inset, h - inset
+        return [(int(a * SS), int(b * SS)) for a, b in [
+            (x + bevel, y), (right - bevel, y), (right, y + bevel),
+            (right, base - bevel), (right - bevel, base), (x + bevel, base),
+            (x, base - bevel), (x, y + bevel)]]
+
+    draw = ImageDraw.Draw(img)
+    draw.polygon(outline(3, cut), fill=(95, 124, 131, 208))
+    draw.polygon(outline(5, cut), fill=rgba(metal))
+    mask = Image.new("L", img.size)
+    ImageDraw.Draw(mask).polygon(outline(7, cut - 1), fill=255)
+    fill_mask(img, mask, grad_layer(img.size, top, bottom, alpha, alpha))
+    draw = ImageDraw.Draw(img)
+    rim = outline(10, cut - 3)
+    draw.line(rim + [rim[0]], fill=rgba(glint, 165), width=SS)
+    draw.line(rim[:3], fill=rgba(glint, 235), width=SS)
+    for left in (True, False):
+        for upper in (True, False):
+            x = cut + 5 if left else w - cut - 5
+            y = 16 if upper else h - 16
+            pts = [(x, y-3), (x+3, y), (x, y+3), (x-3, y)]
+            draw.polygon([(a*SS, b*SS) for a,b in pts], fill=rgba(glint))
+    return img
 
 
-def make_glass(rel, w, h, r, alpha=46, rim=90):
-    """玻璃卡：半透明白 + 亮边 + 顶部细高光；用于深色背景上的卡片/格子。"""
-    S = SS
-    img = new_canvas(w, h)
-    size = img.size
-    box = [4 * S, 4 * S, (w - 4) * S, (h - 4) * S]
-    fill_mask(img, rr_mask(size, box, r * S), grad_layer(size, (196, 180, 255), (120, 96, 220), alpha + 14, alpha, y0=box[1], y1=box[3]))
-    stroke_ring(img, box, r * S, max(2, int(2 * S)), WHITE, rim)
-    # 顶部细高光线
-    hl = [box[0] + r * S * 0.6, box[1] + 3 * S, box[2] - r * S * 0.6, box[1] + 6 * S]
-    fill_mask(img, rr_mask(size, hl, 2 * S), rgba(WHITE, 90))
-    save(img, rel)
+def make_popup(rel, w, h):
+    save(enamel(w, h, (255, 253, 224), (255, 220, 189),
+                (209, 139, 83), (255, 249, 208), cut=28), rel)
+
+
+def make_glass(rel, w, h):
+    save(enamel(w, h, (255, 253, 228), (203, 239, 224),
+                (99, 169, 162), (255, 255, 231), 255, 14), rel)
 
 
 def make_strip(rel, w, h):
@@ -431,9 +382,9 @@ def button3d(w, h, r, top, bottom, lip, rim=WHITE, lip_h=10, shadow=True):
 def make_button(rel, kind):
     w, h = 256, 128
     if kind == "btn_primary":
-        img = button3d(w, h, 30, (255, 222, 90), (255, 150, 30), GOLD_DEEP)
+        img = button3d(w, h, 28, (255, 157, 83), (235, 93, 65), (178, 73, 66), rim=(255, 239, 190), lip_h=7)
     elif kind == "btn_secondary":
-        img = button3d(w, h, 30, (110, 206, 255), (52, 124, 240), (34, 78, 186))
+        img = button3d(w, h, 28, (79, 204, 201), (26, 147, 163), (40, 113, 137), rim=(225, 255, 225), lip_h=7)
     elif kind == "btn_ghost":
         img = button3d(w, h, 30, (236, 230, 255), (204, 190, 255), (150, 128, 230), rim=(150, 128, 230), shadow=False)
     elif kind == "btn_icon":
@@ -472,7 +423,7 @@ def make_board_tray(rel, w, h):
     box = [5 * S, 5 * S, (w - 5) * S, (h - 5) * S]
     r = 12 * S
     soft_shadow(img, box, r, offset=(0, 8 * S), blur=10 * S, alpha=120)
-    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (22, 14, 64), (32, 18, 82), 225, 235, y0=box[1], y1=box[3]))
+    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (148, 208, 210), (194, 229, 216), 255, 255, y0=box[1], y1=box[3]))
     stroke_ring(img, [box[0] + 3 * S, box[1] + 3 * S, box[2] - 3 * S, box[3] - 3 * S], r - 3 * S, 2 * S, (150, 130, 255), 120)
     save(img, rel)
 
@@ -485,10 +436,10 @@ def make_board_frame(rel, w, h):
     box = [6 * S, 6 * S, (w - 6) * S, (h - 6) * S]
     r = 13 * S
     glow = Image.new("RGBA", size, (0, 0, 0, 0))
-    stroke_ring(glow, box, r, 6 * S, (190, 160, 255), 200)
+    stroke_ring(glow, box, r, 6 * S, (82, 170, 161), 195)
     glow = glow.filter(ImageFilter.GaussianBlur(5 * S))
     img.alpha_composite(glow)
-    stroke_ring(img, box, r, 4 * S, (214, 196, 255), 255)
+    stroke_ring(img, box, r, 4 * S, (255, 249, 207), 255)
     save(img, rel)
 
 
@@ -500,8 +451,8 @@ def make_cell(rel):
     size = img.size
     box = [S, S, (w - 1) * S, (h - 1) * S]
     r = 6 * S
-    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (8, 2, 30), (70, 56, 150), 84, 60, y0=box[1], y1=box[3]))
-    stroke_ring(img, box, r, 2 * S, (160, 140, 255), 34)
+    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (84, 153, 164), (239, 249, 222), 90, 135, y0=box[1], y1=box[3]))
+    stroke_ring(img, box, r, 2 * S, (78, 143, 147), 102)
     save(img, rel)
 
 
@@ -517,8 +468,9 @@ def make_ghost_fill(rel):
 def make_ghost_border(rel):
     size = 96
     img = new_canvas(size, size)
-    box = [4 * SS, 4 * SS, 92 * SS, 92 * SS]
-    stroke_ring(img, box, 9 * SS, 4 * SS, WHITE)
+    box = [3 * SS, 3 * SS, 93 * SS, 93 * SS]
+    stroke_ring(img, box, 10 * SS, 8 * SS, (49, 71, 80))
+    stroke_ring(img, [5 * SS, 5 * SS, 91 * SS, 91 * SS], 8 * SS, 4 * SS, WHITE)
     # 对称留出四段空隙，转角连续；缩到棋盘单格时仍能看清虚线。
     draw = ImageDraw.Draw(img)
     for start in (16, 35, 54, 73):
@@ -964,7 +916,7 @@ def make_logo():
 def make_share_card():
     w, h = 500, 400
     S = SS
-    img = grad_layer((w * S, h * S), NIGHT_TOP, NIGHT_BOTTOM)
+    img = grad_layer((w * S, h * S), SKY_TOP, SKY_BOTTOM)
     d = ImageDraw.Draw(img)
     rnd = random.Random(3)
     for i in range(14):
@@ -1041,11 +993,11 @@ def main():
     ensure(ART)
 
     # 9 背景
-    make_background("art/bg/bg_home.jpg", NIGHT_TOP, NIGHT_BOTTOM, (255, 90, 170), (80, 200, 255), 1)
+    make_background("art/bg/bg_home.jpg", SKY_TOP, SKY_BOTTOM, (255, 246, 218), (112, 202, 166), 1)
     for ch, (top, bottom, a, b) in CHAPTER_THEMES.items():
         make_background(f"art/bg/bg_ch{ch}.jpg", top, bottom, a, b, 10 + ch)
-    make_background("art/bg/bg_daily.jpg", (16, 30, 88), (40, 70, 140), (60, 230, 200), (170, 120, 255), 21)
-    make_background("art/bg/bg_result.jpg", (44, 18, 84), (120, 40, 120), (255, 170, 60), (255, 90, 170), 22)
+    make_background("art/bg/bg_daily.jpg", (148, 218, 234), (255, 229, 178), (255, 245, 227), (153, 197, 125), 21)
+    make_background("art/bg/bg_result.jpg", (246, 185, 165), (255, 233, 181), (255, 245, 218), (227, 157, 139), 22)
 
     # 棋盘（3 + 2 新增）
     make_board_tray("art/board/board_tray.png", 620, 992)
@@ -1065,8 +1017,8 @@ def main():
         make_special(f"art/special/{kind}.png", kind, col)
 
     # 面板/按钮/条
-    make_glass("art/ui/panel_card.png", 256, 256, 24)
-    make_popup("art/ui/panel_popup.png", 384, 384, 34)
+    make_glass("art/ui/panel_card.png", 256, 256)
+    make_popup("art/ui/panel_popup.png", 384, 384)
     make_strip("art/ui/panel_strip.png", 256, 96)
     for kind in ["btn_primary", "btn_secondary", "btn_ghost", "btn_icon", "btn_close"]:
         make_button(f"art/ui/{kind}.png", kind)

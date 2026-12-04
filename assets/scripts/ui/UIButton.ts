@@ -137,7 +137,7 @@ export class UIButton extends Component {
     setInteractable(value: boolean): void {
         this._interactable = value;
         const op = this.node.getComponent(UIOpacity) || this.node.addComponent(UIOpacity);
-        op.opacity = value ? 255 : 150;
+        op.opacity = value ? 255 : 210;
         if (!value) this._restore();
         else if (this.bg) this.bg.color = this._restColor();
     }
