@@ -23,6 +23,7 @@ interface CustomAd {
 }
 interface CustomOptions {
     adUnitId: string;
+    adIntervals: number;
     style: { left: number; top: number; width: number };
 }
 export interface AdArea { left: number; top: number; right: number; bottom: number }
@@ -66,6 +67,7 @@ export class WechatAds {
     private nativePage: NativePage | null = null;
     private position: NativePosition | null = null;
     private nativeSize: Size | null = null;
+    private nativeRequestedWidth = 0;
     private nativeLoaded = false;
     private nativeLayoutWarning = '';
     // Set before calling show(), including the interval before its promise resolves.
@@ -235,7 +237,14 @@ export class WechatAds {
     refreshNative(): void {
         if (!this.position) return;
         const wx = this.wx();
-        if (!wx?.createCustomAd) return;
+        if (!wx) return;
+        if (typeof wx.createCustomAd !== 'function') {
+            if (this.nativeLayoutWarning !== 'createCustomAd') {
+                this.nativeLayoutWarning = 'createCustomAd';
+                Logger.warn('WechatAds', '当前微信客户端未提供 wx.createCustomAd');
+            }
+            return;
+        }
         const key = this.nativePage === 'chapterMap' ? 'chapterMap' : 'home';
         const canStart = !!this.nativePage && WECHAT_ADS.enabled && WECHAT_ADS[key].enabled && !!this.unitId(key);
         try {
@@ -253,7 +262,9 @@ export class WechatAds {
                 if (!canStart || this.active) return;
                 // Request a compact creative on the first page. Some templates ignore width.
                 const width = Math.min(safe.right - safe.left, Math.min(w, h * 750 / 1334) * 0.49);
-                const ad = wx.createCustomAd({ adUnitId: this.unitId(key), style: { left: safe.left, top: safe.top, width } });
+                const ad = wx.createCustomAd({ adUnitId: this.unitId(key), adIntervals: 60,
+                    style: { left: safe.left, top: safe.top, width } });
+                this.nativeRequestedWidth = width;
                 this.native = ad;
                 ad.onError(err => Logger.warn('WechatAds', 'custom', err));
                 ad.onResize?.(size => {
@@ -265,8 +276,11 @@ export class WechatAds {
             }
             const ad = this.native;
             if (!this.nativeLoaded || (!this.nativePresented && (!canStart || this.active))) return;
-            const size = this.nativeSize ?? { width: ad.style.realWidth, height: ad.style.realHeight };
-            if (!(size.width > 0 && size.height > 0)) return;
+            // Only some templates report onResize or real dimensions. Use the compact slot
+            // proportions until the SDK supplies a measurement, including after the first show.
+            const size = this.nativeSize ?? (ad.style.realWidth > 0 && ad.style.realHeight > 0
+                ? { width: ad.style.realWidth, height: ad.style.realHeight }
+                : { width: this.nativeRequestedWidth, height: Math.ceil(this.nativeRequestedWidth * 48 / 182) });
             const previous = this.nativePresented ? {
                 left: ad.style.left, top: ad.style.top, right: ad.style.left + size.width, bottom: ad.style.top + size.height,
             } : null;
@@ -287,7 +301,7 @@ export class WechatAds {
                     this.nativePresented = false;
                     Logger.warn('WechatAds', 'custom.show', err);
                 };
-                try { Promise.resolve(ad.show()).catch(failed); } catch (err) { failed(err); }
+                try { Promise.resolve(ad.show()).then(() => this.refreshNative(), failed); } catch (err) { failed(err); }
             }
         } catch (err) { Logger.warn('WechatAds', 'custom', err); }
     }

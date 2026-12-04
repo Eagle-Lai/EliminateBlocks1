@@ -81,6 +81,26 @@ async function main() {
     assert.equal(full, undefined);
     assert.deepEqual(visibility, []);
 
+    // CustomAd may only expose style and onLoad. No template dimensions until after show().
+    const desktopStyle = { left: 0, top: 0, width: 0, realWidth: 0, realHeight: 0 };
+    let onDesktopLoad: () => void;
+    let desktopShows = 0;
+    const desktop = new WechatAds(() => ({ ...wx, createCustomAd(options) {
+        Object.assign(desktopStyle, options.style);
+        return { style: desktopStyle, onError() {}, onLoad(cb) { onDesktopLoad = cb; },
+            show() { desktopShows++; } };
+    } }), () => {}, () => 0, () => {});
+    desktop.placeNative('home', atBottom);
+    assert.equal(desktopShows, 0);
+    onDesktopLoad();
+    assert.equal(desktopShows, 1);
+    assert.ok(desktopStyle.top > 0 && desktopStyle.top < 878);
+    Object.assign(desktopStyle, { realWidth: 180, realHeight: 52 });
+    desktop.refreshNative();
+    assert.equal(desktopStyle.top, 826);
+    assert.equal(desktopShows, 1);
+    desktop.dispose();
+
     // Exercise native SDK arguments across live ID changes, even when a video is on screen.
     const units = { home: 'adunit-h', chapterMap: '', interstitial: 'adunit-i', revive: 'adunit-a', bonus: '' };
     const natives: { id: string; ad: FakeFullAd }[] = [];

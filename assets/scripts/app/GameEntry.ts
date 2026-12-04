@@ -271,7 +271,6 @@ export class GameEntry extends Component {
                 return { left: (sideLeft + sideRight - size.width) / 2,
                     top: Math.max(top, Math.min(bottom, (btn.top + btn.bottom - size.height) / 2)) };
             }
-            if (!previous) return null;
             // A fixed-width creative can exceed the entire left slot. Reserve a separate strip below the pad.
             const inset = Math.ceil((size.height + gap) / scale);
             if (inset !== this._gameAdInset) {
@@ -302,7 +301,7 @@ export class GameEntry extends Component {
         const depth = (bounds(control).bottom - mid) / panel.node.scale.y;
         if (!(depth > 0)) return null;
         const fit = Math.min(1, (top - gap - mid) / depth);
-        if (fit < 1 && (!previous || fit <= 0)) return null;
+        if (fit <= 0) return null;
         if (panel.node.scale.y !== fit) panel.node.setScale(fit, fit, 1);
         return { left: x, top };
     }
