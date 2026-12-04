@@ -12,12 +12,15 @@ export type BannerKind = 'combo' | 'chain' | 'row' | 'level';
 
 @ccclass('BannerView')
 export class BannerView extends UIView {
+    impactY = 0;
     @property(Node) panel: Node | null = null;
     @property(Label) label: Label | null = null;
     @property(Sprite) bg: Sprite | null = null;
+    @property(Node) impactPlate: Node | null = null;
 
-    private _queue: Array<{ text: string; kind: BannerKind }> = [];
+    private _queue: Array<{ text: string; kind: BannerKind; impact?: boolean }> = [];
     private _playing = false;
+    private _impact = false;
 
     onOpen(): void {
         this.node.active = false;
@@ -29,8 +32,17 @@ export class BannerView extends UIView {
         if (!this._playing) this._next();
     }
 
+    showImpact(text: string, kind: BannerKind): void {
+        // A new award belongs to the current strike. Keep queued level notices for afterwards.
+        this._queue = this._queue.filter(item => !item.impact);
+        this._queue.unshift({ text, kind, impact: true });
+        if (this._impact) this._stopPanel();
+        if (!this._playing || this._impact) this._next();
+    }
+
     private _next(): void {
         const item = this._queue.shift();
+        this._impact = !!item?.impact;
         if (!item) {
             this._playing = false;
             this.node.active = false;
@@ -39,7 +51,16 @@ export class BannerView extends UIView {
         this._playing = true;
         this.node.active = true;
         setLabel(this.label, item.text);
+        if (this.impactPlate) this.impactPlate.active = this._impact;
+        if (this.label) {
+            this.label.fontSize = this._impact ? 48 : 26;
+            this.label.lineHeight = this._impact ? 61 : 33;
+            this.label.isItalic = this._impact;
+            this.label.color = this._impact && item.kind !== 'row' ? THEME.clearGold : THEME.bannerText;
+            this.label.outlineWidth = this._impact ? 6 : 3;
+        }
         if (this.bg) {
+            this.bg.enabled = !this._impact;
             this.bg.color =
                 item.kind === 'level'
                     ? THEME.bannerLevel
@@ -50,6 +71,20 @@ export class BannerView extends UIView {
         if (!this.panel) { this.clear(); return; }
 
         const op = this.panel.getComponent(UIOpacity) || this.panel.addComponent(UIOpacity);
+        const panel = this.panel;
+        panel.setPosition(0, 0, 0);
+        panel.angle = 0;
+        if (this._impact) {
+            panel.setPosition(-66, this.impactY - 10, 0);
+            panel.angle = -4;
+            panel.setScale(1.32, 0.58, 1);
+            op.opacity = 255;
+            tween(panel).to(0.11, { position: new Vec3(0, this.impactY, 0), angle: 4, scale: new Vec3(1.09, 1.13, 1) }, { easing: 'quadOut' })
+                .to(0.11, { angle: 2, scale: Vec3.ONE }, { easing: 'sineOut' })
+                .delay(0.36).by(0.19, { position: new Vec3(42, 12, 0) }, { easing: 'quadIn' }).start();
+            tween(op).delay(0.58).to(0.19, { opacity: 0 }).call(() => this._next()).start();
+            return;
+        }
         op.opacity = 0;
         this.panel.setScale(0.9, 0.9, 1);
         tween(op).to(0.14, { opacity: 255 }).start();
@@ -62,10 +97,15 @@ export class BannerView extends UIView {
             .call(() => this._next()).start();
     }
 
-    clear(): void {
+    private _stopPanel(): void {
         const op = this.panel?.getComponent(UIOpacity);
         if (op) Tween.stopAllByTarget(op);
         if (this.panel) Tween.stopAllByTarget(this.panel);
+    }
+
+    clear(): void {
+        this._stopPanel();
+        this._impact = false;
         this._queue.length = 0;
         this._playing = false;
         this.node.active = false;

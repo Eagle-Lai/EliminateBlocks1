@@ -19,7 +19,7 @@ const manager = {
 const presentation = {
     'cc': { _decorator: { ccclass: () => type => type, property: () => () => {} }, Component: class {}, Vec3: class {}, sys: {}, instantiate: prefab => prefab, isValid: obj => !!obj && obj.valid !== false },
     '../ui/UIManager': { UIManager: { instance: manager } },
-    '../config/ThemeConfig': { THEME: {} },
+    '../config/ThemeConfig': { THEME: { clearHighlights: [], blockColors: [] } },
     '../service/AudioService': { audio: { play() {}, playBgm() {} } },
     '../service/HapticService': { haptic: { light() {}, medium() {} } },
     '../service/AssetService': { assets: {} },
@@ -49,7 +49,7 @@ Module._load = load;
 
 async function start(config) {
     const game = new GameController();
-    game._pool = { play() {} };
+    game._pool = { play() {}, clear() {} };
     const hud = new Proxy({ setTitle: text => { game.title = text; } }, { get: (view, key) => view[key] ?? (() => {}) });
     game._view = { hud, clearScoreStars() {}, pad: { setEnabled: flag => { game.padEnabled = flag; } } };
     await game.startRun(config);

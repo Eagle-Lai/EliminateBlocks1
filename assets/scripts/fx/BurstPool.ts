@@ -1,6 +1,6 @@
 /** 特效池：实例化 Prefab，复用，不再用 Graphics。 */
-import { Node, Prefab, instantiate } from 'cc';
-import { BurstFx } from './BurstFx';
+import { Node, Prefab, Tween, UIOpacity, instantiate } from 'cc';
+import { BurstFx, type ClearImpact } from './BurstFx';
 import { ShockwaveFx } from './ShockwaveFx';
 import { FrostFx } from './FrostFx';
 import { PrismFx } from './PrismFx';
@@ -14,6 +14,7 @@ interface PoolItem {
     node: Node;
     comp: FxComp;
     busy: boolean;
+    generation: number;
 }
 
 export class BurstPool {
@@ -31,7 +32,7 @@ export class BurstPool {
         }
     }
 
-    play(key: FxKey, x: number, y: number, durationMs = 300): void {
+    play(key: FxKey, x: number, y: number, durationMs = 300, impact?: ClearImpact): void {
         const prefab = this._prefabs.get(key);
         if (!prefab) return;
         const pool = this._pools.get(key) ?? [];
@@ -49,14 +50,18 @@ export class BurstPool {
                 node.destroy();
                 return;
             }
-            item = { node, comp: comp as FxComp, busy: false };
+            item = { node, comp, busy: false, generation: 0 };
             pool.push(item);
         }
         item.busy = true;
         item.node.active = true;
         item.node.setPosition(x, y, 0);
         const current = item;
-        void (current.comp as BurstFx).play(durationMs).then(() => {
+        const generation = ++current.generation;
+        const motion = current.comp instanceof BurstFx
+            ? current.comp.play(durationMs, impact) : current.comp.play(durationMs);
+        void motion.then(() => {
+            if (current.generation !== generation || !current.node.isValid) return;
             current.busy = false;
             current.node.active = false;
         });
@@ -65,6 +70,10 @@ export class BurstPool {
     clear(): void {
         for (const pool of this._pools.values()) {
             for (const item of pool) {
+                item.generation++;
+                Tween.stopAllByTarget(item.node);
+                const opacity = item.node.getComponent(UIOpacity);
+                if (opacity) Tween.stopAllByTarget(opacity);
                 item.busy = false;
                 item.node.active = false;
             }

@@ -2,7 +2,7 @@
  * 结算表现层：把 ResolvePipeline 的 hooks 落到 Prefab 视图上。
  * 规则（特殊块/重力/阈值）也在这里组装，保证"天赋只经 Modifiers"。
  */
-import { Vec3, tween } from 'cc';
+import { Color, Vec3, tween } from 'cc';
 import { ResolvePipeline, type PopInfo, type ResolveHooks, type ResolveRules, type RowClearInfo } from '../core/ResolvePipeline';
 import type { Cell } from '../config/PieceShapeTable';
 import type { BlockData, BoardModel } from '../core/BoardModel';
@@ -123,6 +123,8 @@ export class ResolvePresenter {
     }
 
     private _hooks(run: RunContext): ResolveHooks {
+        let scoreColor: Color = THEME.floatScore;
+        let scoreTier = 0;
         return {
             onPop: (info: PopInfo) => {
                 const blocks: BlockData[] = [];
@@ -136,24 +138,36 @@ export class ResolvePresenter {
                 run.groupCount += info.groups.length;
                 run.recordCleared(blocks);
 
-                void this.view.board?.playPop(this.model, info.cells, TUNING.settle.popMs);
+                const color = this.model.get(info.anchor.r, info.anchor.c)?.type ?? 0;
+                scoreTier = Math.min(3, info.chain >= 2 ? info.chain : info.biggest >= 5 ? 1 : 0);
+                scoreColor = scoreTier >= 2 ? THEME.clearGold : THEME.clearHighlights[color] ?? THEME.floatScore;
                 const board = this.view.board;
                 if (board) {
-                    // 同一轮最多三簇，爆点落在各组自身的中心。
-                    for (const group of info.groups.slice(0, 3)) {
-                        let row = 0;
-                        let col = 0;
-                        for (const cell of group.cells) { row += cell.r; col += cell.c; }
-                        const center = board.cellToLocal(row / group.size, col / group.size);
-                        this.pool.play('burstFx', center.x, center.y, 390);
+                    board.playPop(this.model, info.cells, TUNING.settle.popMs, info.anchor);
+                    const featured = info.groups.slice().sort((a, b) => b.size - a.size).slice(0, 3);
+                    for (const [index, group] of featured.entries()) {
+                        const rows = group.cells.map(cell => cell.r);
+                        const cols = group.cells.map(cell => cell.c);
+                        const top = Math.min(...rows), bottom = Math.max(...rows);
+                        const left = Math.min(...cols), right = Math.max(...cols);
+                        const center = board.cellToLocal((top + bottom) / 2, (left + right) / 2);
+                        const first = group.cells[0];
+                        const type = this.model.get(first.r, first.c)!.type;
+                        this.pool.play('burstFx', center.x, center.y, 440 + scoreTier * 70, {
+                            cell: board.cell, span: Math.max(bottom - top, right - left) + 1,
+                            vertical: bottom - top > right - left, tier: scoreTier,
+                            wings: info.chain >= 3 && index === 0,
+                            color: THEME.blockColors[type],
+                            highlight: scoreTier >= 2 ? THEME.clearGold : THEME.clearHighlights[type],
+                        });
                     }
                     if (info.chain >= 2 || info.biggest >= 5) {
-                        this.view.flyScoreStars(board.cellToLocal(info.anchor.r, info.anchor.c), info.chain >= 2 ? 3 : 2);
+                        this.view.flyScoreStars(board.cellToLocal(info.anchor.r, info.anchor.c), info.chain >= 2 ? 3 : 2, scoreColor, info.chain >= 3);
                     }
                 }
 
-                if (info.biggest >= 5) this.view.banner?.show(`同色 ×${info.biggest}`, 'combo');
-                else if (info.chain >= 2) this.view.banner?.show(`连锁 ×${info.chain}`, 'chain');
+                if (info.chain >= 2) this.view.banner?.showImpact(`连锁 ×${info.chain}`, 'chain');
+                else if (info.biggest >= 5) this.view.banner?.showImpact(`同色 ×${info.biggest}`, 'combo');
 
                 if (info.chain >= 2) {
                     audio.play(info.chain === 2 ? 'chain_2' : 'chain_3', 0.78);
@@ -165,10 +179,25 @@ export class ResolvePresenter {
                 }
             },
             onRowClear: (info: RowClearInfo) => {
-                void this.view.board?.playRowFlash(this.model, info.rows, TUNING.settle.rowFadeMs);
+                scoreTier = Math.min(3, info.rows.length + 1);
+                scoreColor = THEME.clearCyan;
+                const board = this.view.board;
+                if (board) {
+                    board.playRowFlash(this.model, info.rows, TUNING.settle.rowFadeMs);
+                    for (const [i, row] of info.rows.entries()) {
+                        const center = board.cellToLocal(row, (board.cols - 1) / 2);
+                        const finisher = info.rows.length >= 2 && row === info.anchor.r;
+                        this.pool.play('burstFx', center.x, center.y, finisher ? 850 : 620, {
+                            cell: board.cell, span: board.cols, row: true, tier: scoreTier,
+                            beamOnly: row !== info.anchor.r,
+                            wings: finisher,
+                            color: i % 2 ? THEME.clearRose : THEME.clearCyan, highlight: THEME.clearGold,
+                        });
+                    }
+                }
                 const anchor = this.view.board?.cellToLocal(info.anchor.r, info.anchor.c);
-                if (anchor) this.view.flyScoreStars(anchor, 3);
-                this.view.banner?.show(info.rows.length > 1 ? `整行清除 ×${info.rows.length}` : '整行清除', 'row');
+                if (anchor) this.view.flyScoreStars(anchor, 3, scoreColor, info.rows.length >= 3);
+                this.view.banner?.showImpact(info.rows.length > 1 ? `整行清除 ×${info.rows.length}` : '整行清除', 'row');
                 audio.play('row');
                 this.shake(8);
                 haptic.medium();
@@ -196,7 +225,7 @@ export class ResolvePresenter {
                 this.view.hud?.setScore(total);
                 this.view.hud?.setProgress(this.level.progress(total));
                 const pos = this.view.board?.cellToLocal(anchor.r, anchor.c) ?? new Vec3(0, 0, 0);
-                this.view.floats?.spawn(`+${gain}`, pos, THEME.floatScore);
+                this.view.floats?.spawn(`+${gain}`, pos, scoreColor, scoreTier);
                 run.goal?.syncScore(total);
                 if (run.config.basicRules) this.view.hud?.showRunGoal(run);
             },

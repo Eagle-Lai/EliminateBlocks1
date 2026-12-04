@@ -2,9 +2,10 @@
  * 局内总装：Prefab 里已经放好 Bg / BoardHost / HUD / Pad / SugarRail / ShadowBar /
  * BannerLayer / FloatLayer / FxLayer；代码只把布局数值应用到 BoardHost。
  */
-import { _decorator, Node, Sprite, Tween, UITransform, Vec3, Widget, tween } from 'cc';
+import { _decorator, Color, Node, Sprite, Tween, UITransform, Vec3, Widget, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { THEME } from '../config/ThemeConfig';
+import { PhoenixFlight } from '../fx/PhoenixFlight';
 import { BoardView } from './BoardView';
 import { PieceView } from './PieceView';
 import { HudView } from './HudView';
@@ -39,6 +40,8 @@ export class GameScreenView extends UIView {
     @property(Node) padHost: Node | null = null;
     @property(Node) arenaVortex: Node | null = null;
     @property(Sprite) arenaPulse: Sprite | null = null;
+    @property(Sprite) impactRays: Sprite | null = null;
+    @property(PhoenixFlight) phoenix: PhoenixFlight | null = null;
 
     onOpen(): void {
         this.assertRefs([
@@ -60,8 +63,9 @@ export class GameScreenView extends UIView {
     private _padBottom: number | null = null;
 
     /** 从实际消除点划弧飞向分数。复用三颗星，连续结算时接续最新的轨迹。 */
-    flyScoreStars(anchor: Vec3, count: number): void {
-        this.flashArena(count);
+    flyScoreStars(anchor: Vec3, count: number, color: Color, finisher = false): void {
+        this.flashArena(count, color);
+        if (finisher && this.board) this.phoenix?.play(anchor, this.board.boardW, this.board.boardH);
         const layer = this.flyingStars?.getComponent(UITransform);
         const board = this.boardHost?.getComponent(UITransform);
         const score = this.hud?.scoreLabel?.node.activeInHierarchy
@@ -73,6 +77,8 @@ export class GameScreenView extends UIView {
             Tween.stopAllByTarget(star);
             star.active = i < count;
             if (!star.active) return;
+            const sprite = star.getComponent(Sprite);
+            if (sprite) sprite.color = i === 1 ? THEME.textOnDark : color;
             const controlX = (start.x + end.x) / 2 + (i - 1) * 126;
             const controlY = Math.min(start.y, end.y) + 40 + i * 49;
             star.setPosition(start);
@@ -94,6 +100,11 @@ export class GameScreenView extends UIView {
     }
 
     clearScoreStars(): void {
+        this.phoenix?.clear();
+        if (this.impactRays) {
+            Tween.stopAllByTarget(this.impactRays.node);
+            this.impactRays.node.active = false;
+        }
         if (this.arenaPulse) {
             Tween.stopAllByTarget(this.arenaPulse.node);
             this.arenaPulse.node.active = false;
@@ -107,13 +118,28 @@ export class GameScreenView extends UIView {
     onDisable(): void { this.clearScoreStars(); }
 
     /** 沿棋盘外缘扩散，文字和格区由更靠前的层覆盖。 */
-    private flashArena(count: number): void {
+    flashArena(count: number, color: Color): void {
+        const rays = this.impactRays;
+        if (rays && count >= 3) {
+            const ink = color.clone();
+            const rim = rays.node;
+            Tween.stopAllByTarget(rim);
+            rim.active = true;
+            ink.a = 0;
+            rays.color = ink;
+            tween(rim).update(0.52, (_, t) => {
+                const zoom = 0.99 + 0.19 * t * t;
+                rim.setScale(zoom, zoom, 1);
+                ink.a = Math.round(220 * Math.min(1, t * 11) * (1 - t) ** 1.35);
+                rays.color = ink;
+            }).call(() => { rim.active = false; }).start();
+        }
         const pulse = this.arenaPulse;
         if (!pulse) return;
         const node = pulse.node;
         Tween.stopAllByTarget(node);
         node.active = true;
-        const tint = THEME.arenaPulse.clone();
+        const tint = color.clone();
         const strength = count >= 3 ? 255 : 194;
         tint.a = 0;
         pulse.color = tint;
@@ -152,7 +178,11 @@ export class GameScreenView extends UIView {
             this.boardHost.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
         }
         this.fxLayer?.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
+        this.phoenix?.node.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
+        if (this.banner) this.banner.impactY = layout.boardCenterY + layout.boardH * 0.33 - this.banner.node.position.y;
+        this.impactRays?.node.getComponent(UITransform)?.setContentSize(layout.boardW, layout.boardH);
         this.floats?.node.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
+        this.floats?.node.getComponent(UITransform)?.setContentSize(layout.boardW, layout.boardH);
         for (const light of [this.arenaVortex, this.arenaPulse?.node]) {
             light?.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
             light?.getComponent(UITransform)?.setContentSize(layout.boardW + 265, layout.boardH + 330);

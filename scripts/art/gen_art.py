@@ -771,6 +771,112 @@ def make_icon(rel, symbol, color, second=None):
 
 
 # ────────────────────────── 特效（8 张） ──────────────────────────
+def make_clear_fx():
+    # Two broken spectral arcs and fine radial splinters. Leave the middle
+    # transparent so the gem and its score stay legible during expansion.
+    corona = new_canvas(192, 192)
+    draw = ImageDraw.Draw(corona)
+    rng = random.Random(821)
+    spectrum = [(45, 251, 238), (135, 119, 255), (255, 79, 168), (255, 214, 86)]
+    for i in range(16):
+        angle = 22.5 * i + rng.uniform(-3, 3)
+        radius = rng.uniform(58, 72) * SS
+        cx = cy = 96 * SS
+        box = (cx-radius, cy-radius, cx+radius, cy+radius)
+        color = spectrum[i // 4]
+        draw.arc(box, angle, angle + rng.uniform(12, 23), fill=rgba(color), width=2*SS)
+        for j in range(2):
+            rad = math.radians(angle + j * 8)
+            dx, dy = math.cos(rad), math.sin(rad)
+            start, tip = rng.uniform(45, 61)*SS, rng.uniform(70, 94)*SS
+            half = rng.uniform(0.7, 2.8)*SS
+            draw.polygon([(cx+dx*start-dy*half, cy+dy*start+dx*half),
+                          (cx+dx*tip, cy+dy*tip),
+                          (cx+dx*start+dy*half, cy+dy*start-dx*half)], fill=rgba(lighter(color, 0.4)))
+    bloom = corona.filter(ImageFilter.GaussianBlur(2.8*SS))
+    save(Image.alpha_composite(bloom, corona), "art/fx/corona.png")
+
+    # Neutral lens streak: the sprite supplies the match or row hue in game.
+    y, x = np.mgrid[-1:1:64j, -1:1:256j]
+    envelope = np.clip(1-x*x, 0, 1)**1.5
+    halo = 0.55*np.exp(-4*x*x - 6*y*y)
+    core = np.exp(-abs(y) / (0.018 + 0.068*envelope))
+    alpha = np.clip(envelope*(halo+core), 0, 1)
+    streak = Image.new("RGBA", (256, 64), WHITE)
+    streak.putalpha(Image.fromarray((alpha*255).astype(np.uint8)))
+    save(streak, "art/fx/streak.png", 1)
+
+    gem = new_canvas(32, 40)
+    draw = ImageDraw.Draw(gem)
+    facets = [(15, 2), (28, 12), (23, 28), (10, 38), (4, 16)]
+    for i, tone in enumerate([255, 195, 118, 165, 226]):
+        tri = [facets[i], facets[(i+1) % len(facets)], (14, 15)]
+        draw.polygon([(x*SS, y*SS) for x, y in tri], fill=(tone, tone, tone, 255))
+    save(gem, "art/fx/crystal_chip.png")
+
+
+def make_impact_art():
+    def polygon(draw, points, color):
+        draw.polygon([(round(x * SS), round(y * SS)) for x, y in points], fill=color)
+
+    # Five long flight feathers overlap shorter coverts. Each feather has a
+    # ridge and two differently lit faces; the hinge sits at bottom left.
+    wing = new_canvas(192, 132)
+    d = ImageDraw.Draw(wing)
+    feathers = [
+        ((13, 110), (162, 3), (87, 78), (194, 114, 255)),
+        ((16, 116), (189, 14), (107, 89), (93, 170, 255)),
+        ((20, 118), (184, 44), (109, 104), (65, 233, 255)),
+        ((16, 121), (163, 75), (93, 117), (154, 123, 255)),
+        ((12, 123), (133, 100), (71, 126), (255, 113, 207)),
+        ((8, 119), (112, 48), (63, 104), (255, 192, 78)),
+        ((5, 120), (84, 69), (44, 116), (255, 232, 147)),
+    ]
+    for root, tip, heel, color in feathers:
+        spine = (tip[0]*0.48+root[0]*0.52, tip[1]*0.48+root[1]*0.52-7)
+        polygon(d, [root, spine, tip, heel], rgba(darker(color, 0.24)))
+        polygon(d, [root, spine, heel], rgba(color))
+        polygon(d, [spine, tip, heel], rgba(lighter(color, 0.45)))
+        polygon(d, [root, spine, tip, (spine[0]+3, spine[1]+3)], rgba(WHITE))
+    save(wing, "art/fx/crystal_wing.png")
+
+    bolt = new_canvas(256, 64)
+    d = ImageDraw.Draw(bolt)
+    polygon(d, [(0,41),(59,22),(85,28),(117,8),(108,27),(158,17),(149,33),
+                (255,16),(175,41),(183,27),(95,48),(106,30),(85,36),(64,30)], rgba(WHITE))
+    polygon(d, [(52,29),(76,9),(79,19),(108,3),(75,25),(74,16)], rgba(WHITE,205))
+    polygon(d, [(154,36),(192,45),(185,49),(234,55),(174,52),(180,46)], rgba(WHITE,215))
+    save(Image.alpha_composite(bolt.filter(ImageFilter.GaussianBlur(2*SS)), bolt), "art/fx/arc_bolt.png")
+
+    # The converging lines only occupy the margins of the board.
+    rays = new_canvas(240, 360)
+    d = ImageDraw.Draw(rays)
+    rng = random.Random(2317)
+    for i in range(116):
+        a = 2*math.pi*(i+rng.uniform(-0.4,0.4))/116
+        dx, dy = math.cos(a), math.sin(a)
+        edge = min(121/max(abs(dx), 0.001),181/max(abs(dy), 0.001))
+        reach = rng.uniform(0.62, 0.94)
+        half = rng.uniform(0.5, 3.1)
+        outer = (120+edge*dx,180+edge*dy)
+        tip = (120+edge*dx*reach,180+edge*dy*reach)
+        polygon(d, [(outer[0]-dy*half, outer[1]+dx*half), tip,
+                    (outer[0]+dy*half,outer[1]-dx*half)], rgba(WHITE,rng.randint(80,205)))
+    save(rays, "art/fx/impact_rays.png")
+
+    plate = new_canvas(368, 86)
+    d = ImageDraw.Draw(plate)
+    polygon(d, [(4,71),(49,48),(30,50),(81,23),(281,9),(259,19),(346,8),
+                (314,27),(366,23),(307,54),(324,53),(276,71),(55,80),(74,68)], rgba((64,42,168)))
+    polygon(d, [(13,62),(64,38),(44,39),(92,20),(299,6),(273,21),(355,14),
+                (315,36),(337,35),(274,62),(59,73),(82,59)], rgba((19,12,52)))
+    polygon(d, [(42,42),(93,18),(295,5),(270,12),(100,23)], rgba((122,250,255)))
+    polygon(d, [(62,73),(270,58),(332,33),(299,53),(326,47),(278,67)], rgba((255,106,198)))
+    for x,y in [(19,46),(36,34),(314,58),(328,47)]:
+        polygon(d, [(x,y),(x+20,y-9),(x+13,y-3),(x-4,y+4)], rgba((255,221,104)))
+    save(plate, "art/fx/impact_plate.png")
+
+
 def make_fx(rel, kind):
     size = 256
     S = size * SS
@@ -1019,6 +1125,8 @@ def main():
     # 8 特效
     for kind in ["spark", "star", "frost", "shockwave", "prism", "confetti", "ring", "glow"]:
         make_fx(f"art/fx/{kind}.png", kind)
+    make_clear_fx()
+    make_impact_art()
 
     # 3 品牌
     make_logo()

@@ -78,8 +78,8 @@ export const TUNING = {
     fx: {
         shakeOnChain: true,
         burstCount: 8,
-        floatRisePx: 42,
-        popDurationMs: 700,
+        floatRisePx: 63,
+        popDurationMs: 780,
     },
     ui: {
         designWidth: 750,
@@ -119,7 +119,7 @@ export const TUNING = {
         perChain: 4,
         lockBonus: 5,
         slowMoMs: 400,
-        flashCount: 3,
+        chargePulseMs: 360,
         /** 糖爆半径（格），Lv2 起生效 */
         burstRadius: 1,
     },

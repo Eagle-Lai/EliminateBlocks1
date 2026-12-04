@@ -1,8 +1,8 @@
 /**
- * 糖爆：0.4s 慢动作 → 闪 3 次 → 清除 → 逐列下落 → 再结算 → 归零。
+ * 糖爆：蓄力 → 目标色脉冲 → 清除 → 下落 → 再结算 → 归零。
  * 不增加 lockCount、不免疫堆顶。
  */
-import { UIOpacity, Vec3, tween } from 'cc';
+import type { BurstPool } from '../fx/BurstPool';
 import { applyBurst } from '../core/Simulator';
 import { SugarEnergy } from '../core/SugarEnergy';
 import { TUNING } from '../config/GameTuning';
@@ -22,6 +22,7 @@ export class SugarBurst {
         private readonly model: BoardModel,
         private readonly score: ScoreService,
         private readonly presenter: ResolvePresenter,
+        private readonly pool: BurstPool,
     ) {}
 
     /** @param color 指定色（Lv3）；null 用最多颜色 */
@@ -37,25 +38,34 @@ export class SugarBurst {
         await wait(TUNING.sugar.slowMoMs);
 
         run.token.throwIfCancelled();
-        const host = this.view.boardHost;
-        if (host) {
-            const op = host.getComponent(UIOpacity) || host.addComponent(UIOpacity);
-            const flash = tween(op).to(0.06, { opacity: 90 }).to(0.06, { opacity: 255 });
-            tween(op).repeat(TUNING.sugar.flashCount, flash).start();
-            await wait(120 * TUNING.sugar.flashCount);
+        const target = color ?? SugarEnergy.targetColor(this.model);
+        const tint = THEME.blockColors[target];
+        const board = this.view.board;
+        if (board) {
+            this.view.flashArena(3, tint);
+            await wait(TUNING.sugar.chargePulseMs);
             run.token.throwIfCancelled();
         }
-
-        const target = color ?? SugarEnergy.targetColor(this.model);
         const radius = level >= 2 ? TUNING.sugar.burstRadius + run.mods.burstRadiusBonus : 0;
         const removed = applyBurst(this.model, target, radius, blocks => run.recordCleared(blocks), run.mutation?.dir ?? 1);
         const bonus = Math.round(removed.length * 5 * level * run.mods.burstScoreMul * run.mods.scoreMul);
         this.score.add(bonus);
         this.view.hud?.setScore(this.score.score);
 
-        if (host) {
-            const pos = this.view.board?.cellToLocal(Math.floor(this.model.rows / 2), Math.floor(this.model.cols / 2));
-            this.view.floats?.spawn(`+${bonus}`, pos ?? new Vec3(0, 0, 0), THEME.accent);
+        if (board && removed.length) {
+            const count = Math.min(removed.length, level + 1);
+            for (let i = 0; i < count; i++) {
+                const cell = removed[Math.floor((i + 0.5) * removed.length / count)];
+                const pos = board.cellToLocal(cell.r, cell.c);
+                this.pool.play('burstFx', pos.x, pos.y, 680, {
+                    cell: board.cell, span: 3, tier: level, color: tint, highlight: THEME.clearGold,
+                    wings: level === 3 && i === Math.floor(count / 2),
+                });
+            }
+            const middle = removed[Math.floor(removed.length / 2)];
+            const anchor = board.cellToLocal(middle.r, middle.c);
+            this.view.flyScoreStars(anchor, 3, THEME.clearGold, level === 3);
+            this.view.floats?.spawn(`+${bonus}`, anchor, THEME.clearGold, level);
         }
         run.goal?.onBurst(1);
         run.goal?.syncScore(this.score.score);

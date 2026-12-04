@@ -99,6 +99,14 @@ export const THEME = {
     /** 飘分：普通消除 / 糖爆 */
     floatScore: new Color(255, 255, 255, 255),
     floatOutline: new Color(34, 20, 78, 255),
+    clearGold: new Color(255, 220, 73),
+    clearRose: new Color(255, 77, 148),
+    clearCyan: new Color(56, 246, 255),
+    // 以方块的本色为底，晶片和得分使用更明亮的第二色。
+    clearHighlights: [
+        new Color(255, 194, 116), new Color(255, 246, 138),
+        new Color(134, 255, 235), new Color(140, 245, 255), new Color(255, 172, 250),
+    ],
 
     /** 五色方块（宝石果冻；色相与 v1~v3 一致：粉/橙/绿/蓝/紫） */
     blockColors: [

@@ -21,6 +21,7 @@ import type { Cell } from '../config/PieceShapeTable';
 import type { PieceModel } from '../core/PieceModel';
 import { THEME } from '../config/ThemeConfig';
 import { BlockView } from './BlockView';
+import { CellShatter } from '../fx/CellShatter';
 import { wait } from '../utils/Anim';
 import { assets } from '../service/AssetService';
 
@@ -45,6 +46,8 @@ export class BoardView extends Component {
     @property(Node) dropTrail: Node | null = null;
     @property(Node) rimCurrents: Node | null = null;
     @property(Node) rimTrim: Node | null = null;
+    @property(Node) shardTemplate: Node | null = null;
+    private _shatter?: CellShatter;
 
     private _cols = 10;
     private _rows = 16;
@@ -62,6 +65,7 @@ export class BoardView extends Component {
 
     init(frames: (SpriteFrame | null)[]): void {
         this._frames = frames;
+        if (this.shardTemplate && !this._shatter) this._shatter = new CellShatter(this.shardTemplate);
     }
 
     layout(cols: number, rows: number, cell: number): void {
@@ -239,28 +243,38 @@ export class BoardView extends Component {
         }
     }
 
-    async playPop(model: BoardModel, cells: readonly Cell[], durationMs: number): Promise<void> {
-        const tasks: Promise<void>[] = [];
-        for (const cell of cells) {
+    playPop(model: BoardModel, cells: readonly Cell[], durationMs: number, anchor: Cell): void {
+        const stride = Math.max(1, Math.ceil(cells.length / CellShatter.capacity));
+        for (const [i, cell] of cells.entries()) {
             const block = model.get(cell.r, cell.c);
             if (!block) continue;
             const view = this._views.get(block);
-            if (view) tasks.push(view.playPop(durationMs));
+            const distance = Math.abs(cell.r - anchor.r) + Math.abs(cell.c - anchor.c);
+            const delay = Math.min(distance * 12, durationMs * 0.32);
+            view?.playPop(durationMs, delay);
+            if (view && i % stride === 0) this._split(view, delay + 48, Math.sign(cell.c - anchor.c));
         }
-        await Promise.all(tasks);
     }
 
-    async playRowFlash(model: BoardModel, rows: readonly number[], durationMs: number): Promise<void> {
-        const tasks: Promise<void>[] = [];
-        for (const row of rows) {
+    playRowFlash(model: BoardModel, rows: readonly number[], durationMs: number): void {
+        const stride = Math.max(1, Math.ceil(rows.length * model.cols / CellShatter.capacity));
+        for (const [index, row] of rows.entries()) {
             for (let c = 0; c < model.cols; c++) {
                 const block = model.get(row, c);
                 if (!block) continue;
                 const view = this._views.get(block);
-                if (view) tasks.push(view.playFade(durationMs));
+                const delay = durationMs * 0.68 * c / Math.max(1, model.cols - 1);
+                view?.playPop(durationMs, delay);
+                if (view && (index + c) % stride === 0) this._split(view, delay + 35, 0.45 - c / model.cols);
             }
         }
-        await Promise.all(tasks);
+    }
+
+    private _split(view: BlockView, delay: number, direction: number): void {
+        const frame = view.base?.spriteFrame;
+        if (!frame) return;
+        const { x, y } = view.node.position;
+        this._shatter?.play(frame, x, y, this._cell, delay, direction, view.r * this._cols + view.c);
     }
 
     showDropTrail(piece: PieceModel, targetY: number): void {
@@ -288,6 +302,7 @@ export class BoardView extends Component {
     }
 
     clearAll(): void {
+        this._shatter?.clear();
         if (this.dropTrail) this.dropTrail.active = false;
         for (const view of this._views.values()) this._release(view);
         this._views.clear();

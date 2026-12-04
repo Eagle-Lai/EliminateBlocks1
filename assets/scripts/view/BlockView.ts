@@ -15,6 +15,7 @@ export class BlockView extends Component {
     @property(Sprite) base: Sprite | null = null;
     @property(Sprite) kindOverlay: Sprite | null = null;
     @property(Sprite) specialOverlay: Sprite | null = null;
+    @property(Sprite) fracture: Sprite | null = null;
     @property(UIOpacity) opacity: UIOpacity | null = null;
 
     r = -1;
@@ -31,12 +32,12 @@ export class BlockView extends Component {
     setCellSize(cell: number): void {
         this._cell = cell;
         const size = Math.round(cell);
-        for (const sprite of [this.base, this.kindOverlay, this.specialOverlay]) {
+        for (const sprite of [this.base, this.kindOverlay, this.specialOverlay, this.fracture]) {
             if (!sprite) continue;
             sprite.node.setScale(1, 1, 1);
             const ui = sprite.node.getComponent(UITransform);
             const side = sprite === this.kindOverlay ? Math.round(size * 0.5) : size;
-            if (ui) ui.setContentSize(side, side);
+            if (ui) ui.setContentSize(side, sprite === this.fracture ? side * 0.57 : side);
         }
     }
 
@@ -107,36 +108,25 @@ export class BlockView extends Component {
         tween(this.node).to(0.1, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
     }
 
-    playPop(durationMs: number): Promise<void> {
-        return new Promise((resolve) => {
-            tween(this.node)
-                .to(durationMs / 1000, { scale: new Vec3(0.1, 0.1, 1) }, { easing: 'quadOut' })
-                .start();
-            if (!this.opacity) {
-                resolve();
-                return;
-            }
-            tween(this.opacity)
-                .to(durationMs / 1000, { opacity: 26 })
-                .call(() => resolve())
-                .start();
-        });
-    }
-
-    playFade(durationMs: number): Promise<void> {
-        return new Promise((resolve) => {
-            if (!this.opacity) {
-                resolve();
-                return;
-            }
-            tween(this.opacity)
-                .to(durationMs / 1000, { opacity: 0 })
-                .call(() => resolve())
-                .start();
-        });
+    playPop(durationMs: number, delayMs = 0): void {
+        const duration = (durationMs - delayMs) / 1000;
+        this.resetVisual();
+        tween(this.node).delay(delayMs / 1000)
+            .call(() => {
+                if (!this.fracture) return;
+                this.fracture.node.active = true;
+                this.fracture.node.angle = (this.r + this.c) % 2 ? 36 : -36;
+            })
+            .to(duration * 0.38, { scale: new Vec3(1.24, 1.13, 1) }, { easing: 'quadOut' })
+            .to(duration * 0.62, { scale: new Vec3(0.22, 0.12, 1) }, { easing: 'quadIn' }).start();
+        if (this.opacity) {
+            tween(this.opacity).delay(delayMs / 1000 + duration * 0.38)
+                .to(duration * 0.62, { opacity: 0 }).start();
+        }
     }
 
     resetVisual(): void {
+        if (this.fracture) this.fracture.node.active = false;
         Tween.stopAllByTarget(this.node);
         if (this.opacity) Tween.stopAllByTarget(this.opacity);
         this.node.setScale(1, 1, 1);

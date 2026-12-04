@@ -218,8 +218,9 @@ export class GameController extends Component {
         this._nextPiece = null;
 
         this._presenter = new ResolvePresenter(this._view, this._model, this._score, this._level, this._pool);
-        this._sugarBurst = new SugarBurst(this._view, this._model, this._score, this._presenter);
+        this._sugarBurst = new SugarBurst(this._view, this._model, this._score, this._presenter, this._pool);
 
+        this._pool?.clear();
         this._view.clearScoreStars();
         this._view.board?.clearAll();
         this._view.piece?.setVisible(false);
@@ -1052,6 +1053,9 @@ export class GameController extends Component {
         this._piece = before.piece;
         this._nextPiece = before.next ?? null;
         this._dropAcc = 0;
+        this._pool?.clear();
+        this._view.floats?.clear();
+        this._view.banner?.clear();
         this._view.clearScoreStars();
         this._view.board?.clearAll();
         void this._view.board?.rebuild(this._model, 0, this._fogOpts());
