@@ -14,6 +14,7 @@ import { ReplayPlayer } from '../assets/scripts/core/ReplayPlayer';
 import { endlessConfig } from '../assets/scripts/app/GameMode';
 import { Rng } from '../assets/scripts/utils/Rng';
 import { TUNING } from '../assets/scripts/config/GameTuning';
+import { settleFragments } from '../assets/scripts/core/GravityResolver';
 
 function custom(triples: number[][]): PieceSpec {
     return { shape: -1, color: triples[0][2], cells: triples.map(([r,c,color]) => ({ r, c, color })) };
@@ -24,6 +25,15 @@ for (const [score, locks] of [[500,9],[499,10],[500,10],[700,11]]) assert.equal(
 const thresholds = new Set(Array.from({length: 500}, (_,i) => selectThreshold(i,TUNING.progressive.endless).locks));
 assert.deepEqual([...thresholds].sort((a,b) => a-b), [8,9,10,11,12]);
 const config = endlessConfig(89);
+const floating = BoardModel.fromPattern(['0...', '....', 'FS..', '....', '....']);
+settleFragments(floating);
+assert.equal(floating.dump(), ['....', '0...', 'F...', '....', '.S..'].join('\n'));
+const chipped = BoardModel.fromPattern(['S..F.', '...F.', '.000.', '.....']);
+simulateSettle(chipped);
+assert.equal(chipped.dump(), ['...F.', '.....', '.....', 'S....'].join('\n'));
+const fullFrostRow = BoardModel.fromPattern(['F...', '....', 'F01S', '....']);
+assert.equal(simulateSettle(fullFrostRow).rows, 1);
+assert.equal(fullFrostRow.dump(), ['....', 'F...', '....', '....'].join('\n'));
 for (const mode of ['daily','level'] as const) {
     for (const [locks,stage] of [[0,0],[24,0],[25,1],[50,2],[75,3],[100,3]]) {
         assert.equal(progressStage({...config, mode, moveLimit:100},9000,locks,locks/100),stage);
@@ -137,14 +147,19 @@ for (let i = 0; i < 500; i++) {
 }
 
 const trace = new InputRecorder(712,'endless',board.dump().split('\n'),'progressive-test',threshold);
+// Test an ordinary stone becoming fixed at the same coordinates in consecutive frames.
+board.set(4, 1, { type: -1, pid: -1, kind: 'stone' });
 for (let i = 0; i < 100; i++) {
     const cells = square.cells!.map(p => ({ ...p }));
     trace.recordLock({ ...square, cells, x:0, y:8, rotation:0 });
     cells[0].color = 4;
     for (const p of square.cells!) board.set(8+p.r,p.c,{type:p.color,pid:i+1});
+    if (i === 1) board.set(4, 1, { type: -1, pid: -1, kind: 'stone', anchored: true });
     trace.recordFrame(board,0);
 }
 const data = trace.finalize(0);
+assert.equal(ReplayPlayer.renderAt(data, 1).board.get(4, 1)?.anchored, undefined);
+assert.equal(ReplayPlayer.renderAt(data, 2).board.get(4, 1)?.anchored, true);
 assert.ok(isReplayData(data) && ReplayPlayer.verify(data));
 const trimmed = trimReplay(data,4000);
 assert.ok(trimmed.partial && replayBytes(trimmed)<=4000 && isReplayData(trimmed) && ReplayPlayer.verify(trimmed));

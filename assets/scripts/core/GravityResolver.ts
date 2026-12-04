@@ -13,7 +13,7 @@ export function settleFragments(board: BoardModel, dir: 1 | -1 = 1): DropMove[] 
             const block = board.get(r, c);
             if (!block || labels[at]) continue;
             const id = drops.length;
-            drops.push(rows);
+            drops.push(block.anchored ? 0 : rows);
             labels[at] = id;
             // 阻挡块共用占位 pid -1，彼此属于独立格。
             if (block.pid === -1) continue;

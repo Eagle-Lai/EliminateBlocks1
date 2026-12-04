@@ -16,6 +16,8 @@ export interface BlockData {
     pid: number;
     /** 缺省为普通块，保证旧存档 / 旧调用方兼容 */
     kind?: BlockKind;
+    /** 固定霜石只随整行平移，不受消除后的残段重力影响。 */
+    anchored?: true;
     /** 特殊块标记；生成后继承锚点颜色 */
     special?: SpecialKind;
     specialOrder?: number;
@@ -214,7 +216,7 @@ export class BoardModel {
     }
 
     /**
-     * 从字符画构造：'.' 空；'0'..'4' 颜色；'S' 石块；'B' 脆霜。
+     * 从字符画构造：'.' 空；'0'..'4' 颜色；'S' 石块；'F' 固定霜石；'B' 脆霜。
      * 行数/列数必须与模型一致（用于每日残局与单测）。
      */
     static fromPattern(rows: readonly string[]): BoardModel {
@@ -228,6 +230,7 @@ export class BoardModel {
                 const ch = rows[r][c];
                 if (!ch || ch === '.') continue;
                 if (ch === 'S') board.set(r, c, { type: -1, pid: -1, kind: 'stone' });
+                else if (ch === 'F') board.set(r, c, { type: -1, pid: -1, kind: 'stone', anchored: true });
                 else if (ch === 'B') board.set(r, c, { type: -1, pid: -1, kind: 'brittle' });
                 else {
                     pid -= 2;
@@ -238,7 +241,7 @@ export class BoardModel {
         return board;
     }
 
-    /** 调试快照：数字表示颜色，'S' 石块，'B' 脆霜，'.' 空 */
+    /** 调试快照，格式与 fromPattern 一致。 */
     dump(): string {
         const lines: string[] = [];
         for (let r = 0; r < this.rows; r++) {
@@ -246,7 +249,7 @@ export class BoardModel {
             for (let c = 0; c < this.cols; c++) {
                 const b = this._grid[r][c];
                 if (!b) line += '.';
-                else if (b.kind === 'stone') line += 'S';
+                else if (b.kind === 'stone') line += b.anchored ? 'F' : 'S';
                 else if (b.kind === 'brittle') line += 'B';
                 else line += String(b.type);
             }

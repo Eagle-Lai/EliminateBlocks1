@@ -35,7 +35,8 @@ export class BlockView extends Component {
             if (!sprite) continue;
             sprite.node.setScale(1, 1, 1);
             const ui = sprite.node.getComponent(UITransform);
-            if (ui) ui.setContentSize(size, size);
+            const side = sprite === this.kindOverlay ? Math.round(size * 0.5) : size;
+            if (ui) ui.setContentSize(side, side);
         }
     }
 
@@ -47,14 +48,15 @@ export class BlockView extends Component {
 
         if (kind === 'stone') {
             this._setBase(assets.getFrame(ART.stone));
-            if (this.kindOverlay) this.kindOverlay.node.active = false;
         } else if (kind === 'brittle') {
             this._setBase(assets.getFrame(ART.brittle));
-            if (this.kindOverlay) this.kindOverlay.node.active = false;
         } else {
             const frame = block.type >= 0 ? frames[block.type] ?? null : null;
             this._setBase(frame);
-            if (this.kindOverlay) this.kindOverlay.node.active = false;
+        }
+        if (this.kindOverlay) {
+            this.kindOverlay.node.active = !!block.anchored;
+            if (block.anchored) loadSprite(this.kindOverlay, ART.icon('icon_lock'));
         }
 
         const special = block.special ?? '';
@@ -76,6 +78,7 @@ export class BlockView extends Component {
         this.type = type;
         this._kind = 'normal';
         this._setBase(frame);
+        if (this.kindOverlay) this.kindOverlay.node.active = false;
         if (this.specialOverlay) {
             this.specialOverlay.node.active = false;
             this.specialOverlay.spriteFrame = null;

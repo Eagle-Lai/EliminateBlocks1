@@ -200,7 +200,7 @@ export class BoardView extends Component {
     }
 
     private _keyOf(block: BlockData): string {
-        return `${block.type}|${block.kind ?? ''}|${block.special ?? ''}`;
+        return `${block.type}|${block.kind ?? ''}|${!!block.anchored}|${block.special ?? ''}`;
     }
 
     setFog(model: BoardModel, opts: BoardViewOptions): void {

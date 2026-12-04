@@ -57,7 +57,7 @@ export interface ReplayFrame {
 
 export function replayChecksum(board: BoardModel, score: number, locks: number): string {
     const cells = board.grid.map(row => row.map(block => block
-        ? [block.type, block.pid, block.kind ?? 'normal', block.special ?? '', block.specialOrder ?? 0]
+        ? [block.type, block.pid, block.anchored ? 'anchoredStone' : block.kind ?? 'normal', block.special ?? '', block.specialOrder ?? 0]
         : null));
     const text = JSON.stringify([board.cols, board.rows, score, locks, cells]);
     let hash = 0x811c9dc5;
@@ -72,10 +72,11 @@ function diffBoard(previous: BoardModel, current: BoardModel, score: number): Re
             const before = previous.get(r, c);
             const block = current.get(r, c);
             if (before?.pid === block?.pid && before?.type === block?.type && before?.special === block?.special
-                && before?.kind === block?.kind && before?.specialOrder === block?.specialOrder) continue;
+                && before?.kind === block?.kind && before?.anchored === block?.anchored && before?.specialOrder === block?.specialOrder) continue;
             const change: ChangedCell = [r * current.cols + c];
             if (block) {
-                change.push(block.kind === 'brittle' ? -2 : block.type, block.pid);
+                const type = block.anchored ? -3 : block.kind === 'brittle' ? -2 : block.type;
+                change.push(type, block.pid);
                 if (block.special) {
                     change.push(SPECIAL_ORDER.indexOf(block.special));
                     if (block.specialOrder !== undefined) change.push(block.specialOrder);
@@ -93,6 +94,7 @@ export function applyReplayFrame(board: BoardModel, frame: ReplayFrame): void {
         const r = Math.floor(index / board.cols);
         const c = index % board.cols;
         if (type === undefined) board.set(r, c, null);
+        else if (type === -3) board.set(r, c, { pid, type: -1, kind: 'stone', anchored: true });
         else if (type < 0) board.set(r, c, { pid, type: -1, kind: type === -2 ? 'brittle' : 'stone' });
         else if (special !== undefined) {
             const block = { pid, type, special: SPECIAL_ORDER[special] };
@@ -118,7 +120,7 @@ export function isReplayData(value: unknown): value is ReplayData {
     const rows = data.initialBoard.length || 16;
     const cols = data.initialBoard.length ? data.initialBoard[0]?.length : 10;
     const validPattern = (pattern: readonly string[]) => pattern.length === rows
-        && pattern.every(row => typeof row === 'string' && row.length === cols && /^[.0-4SB]+$/.test(row));
+        && pattern.every(row => typeof row === 'string' && row.length === cols && /^[.0-4SBF]+$/.test(row));
     if (!cols || (data.initialBoard.length > 0 && !validPattern(data.initialBoard))) return false;
     const integer = (n: number, low: number, high = Number.MAX_SAFE_INTEGER) =>
         Number.isSafeInteger(n) && n >= low && n <= high;
@@ -146,7 +148,7 @@ export function isReplayData(value: unknown): value is ReplayData {
     const validCell = (cell: ChangedCell): boolean => {
         if (!Array.isArray(cell) || !integer(cell[0], 0, cols * rows - 1)) return false;
         if (cell.length === 1) return true;
-        if (!integer(cell[1], -2, 4) || !Number.isSafeInteger(cell[2])) return false;
+        if (!integer(cell[1], -3, 4) || !Number.isSafeInteger(cell[2])) return false;
         if (cell.length === 3) return true;
         if (cell[1] < 0 || !integer(cell[3], 0, SPECIAL_ORDER.length - 1)) return false;
         return cell.length === 4 || (cell.length === 5 && integer(cell[4], 0));
