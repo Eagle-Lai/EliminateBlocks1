@@ -257,7 +257,7 @@ export type BotAction = { type: 'lock'; rotation: number; x: number } | { type: 
 export class GreedyBot {
     constructor(
         private readonly seed: number,
-        private readonly opts: { strategySeed?: number; config?: RunConfig; dir?: 1 | -1; minGroupSize?: number; mutationId?: number; tier?: MutationTier; prefix?: PieceSpec[]; specials?: boolean; sugar?: boolean } = {},
+        private readonly opts: { strategySeed?: number; rankPlacement?: (board: BoardModel, result: SimLockResult) => number; config?: RunConfig; dir?: 1 | -1; minGroupSize?: number; mutationId?: number; tier?: MutationTier; prefix?: PieceSpec[]; specials?: boolean; sugar?: boolean } = {},
     ) {}
 
     static playLevel(config: RunConfig, board: BoardModel, locks = 120, strategySeed?: number) {
@@ -340,8 +340,9 @@ export class GreedyBot {
                     for (const c of mirror.cells) probe.set(p.y + dir * c.r, mirror.x + c.c, { type: mutation.params.independentColor ? mirrorColor : c.color ?? piece.color, pid: -2 * piece.pid - 1 });
                 }
                 const res = simulateLock(probe, p.cells, p.x, p.y, piece.color, piece.pid, options());
-                let rank = boardScore(probe, dir) + res.gain * 0.05 + goalDelta(goal, res) * 120;
-                if (goal.type === 'rows') {
+                let rank = this.opts.rankPlacement?.(probe, res) ??
+                    (boardScore(probe, dir) + res.gain * 0.05 + goalDelta(goal, res) * 120);
+                if (!this.opts.rankPlacement && goal.type === 'rows') {
                     // Preserve near-complete rows even when a tempting color clear would dismantle them.
                     let rankedBoard = probe;
                     let rows = res.rows;

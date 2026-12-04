@@ -783,4 +783,5 @@ async function main() {
     console.log('365 道每日残局均经控制器旋转、横移与直落，在见证的最后一步通关');
     console.log('控制器回归通过：原第112关三次落子、糖爆立即通关、末步胜负、同模式重试、糖爆三级、镜像阻挡、旧局取消、实录回放');
 }
-main().catch(err => { console.error(err); process.exitCode = 1; });
+if (require.main === module) main().catch(err => { console.error(err); process.exitCode = 1; });
+module.exports = { start, dialogs, animation: presentation['../utils/Anim'], manager };
