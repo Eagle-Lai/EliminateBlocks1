@@ -35,7 +35,7 @@ CCProgram light-vs %{
 CCProgram light-fs %{
   precision highp float;
   #include <builtin/uniforms/cc-global>
-  #pragma define-meta LIGHT_STYLE range([0, 16])
+  #pragma define-meta LIGHT_STYLE range([0, 19])
   in vec2 uv;
   in vec4 tint;
 
@@ -294,6 +294,48 @@ CCProgram light-fs %{
   }
   #endif
 
+  // Symmetrical chased-metal filigree. A point of light travels down each branch.
+  vec3 engraving(vec2 uv, float t) {
+    float x = abs(uv.x * 2.0 - 1.0);
+    float y = uv.y - 0.5;
+    float swell = sin(3.14159 * x);
+    float arch = swell * (0.16 + 0.08 * cos(9.42 * x));
+    float strand = softLine(y - arch, 0.023) + 0.7 * softLine(y + arch, 0.018);
+    float echo = softLine(y - 0.34 * swell, 0.014) * (1.0 - x);
+    float chase = exp2(-24.0 * fract(t * 0.32 - x * 0.87));
+    vec2 gem = vec2(fract(x * 4.0 + 0.5) - 0.5, y);
+    float jewel = softLine(abs(abs(gem.x) * 3.1 + abs(gem.y) - 0.18), 0.026);
+    float centre = softLine(abs(x * 7.5 + abs(y) - 0.39), 0.035);
+    return vec3(0.40, 0.94, 0.98) * (0.38 * echo + chase * strand)
+         + vec3(1.0, 0.80, 0.48) * (0.65 * strand + 0.64 * jewel + centre)
+         + vec3(1.0, 0.92, 0.80) * chase * softLine(y - arch, 0.10);
+  }
+
+  // Tilted brass meridians cross in front of and behind the central subject.
+  vec2 turnPlane(vec2 p, float a) {
+    return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
+  }
+  vec3 meridian(vec2 p, float a, float phase, vec3 hue) {
+    vec2 q = turnPlane(p, a);
+    vec2 ellipse = q / vec2(0.82, 0.36);
+    float r = length(ellipse);
+    float rail = softLine(r - 1.0, 0.012);
+    vec2 bead = q - vec2(cos(phase) * 0.82, sin(phase) * 0.36);
+    float glint = softLine(length(bead), 0.025)
+                + softLine(abs(bead.x) + abs(bead.y) * 0.22, 0.008) * softLine(length(bead), 0.07);
+    return hue * (rail * (0.52 + 0.23 * ellipse.y) + softLine(r - 1.0, 0.042) * 0.20)
+         + vec3(1.0,0.94,0.74) * glint * 1.8;
+  }
+  vec3 armillary(vec2 p, float t) {
+    float a = atan(p.y, p.x + 0.00001);
+    float r = length(p);
+    float divisions = pow(max(0.0, cos(60.0 * a + t * 0.42)), 6.0);
+    float rim = softLine(r - 0.90,0.006) + divisions * softLine(r - 0.868,0.017);
+    return vec3(0.93,0.74,0.45) * rim
+         + meridian(p, 0.48 + sin(t * 0.35) * 0.14, t, vec3(0.99,0.66,0.32))
+         + meridian(p, -0.53 + sin(t * 0.27) * 0.16, 2.0 - t * 0.8, vec3(0.33,0.94,0.92));
+  }
+
   vec4 frag () {
     vec2 p = vec2(uv.x, 1.0 - uv.y);
     float t = cc_time.x;
@@ -330,6 +372,17 @@ CCProgram light-fs %{
       light = violetVortex(p * 2.0 - 1.0, t);
     #elif LIGHT_STYLE == 16
       light = heroBackgroundLight(p, t);
+    #elif LIGHT_STYLE == 17
+      light = engraving(p, t + tint.b * 4.0);
+    #elif LIGHT_STYLE == 18
+      light = armillary(p * 2.0 - 1.0, t);
+    #elif LIGHT_STYLE == 19
+      vec2 sun = p * 2.0 - 1.0;
+      float r = length(sun);
+      float rays = pow(max(0.0, cos(12.0 * atan(sun.y, sun.x + 0.00001) + t * 0.68)), 4.0);
+      float disc = 1.0 - smoothstep(0.37, 0.4, r);
+      light = vec3(1.0,0.64,0.19) * (disc + rays * softLine(r - 0.57, 0.115))
+            + vec3(1.0,0.88,0.57) * (softLine(r - 0.79, 0.015) + softLine(r - 0.38, 0.024));
     #else
       light = silk(p, t * 0.55, 0.0, vec3(0.13, 0.84, 0.95))
             + silk(p, -t * 0.36, 1.85, vec3(0.73, 0.23, 0.92));

@@ -46,11 +46,12 @@ export class TalentPickerView extends UIView {
                 card.setTalent(def);
                 card.bind(() => this._finish(def.id));
                 this._cards.push(card);
-                node.setScale(0, 0, 1);
+                node.setScale(0.04, 0.76, 1);
+                node.angle = (i - 1) * 14;
                 tween(node)
                     .delay(i * (TUNING.talents.cardStaggerMs / 1000))
-                    .set({ scale: new Vec3(0.85, 0.85, 1) })
-                    .to(0.2, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+                    .to(0.26, { angle: 0, scale: new Vec3(1.035, 1.035, 1) }, { easing: 'cubicOut' })
+                    .to(0.10, { scale: Vec3.ONE })
                     .start();
             });
         }

@@ -35,6 +35,8 @@ export class PieceView extends Component {
     @property(Prefab) ghostCellPrefab: Prefab | null = null;
     @property(Node) pieceLayer: Node | null = null;
     @property(Node) ghostLayer: Node | null = null;
+    @property(UITransform) landingTrail: UITransform | null = null;
+    @property(UITransform) mirrorTrail: UITransform | null = null;
 
     private _frames: (SpriteFrame | null)[] = [];
     private _cells: CellSlot[] = [];
@@ -116,6 +118,7 @@ export class PieceView extends Component {
     sync(piece: PieceModel, ghostY: number, dir: 1 | -1 = 1, mirrorX: number | null = null, mirrorColor?: number): void {
         this.setVisible(true);
         this._ensureCapacity(piece.cells.length);
+        this._syncTrails(piece, ghostY, dir, mirrorX);
         const maxC = piece.width - 1;
         for (let i = 0; i < this._cells.length; i++) {
             const cellData = piece.cells[i];
@@ -150,6 +153,47 @@ export class PieceView extends Component {
 
             this._placeGhost(ghost, ghostY + dir * cellData.r, c, shade);
         }
+    }
+
+    /** Draw inside one occupied column, from the leading cell to the near edge of its ghost. */
+    private _syncTrails(piece: PieceModel, ghostY: number, dir: number, mirrorX: number | null): void {
+        const cells = piece.cells;
+        if (!cells.length) {
+            if (this.landingTrail) this.landingTrail.node.active = false;
+            if (this.mirrorTrail) this.mirrorTrail.node.active = false;
+            return;
+        }
+        const middle = (piece.width - 1) / 2;
+        let column = cells[0].c;
+        for (const cell of cells) {
+            if (Math.abs(cell.c - middle) < Math.abs(column - middle)) column = cell.c;
+        }
+        let front = -Infinity;
+        let back = Infinity;
+        for (const cell of cells) {
+            if (cell.c !== column) continue;
+            front = Math.max(front, cell.r);
+            back = Math.min(back, cell.r);
+        }
+        const half = this._boardH / 2;
+        const start = half - (piece.y + dir * front + 0.5 + dir * 0.5) * this._cell;
+        const end = half - (ghostY + dir * back + 0.5 - dir * 0.5) * this._cell;
+        const top = Math.min(half, Math.max(start, end));
+        const bottom = Math.max(-half, Math.min(start, end));
+        const height = (start - end) * dir > 0 ? top - bottom : 0;
+        const primary = piece.x + column;
+        const mirrored = mirrorX === null ? null : mirrorX + piece.width - 1 - column;
+        this._placeTrail(this.landingTrail, primary, bottom, height, dir);
+        this._placeTrail(this.mirrorTrail, primary === mirrored ? null : mirrored, bottom, height, dir);
+    }
+
+    private _placeTrail(trail: UITransform | null, col: number | null, bottom: number, height: number, dir: number): void {
+        if (!trail) return;
+        trail.node.active = col !== null && height >= this._cell * 0.6;
+        if (col === null || !trail.node.active) return;
+        trail.setContentSize(this._cell * 0.36, height);
+        trail.node.setPosition(-this._boardW / 2 + (col + 0.5) * this._cell, bottom + height / 2, 0);
+        trail.node.angle = dir === 1 ? 0 : 180;
     }
 
     private _placeGhost(slot: CellSlot, row: number, column: number, shade: number): void {

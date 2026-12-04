@@ -39,6 +39,7 @@ export class BoardView extends Component {
     @property(Prefab) blockPrefab: Prefab | null = null;
     @property(Prefab) fogPrefab: Prefab | null = null;
     @property(Node) gridRoot: Node | null = null;
+    @property(UITransform) midway: UITransform | null = null;
     @property(Node) blockLayer: Node | null = null;
     @property(Node) fogLayer: Node | null = null;
     @property(Sprite) tray: Sprite | null = null;
@@ -77,6 +78,7 @@ export class BoardView extends Component {
 
         const ut = this.node.getComponent(UITransform);
         if (ut) ut.setContentSize(this._boardW, this._boardH);
+        this.midway?.setContentSize(this._boardW, this._boardH);
 
         if (this.tray) {
             const tu = this.tray.node.getComponent(UITransform);

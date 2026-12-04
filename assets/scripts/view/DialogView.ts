@@ -89,6 +89,9 @@ export class DialogView extends UIView {
         setActive(this.starRow?.node ?? null, opts.stars !== undefined);
         if (opts.stars !== undefined) this.starRow?.setStars(opts.stars);
         const won = (opts.stars ?? 0) > 0;
+        this.unschedule(this._burstPetals);
+        if (won) this.scheduleOnce(this._burstPetals, 0.48);
+        setActive(this.node.getChildByName('FestivalParade'), won);
         setActive(this.quietOrbit, !won);
         setActive(this.victoryRays, won);
         setActive(this.resultVortex, won);
@@ -150,7 +153,13 @@ export class DialogView extends UIView {
     }
 
     onDisable(): void {
+        this.unschedule(this._burstPetals);
         Tween.stopAllByTarget(this._counter);
+    }
+
+    private _burstPetals(): void {
+        this.victoryRays?.getChildByName('CurtainBursts')?.getComponentsInChildren(ParticleSystem2D)
+            .forEach(emitter => emitter.resetSystem());
     }
 
     onClose(): void {

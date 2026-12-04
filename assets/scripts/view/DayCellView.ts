@@ -8,6 +8,7 @@ import type { DailyIndexEntry } from '../config/DailyIndex';
 
 const { ccclass, property } = _decorator;
 export const GOAL_SCENE = { score: 3, cells: 2, dual: 5 };
+const GOAL_ICON = { score: 'goal_score', cells: 'goal_color', dual: 'goal_special' };
 
 @ccclass('DayCellView')
 export class DayCellView extends UIView {
@@ -29,7 +30,7 @@ export class DayCellView extends UIView {
         setActive(this.star, done);
         setLabel(this.stateLabel, entry.dayOfYear === today ? '今天' : done ? '已完成' : locked ? '未开放' : '');
         this.button?.setInteractable(!locked);
-        loadSprite(this.artwork, ART.chapterScene(GOAL_SCENE[entry.goalType]));
+        loadSprite(this.artwork, ART.icon(GOAL_ICON[entry.goalType]));
     }
 
     setSelected(selected: boolean): void {

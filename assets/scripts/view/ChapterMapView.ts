@@ -14,6 +14,8 @@ import { CHAPTERS, LEVELS } from '../config/LevelTable';
 import { chapterCleared, chapterUnlocked } from '../config/LevelTable';
 import { THEME } from '../config/ThemeConfig';
 import { popArt } from './UIMotion';
+import { FestivalParade } from './FestivalParade';
+import { RibbonFlight } from './RibbonFlight';
 
 const { ccclass, property } = _decorator;
 
@@ -87,6 +89,7 @@ export class ChapterMapView extends UIView {
     }
 
     setChapter(chapter: number): void {
+        this.node.getChildByName('FestivalParade')?.getComponent(FestivalParade)?.cheer();
         this._chapter = chapter;
         this._page = Math.floor((chapter - 1) / Math.max(1, (this.tabsRoot?.children.length ?? 6) - 1));
         this._onChapter?.(chapter);
@@ -119,6 +122,7 @@ export class ChapterMapView extends UIView {
         }
         this._nodes = [];
         const list = LEVELS.filter((l) => l.chapter === chapter);
+        let nextStop: Node | null = null;
         for (const level of list) {
             const node = instantiate(prefab);
             node.setParent(this.levelGrid);
@@ -128,7 +132,8 @@ export class ChapterMapView extends UIView {
             const unlocked = this._chapterUnlocked(chapter) && (level.id <= this._unlocked ||
                 this._stars[level.id] > 0 || this._prevCleared(chapter, level.slot));
             const label = { cells: '消除', score: '得分', dual: '双目标' }[level.goalType];
-            view.setLevel(level.id, label, this._stars[level.id] ?? 0, unlocked, cfg.theme);
+            view.setLevel(level.id, label, this._stars[level.id] ?? 0, unlocked);
+            if (!nextStop && unlocked && !this._stars[level.id]) nextStop = view.artwork?.node ?? node;
             view.bind(() => {
                 if (!unlocked) return;
                 this._onSelect?.(level.id);
@@ -139,6 +144,7 @@ export class ChapterMapView extends UIView {
         const layout = this.levelGrid.getComponent('cc.Layout') as unknown as { updateLayout: () => void } | null;
         layout?.updateLayout();
         revealGrid(this.levelGrid, 4);
+        RibbonFlight.at(this.node)?.between(this.worldEmblem?.node, nextStop ?? this._nodes[this._nodes.length - 1]?.node, 62);
     }
 
     private _showProgress(ratio: number): void {

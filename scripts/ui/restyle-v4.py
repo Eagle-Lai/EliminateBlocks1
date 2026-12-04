@@ -1461,6 +1461,212 @@ def daylight_layout(pf, name):
         elif key == "Title" and screen in {"DailyPanel","Dialog","Leaderboard","Settings","TalentPicker","ColorPicker"}:
             pf.label_style(label, ink, outline=(cream, 3), shadow=False)
 
+    layouts = {
+        "Home": ("balloon", 0, "Hero", [(-233,375,85),(247,282,60),(-267,-392,58),(262,-446,90)]),
+        "ChapterMap": ("pinwheel", 1, "Btn_Back", [(-294,550,62),(299,549,60),(-240,-581,66),(251,-581,82)]),
+        "DailyPanel": ("butterfly", 2, "Title", [(-234,560,78),(277,474,58),(-284,-393,60),(269,-474,67)]),
+        "Dialog": ("pinwheel", 3, "Card", [(-319,472,72),(261,546,58),(328,178,82),(-280,30,48),
+                                            (-333,-175,64),(320,-220,58),(165,529,42),(-208,500,52)]),
+        "Boot": ("balloon", 0, "Logo", [(-239,142,104),(271,-108,81)]),
+    }
+    if screen == "ShockwaveFx":
+        group, _ = pf.add_node(pf.root(), "TapSprinkles", 0, 0)
+        pf.set_active(group, False)
+        for j, frame in enumerate(["festival_pinwheel","block_0","star_filled","block_2","festival_pinwheel","block_3","star_filled"]):
+            size = 24 if frame.startswith("festival") else 18
+            chip, created = pf.add_node(group, "Sprinkle"+str(j+1), size, size)
+            if created:
+                sp = pf.data[pf.add_sprite(chip, frame)]
+                sp.update(_customMaterial=None, _dstBlendFactor=4)
+    if screen not in layouts:
+        return
+    art, motion, before, placements = layouts[screen]
+    index = pf.children(pf.root()).index(pf.find(before))
+    group, added = pf.add_node(pf.root(), "FestivalParade", 0, 0, index=index)
+    if added:
+        pf.node(group)["_components"].append({"__id__": len(pf.data)})
+        pf.data.append({"__type__": "3bc9fdP8I5MyKLFyojGNH7X", "_name": "", "_objFlags": 0,
+                        "__editorExtras__": {}, "node": {"__id__": group}, "_enabled": True,
+                        "__prefab": None, "motion": motion, "_id": rid()})
+    for j, (x, y, size) in enumerate(placements):
+        n, created = pf.add_node(group, art.title()+str(j+1), size, size, x, y)
+        if created:
+            sp = pf.add_sprite(n, "festival_"+art)
+            pf.data[sp]["_customMaterial"] = None
+    if screen == "DailyPanel" and pf.find("LunarDial") is not None:
+        pf.node(pf.find("LunarDial"))["_name"] = "SunDial"
+        pf.hits += 1
+
+
+def festival_motion_layout(pf, name):
+    screen = name.split(".")[0]
+    def plane(parent, key, material, w, h, x=0, y=0, tint=WHITE, index=0):
+        node = light_plane(pf, parent, key, material, w, h, x, y, index=index)
+        sprite = pf.comp(node, "cc.Sprite")
+        sprite["_dstBlendFactor"] = 4  # 日光下用透明彩色笔触
+        pf.set_color(sprite, tint)
+        return node
+
+    def animate_plane(n, pennants=False):
+        pf.comp(n, "cc.Sprite")["_enabled"] = False
+        kind = "72479t4MdxTGq7ViUXs0pMo"
+        if pf.comp(n, kind) is None:
+            pf.node(n)["_components"].append({"__id__": len(pf.data)})
+            pf.data.append({"__type__": kind, "_name": "", "_objFlags": 0, "__editorExtras__": {},
+                            "node": {"__id__": n}, "_enabled": True, "__prefab": None, "pennants": pennants, "_id": rid()})
+            pf.hits += 1
+
+    def flight(parent, key, tint):
+        n = plane(parent, key, "flight", 96, 96, tint=tint, index=len(pf.children(parent)))
+        animate_plane(n)
+
+    entrances = {
+        "Home": ("Hero", 470, 50, -103), "ChapterMap": ("WorldCard", 530, 39, -82),
+        "DailyPanel": ("CalendarCase", 520, 42, -308), "TalentPicker": ("HeaderArt", 516, 47, -72),
+        "Dialog": ("VictoryRays", 456, 68, 320),
+    }
+    if screen in entrances:
+        path, w, h, y = entrances[screen]
+        parent = pf.find(path)
+        n = plane(parent, "OpeningPennants", "opening-pennants", w, h, y=y,
+                  tint=(255, 255, 255, 242), index=len(pf.children(parent)))
+        animate_plane(n, True)
+
+    coral, teal, gold = (255, 102, 101, 236), (47, 191, 187, 236), (255, 172, 65, 247)
+    if screen == "Home":
+        flight(pf.find("Hero"), "WestRibbon", coral)
+        flight(pf.find("Hero"), "EastRibbon", teal)
+    if screen in {"ChapterMap", "DailyPanel"}:
+        flight(pf.root(), "Flight", gold if screen == "ChapterMap" else coral)
+    if screen in {"HUD", "GameScreen"}:
+        flight(pf.find("HUD/GoalCard" if screen == "GameScreen" else "GoalCard"), "Flight", teal)
+    if screen in {"StarRow", "Dialog"}:
+        row = pf.find("Card/StarRow") if screen == "Dialog" else pf.root()
+        for i, tint in enumerate([coral, gold, teal]):
+            flight(row, "AwardRibbon"+str(i+1), tint)
+
+    foil = {
+        "Home": ("Btn_Endless", 620, 82), "Boot": ("ProgressBar", 526, 18),
+        "LevelNode": ("NextLevel", 138, 120), "DayCell": ("Selected", 72, 82),
+        "TalentCard": ("RarityFrame", 207, 301), "MutationIntro": ("Card/Panorama", 460, 127),
+        "Dialog": ("Card/Btn_Primary", 452, 62), "Leaderboard": ("Card/HeaderArt", 518, 74),
+        "ColorPicker": ("Card/HeaderArt", 470, 65), "Banner": ("Panel", 281, 42),
+        "GameScreen": ("Banner/Panel", 281, 42), "Toast": ("Bg", 196, 40),
+    }
+    if screen in foil:
+        path, width, height = foil[screen]
+        plane(pf.find(path), "Sunshine", "paper-foil", width, height, tint=(255, 255, 221, 182))
+    if screen == "Settings":
+        plane(pf.find("Card/HeaderArt/SoundTrace"), "Notes", "music-notes", 204, 68, y=9)
+    if screen in {"Boot","Home","DailyPanel","TalentPicker"}:
+        # 两条窄带位于已有背景之上、文字和交互层之下。
+        y = -365 if screen in {"Home","DailyPanel"} else 70
+        for i, x in enumerate([-311,311]):
+            plane(pf.root(), "SoapBubbles"+str(i+1), "bubble-lane", 110, 438,
+                  x, y + i*68, tint=(255, 255, 100+i*104, 216), index=2)
+    if screen == "Dialog":
+        stage, _ = pf.add_node(pf.find("VictoryRays"), "CurtainBursts", 0, 0)
+        for sign in [-1, 1]:
+            crystal_emitter(pf, stage, "Petals"+str(sign), "festival_pinwheel", sign*230, 302,
+                            count=16, rate=140, life=0.71, speed=260, angle=90-sign*22, spread=78,
+                            size=29, start=(255,255,242,255), end=(255,230,180,0),
+                            duration=0.11, gravity=-395, additive=False)
+
+
+def park_ambient_layout(pf, name):
+    # 每幅小景都有自己的常驻循环，绘制区域只占菜单留白或卡片外沿。
+    # 两份 Pad 都要处理：局内总装内嵌了一份，也有可独立加载的 Prefab。
+    scenes = {
+        "Boot": [("", "Kite", "park-kite", 184, 160, 205, 268)],
+        "Home": [("", "GardenRailway", "park-railway", 700, 101, 0, -552),
+                 ("", "PicnicKite", "park-kite", 170, 147, -272, 273),
+                 ("", "SkySwallows", "park-swallows", 234, 68, 210, 261)],
+        "ChapterMap": [("", "ExcursionRailway", "park-railway", 510, 76, 88, -591),
+                       ("WorldCard", "SkySwallows", "park-swallows", 252, 73, 197, 53)],
+        "DailyPanel": [("", "Pollinators", "park-garden", 331, 101, 11, -617),
+                       ("InfoCard/Artwork", "GardenSwallows", "park-swallows", 245, 71, 0, 44)],
+        "Pad": [("", "PaperRegatta", "park-regatta", 358, 88, -137, -2)],
+        "GameScreen": [("Pad", "PaperRegatta", "park-regatta", 358, 88, -137, -2)],
+        "Settings": [("Card", "PaperRegatta", "park-regatta", 310, 76, 0, -228)],
+        "ColorPicker": [("Card", "Pollinators", "park-garden", 307, 94, 0, -222)],
+        "Leaderboard": [("Card", "Kite", "park-kite", 150, 130, 240, 468)],
+        "TalentPicker": [("", "Pollinators", "park-garden", 395, 120, 0, -292),
+                         ("", "SkySwallows", "park-swallows", 338, 98, 30, 306)],
+        "MutationIntro": [("Card", "Kite", "park-kite", 150, 130, 208, 262)],
+        "Dialog": [("Card", "PaperRegatta", "park-regatta", 356, 87, 0, -364)],
+    }
+    for path, key, material, width, height, x, y in scenes.get(name.split(".")[0], []):
+        parent = pf.find(path) if path else pf.root()
+        node = light_plane(pf, parent, key, material, width, height, x, y,
+                           index=len(pf.children(parent)))
+        pf.comp(node, "cc.Sprite")["_dstBlendFactor"] = 4
+
+
+def park_signs_and_board(pf, name):
+    screen = name.split(".")[0]
+
+    def motif(parent, key, material, w, h, x=0, y=0, alpha=255, index=None):
+        node = light_plane(pf, parent, key, "park-" + material, w, h, x, y, alpha,
+                           index=len(pf.children(parent)) if index is None else index)
+        pf.comp(node, "cc.Sprite")["_dstBlendFactor"] = 4
+        return node
+
+    def sway(path, phase=0, arrow=False):
+        node = pf.find(path)
+        kind = "77d3dEUdWJFYo8oQH0QuTcn"
+        if pf.comp(node, kind) is None:
+            pf.node(node)["_components"].append({"__id__": len(pf.data)})
+            pf.data.append({"__type__": kind, "_name": "", "_objFlags": 0, "__editorExtras__": {},
+                            "node": {"__id__": node}, "_enabled": True, "__prefab": None,
+                            "phase": phase, "arrow": arrow, "_id": rid()})
+            pf.hits += 1
+
+    if screen == "Home":
+        sway("GameTitle")
+        for x in [-213, 213]:
+            motif(pf.find("GameTitle"), "Cockade" + str(x), "rosette", 43, 43, x, 2)
+        motif(pf.find("GameTitle"), "TitleBulbs", "marquee", 344, 22, 0, -39)
+        for i, mode in enumerate(["Endless", "Levels", "Daily"]):
+            path = "Btn_" + mode
+            sway(path + "/Arrow", i * 1.8, arrow=True)
+            if i == 0:
+                motif(pf.find(path), "TicketLights", "marquee", 570, 19, 0, 35)
+            else:
+                motif(pf.find(path + "/Cover"), "Ride", "wheel" if i == 1 else "carousel",
+                      102, 102, 66 if i == 1 else 60, 0)
+    if screen == "ChapterMap":
+        sway("Title", 0.9)
+        motif(pf.find("WorldCard/TitleMat"), "TicketLights", "marquee", 225, 17, 0, -4)
+        for i in range(1, 7):
+            motif(pf.find(f"Tabs/Tab_{i}/Selected"), "TicketLights", "marquee", 174, 15, 0, 29)
+    if screen == "ChapterTab":
+        motif(pf.find("Selected"), "TicketLights", "marquee", 174, 15, 0, 29)
+    if screen == "LevelNode":
+        motif(pf.find("Artwork"), "PostcardGleam", "facet", 147, 63)
+        motif(pf.find("NextLevel"), "BoardwalkWheel", "wheel", 58, 58, 38, 33)
+    if screen in {"Board", "GameScreen"}:
+        board = pf.root() if screen == "Board" else pf.find("BoardHost")
+        grid = pf.find("GridRoot" if screen == "Board" else "BoardHost/GridRoot")
+        node = motif(board, "Midway", "midway", 620, 992, alpha=125, index=pf.children(board).index(grid)+1)
+        view_binding(pf, board, "gridRoot")["midway"] = {"__id__": pf.comp_index(node, "cc.UITransform")}
+    if screen == "GameScreen":
+        layer = pf.find("BoardHost/PieceLayer")
+        piece = view_binding(pf, layer, "ghostLayer")
+        for field in ["landingTrail", "mirrorTrail"]:
+            trail = motif(layer, field, "landing-trail", 18, 100, alpha=223, index=0)
+            pf.node(trail)["_active"] = False
+            piece[field] = {"__id__": pf.comp_index(trail, "cc.UITransform")}
+    if screen == "PieceCell":
+        motif(pf.root(), "CandyFacet", "facet", 96, 96, alpha=221)
+    if screen in {"HUD", "GameScreen"}:
+        prefix = "HUD/" if screen == "GameScreen" else ""
+        for card, x in [("ScoreCard", -73), ("LevelCard", -55)]:
+            motif(pf.find(prefix + card), "Cockade", "rosette", 33, 33, x, 3)
+        motif(pf.find(prefix + "NextCard"), "TicketLights", "marquee", 84, 17, 0, -35)
+    if screen in {"Pad", "GameScreen"}:
+        path = "Pad/Btn_Drop" if screen == "GameScreen" else "Btn_Drop"
+        motif(pf.find(path), "TicketLights", "marquee", 186, 19, 0, 30)
+
 
 def main():
     random.seed(20261125)
@@ -1481,6 +1687,9 @@ def main():
         violet_stage_layout(pf, name)
         touch_layout(pf, name)
         daylight_layout(pf, name)
+        festival_motion_layout(pf, name)
+        park_ambient_layout(pf, name)
+        park_signs_and_board(pf, name)
         if pf.hits:
             pf.save()
             print(f"[restyle-v4] {os.path.relpath(f, ROOT)}: {pf.hits} 处")

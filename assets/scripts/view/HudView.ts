@@ -1,7 +1,7 @@
 /**
  * 顶部 HUD：左侧操作按钮与异变角标、右侧品牌，以及下方的对局卡片。
  */
-import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, Vec3, instantiate, tween } from 'cc';
+import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, UITransform, Vec3, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { loadSprite, setLabel, setActive, setSize, setPos, fmt } from './ViewUtils';
@@ -11,6 +11,7 @@ import { THEME } from '../config/ThemeConfig';
 import type { RunContext } from '../app/RunContext';
 import type { PieceModel } from '../core/PieceModel';
 import { popArt, scatter } from './UIMotion';
+import { RibbonFlight } from './RibbonFlight';
 
 const { ccclass, property } = _decorator;
 const CARDS_Y = -42;
@@ -153,6 +154,8 @@ export class HudView extends UIView {
     }
 
     private _flashGoal(): void {
+        const width = this.goalCard?.getComponent(UITransform)?.width;
+        if (width) RibbonFlight.at(this.goalCard)?.play(-width * 0.42, -36, width * 0.42, -36, 3);
         const glint = this.goalGlint;
         if (!glint) return;
         Tween.stopAllByTarget(this._goalFlash);

@@ -7,6 +7,8 @@ import { popArt, scatter } from './UIMotion';
 import { ART } from '../config/AssetKeys';
 import { THEME } from '../config/ThemeConfig';
 import { assets } from '../service/AssetService';
+import { FestivalParade } from './FestivalParade';
+import { RibbonFlight } from './RibbonFlight';
 
 const { ccclass, property } = _decorator;
 const CELL = 51;
@@ -170,7 +172,12 @@ export class HomeView extends UIView {
     }
 
     private popMatch(indices: number[], color: number, x: number, y: number, rx: number, ry: number): void {
+        this.node.getChildByName('FestivalParade')?.getComponent(FestivalParade)?.cheer();
         const group = this.demoPieces!;
+        const startX = group.position.x + x;
+        const startY = group.position.y + y;
+        RibbonFlight.at(group.parent, 'WestRibbon')?.play(startX, startY, -248, startY + 52, -83);
+        RibbonFlight.at(group.parent, 'EastRibbon')?.play(startX, startY, 248, startY + 72, 90, 0.06);
         indices.forEach((index, order) => {
             const node = group.children[index];
             tween(node).delay(order * 0.033).to(0.10, { scale: new Vec3(1.16, 1.16, 1) })

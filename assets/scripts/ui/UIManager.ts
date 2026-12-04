@@ -60,7 +60,7 @@ export class UIManager extends Component {
             ripple.name = 'TouchRipple';
             ripple.setParent(layer);
             const sprite = ripple.getComponent(Sprite);
-            if (sprite) sprite.color = new Color(169, 243, 255, 255);
+            if (sprite) sprite.color = new Color(255, 155, 82, 255);
             this._touchRipple = ripple;
         }
         const ripple = this._touchRipple;
@@ -71,8 +71,24 @@ export class UIManager extends Component {
         ripple.setWorldPosition(point.x, point.y, layer.worldPosition.z);
         ripple.setScale(0.15, 0.15, 1);
         opacity.opacity = 250;
+        const sprinkles = ripple.getChildByName('TapSprinkles');
+        if (sprinkles) {
+            sprinkles.active = true;
+            sprinkles.children.forEach((chip, i, list) => {
+                const angle = (i + 0.35) * Math.PI * 2 / list.length;
+                const radius = 48 + (i % 3) * 10;
+                Tween.stopAllByTarget(chip);
+                chip.angle = i * 47;
+                chip.setPosition(Math.cos(angle) * 14, Math.sin(angle) * 14, 0);
+                chip.setScale(1, 1, 1);
+                tween(chip).to(0.34, {
+                    position: new Vec3(Math.cos(angle) * radius, Math.sin(angle) * radius - 6, 0),
+                    angle: chip.angle + 82, scale: new Vec3(0.46, 0.46, 1),
+                }, { easing: 'quadOut' }).start();
+            });
+        }
         tween(ripple).to(0.32, { scale: new Vec3(1.15, 1.15, 1) }, { easing: 'quadOut' }).start();
-        tween(opacity).delay(0.055).to(0.265, { opacity: 0 })
+        tween(opacity).delay(0.14).to(0.22, { opacity: 0 })
             .call(() => { ripple.active = false; }).start();
     }
 

@@ -1,10 +1,10 @@
 /** 星级行：3 个 Sprite，逐颗弹入。 */
-import { _decorator, isValid, Node, Sprite, Vec3, tween } from 'cc';
-import { playClip } from '../utils/Anim';
+import { _decorator, isValid, Sprite, Tween, Vec3, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { assets } from '../service/AssetService';
 import { ART } from '../config/AssetKeys';
 import { TUNING } from '../config/GameTuning';
+import { RibbonFlight } from './RibbonFlight';
 
 const { ccclass, property } = _decorator;
 
@@ -59,18 +59,24 @@ export class StarRowView extends UIView {
         this._loadFrames();
         this._count = Math.max(0, Math.min(3, count));
         this.redraw();
-        playClip(this.node, 'star-pop', () => {
-            const list = this._stars().filter((s): s is Sprite => !!s);
-            list.forEach((sprite, i) => {
-                if (i >= this._count) return;
-                const node: Node = sprite.node;
-                node.setScale(0.2, 0.2, 1);
-                tween(node)
-                    .delay(i * (TUNING.feedback.starPopMs / 1000))
-                    .to(0.18, { scale: new Vec3(1.15, 1.15, 1) }, { easing: 'backOut' })
-                    .to(0.1, { scale: new Vec3(1, 1, 1) })
-                    .start();
-            });
+        this._stars().forEach((sprite, i) => {
+            if (!sprite) return;
+            const node = sprite.node;
+            Tween.stopAllByTarget(node);
+            const trail = RibbonFlight.at(this.node, 'AwardRibbon' + (i + 1));
+            if (i >= this._count) {
+                trail?.stop();
+                node.angle = 0;
+                node.setScale(1, 1, 1);
+                return;
+            }
+            node.setScale(0.04, 0.04, 1);
+            node.angle = (i - 1) * 58 - 22;
+            const delay = i * TUNING.feedback.starPopMs / 1000;
+            trail?.play(node.position.x + (i - 1) * 105, 104 + (i % 2) * 18, node.position.x, node.position.y, (i - 1) * 26 + 12, delay);
+            tween(node).delay(0.32 + delay)
+                .to(0.23, { angle: 8, scale: new Vec3(1.29, 1.29, 1) }, { easing: 'cubicOut' })
+                .to(0.17, { angle: 0, scale: Vec3.ONE }, { easing: 'sineInOut' }).start();
         });
     }
 

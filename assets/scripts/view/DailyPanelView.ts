@@ -1,10 +1,12 @@
 /** 每日残局日历。日期卡、题目说明和开局共用同一个选中日期。 */
-import { _decorator, Label, Node, Prefab, Sprite, Tween, instantiate } from 'cc';
+import { _decorator, Label, Layout, Node, Prefab, Sprite, Tween, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { DayCellView, GOAL_SCENE } from './DayCellView';
 import { revealGrid, setLabel } from './ViewUtils';
 import { popArt, scatter } from './UIMotion';
+import { FestivalParade } from './FestivalParade';
+import { RibbonFlight } from './RibbonFlight';
 import { assets } from '../service/AssetService';
 import { ART } from '../config/AssetKeys';
 import { DAILY_INDEX, indexForDay } from '../config/DailyIndex';
@@ -67,6 +69,7 @@ export class DailyPanelView extends UIView {
             cell.bind(() => this.select(day));
             this._cells.set(day, cell);
         }
+        this.calendar.getComponent(Layout)?.updateLayout();
         this.select(this._today);
         revealGrid(this.calendar, 7);
     }
@@ -90,10 +93,29 @@ export class DailyPanelView extends UIView {
     private select(day: number): void {
         const entry = indexForDay(day);
         if (day > this._today || !entry || !this._cells.has(day)) return;
+        const changed = this._selected !== day;
         this._cells.get(this._selected)?.setSelected(false);
         this._selected = day;
         this._cells.get(day)?.setSelected(true);
         popArt(this._cells.get(day)?.selection, 0, 1.16);
+        const dial = this.node.getChildByName('SunDial');
+        if (dial) {
+            // 每个日期在日晷上占一个刻度，快速改选从当前角度继续转动。
+            Tween.stopAllByTarget(dial);
+            const destination = (entry.day - 1) * 360 / this._cells.size;
+            const arc = ((destination - dial.angle) % 360 + 540) % 360 - 180;
+            tween(dial).to(0.48, { angle: dial.angle + arc }, { easing: 'cubicOut' }).start();
+        }
+        if (changed) {
+            RibbonFlight.at(this.node)?.between(this._cells.get(day)?.node, this.detailArt?.node, -54);
+            this.node.getChildByName('FestivalParade')?.getComponent(FestivalParade)?.cheer();
+            const origin = entry.day - 1;
+            for (const [key, cell] of this._cells) {
+                const slot = origin + key - day;
+                const distance = Math.abs(slot % 7 - origin % 7) + Math.abs(Math.floor(slot / 7) - Math.floor(origin / 7));
+                if (distance <= 2) popArt(cell.artwork?.node, distance * 0.062, distance ? 0.75 : 1.32);
+            }
+        }
         scatter(this.dateSparks, 111, 63);
         const request = ++this._artRequest;
         assets.loadSpriteFrame(ART.chapterScene(GOAL_SCENE[entry.goalType])).then(frame => {

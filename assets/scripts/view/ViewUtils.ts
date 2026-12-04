@@ -1,6 +1,5 @@
 /** 视图工具：只做属性赋值与尺寸设置，不创建节点。 */
-import { Label, Node, Sprite, SpriteFrame, UITransform, UIOpacity } from 'cc';
-import { popArt } from './UIMotion';
+import { Label, Node, Sprite, SpriteFrame, Tween, UITransform, UIOpacity, Vec3, tween } from 'cc';
 import { assets } from '../service/AssetService';
 
 export function setLabel(label: Label | null, text: string): void {
@@ -45,7 +44,13 @@ export function setOpacity(target: Node | UIOpacity | null, value: number): void
 export function revealGrid(grid: Node | null, columns: number): void {
     grid?.children.forEach((cell, i) => {
         const diagonal = i % columns + Math.floor(i / columns);
-        popArt(cell.getChildByName('Artwork'), diagonal * 0.033, 0.52);
+        const artwork = cell.getChildByName('Artwork');
+        if (!artwork) return;
+        Tween.stopAllByTarget(artwork);
+        artwork.setScale(0.08, 0.85, 1);
+        tween(artwork).delay(diagonal * 0.039)
+            .to(0.21, { scale: new Vec3(1.04, 1.02, 1) }, { easing: 'cubicOut' })
+            .to(0.1, { scale: Vec3.ONE }).start();
     });
 }
 

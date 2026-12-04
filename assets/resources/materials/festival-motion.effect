@@ -1,0 +1,167 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: festival-vs:vert
+      frag: festival-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: false, depthWrite: false }
+      blendState:
+        targets:
+        - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendSrcAlpha: zero, blendDstAlpha: one }
+      properties:
+        flight: { value: [300.0, 150.0, 44.0, 0.0] }
+}%
+
+CCProgram festival-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 uv;
+  out vec4 tint;
+  vec4 vert () {
+    vec4 point = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      point = cc_matWorld * point;
+    #endif
+    uv = vec2(a_texCoord.x, 1.0 - a_texCoord.y);
+    tint = a_color;
+    return cc_matViewProj * point;
+  }
+}%
+
+CCProgram festival-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #pragma define-meta FESTIVAL_STYLE range([0, 4])
+  uniform FlightData { vec4 flight; };
+  in vec2 uv;
+  in vec4 tint;
+
+  float line(float d, float width) { return 1.0 - smoothstep(width, width + 1.1, abs(d)); }
+  float spark(vec2 p, float size) {
+    vec2 a = abs(p);
+    return 1.0 - smoothstep(size - 1.0, size, max(a.x, a.y) + 3.6 * min(a.x, a.y));
+  }
+  float arch(float u) {
+    return flight.z * sin(u * 3.14159) * (0.87 + 0.13 * cos(u * 6.28318));
+  }
+  vec4 ribbon() {
+    float span = max(1.0, flight.x - 64.0);
+    vec2 p = vec2(uv.x * flight.x - 32.0, (uv.y - 0.5) * flight.y);
+    float t = flight.w;
+    float head = smoothstep(0.0, 0.72, t);
+    float tail = smoothstep(0.31, 0.94, t);
+    float u = clamp(p.x / span, 0.0, 1.0);
+    float lengthMask = smoothstep(tail * span - 1.2, tail * span + 1.2, p.x)
+                     * (1.0 - smoothstep(head * span - 1.2, head * span + 1.2, p.x));
+    float thickness = 3.0 + 4.3 * sin(u * 3.14159);
+    float braid = sin(u * 12.57 - t * 7.0);
+    float d = p.y - arch(u);
+    float band = line(d - braid * 3.5, thickness) * lengthMask;
+    float hem = line(d - braid * 3.5 - thickness * 0.45, 0.8) * lengthMask;
+    float thread = line(d + braid * 4.0 + 6.0, 1.35) * lengthMask;
+    float beadX = mod(p.x + 21.0, 42.0) - 21.0;
+    float dust = spark(vec2(beadX, d - 12.0 - 5.0 * sin(u * 19.0)), 4.5) * lengthMask;
+    vec3 color = mix(tint.rgb, vec3(1.0,0.94,0.57), 0.28 + 0.23 * braid);
+    color = mix(color, vec3(1.0,0.98,0.82), max(hem,thread) * 0.92);
+    vec2 atHead = p - vec2(span * head, arch(head));
+    float star = spark(atHead, 13.0) * smoothstep(0.0,0.08,t) * (1.0-smoothstep(0.66,0.83,t));
+    float bloom = clamp((t - 0.64) / 0.36, 0.0, 1.0);
+    vec2 atEnd = p - vec2(span, 0.0);
+    float angle = atan(atEnd.y, atEnd.x + 0.0001);
+    float petals = pow(max(0.0,cos(angle * 7.0 - bloom * 2.0)), 3.0)
+                 * line(length(atEnd) - bloom * 29.0, 3.0 * (1.0-bloom) + 0.7)
+                 * smoothstep(0.0,0.2,bloom) * (1.0-bloom);
+    color = mix(color, vec3(1.0,0.95,0.67), star);
+    return vec4(color, max(max(max(band,thread),dust),max(star,petals)) * tint.a);
+  }
+  vec4 bubbles(vec2 p, float time) {
+    vec4 result = vec4(0.0);
+    for(int i=0; i<4; ++i) {
+      float k=float(i);
+      float age=fract(time*(0.105+0.012*k)+k*0.259);
+      vec2 center=vec2(0.5+0.29*sin(age*6.28+k*3.4), 0.04+0.89*age);
+      vec2 d=(p-center)*vec2(1.0,4.0);
+      float r=0.065+0.018*k+0.024*age;
+      float dist=length(d);
+      float burst=smoothstep(0.83,0.94,age);
+      float ring=line((dist-r*(1.0+burst*0.65))*120.0,1.0);
+      float glint=spark((d-vec2(-0.44,0.63)*r)*120.0,4.0);
+      float edge=atan(d.y,d.x+0.0001);
+      vec3 hue=mix(vec3(0.03,0.65,0.72),vec3(0.99,0.40,0.50),0.5+0.5*sin(edge*2.0+k));
+      float cap=(1.0-smoothstep(r*0.45,r,dist))*0.17;
+      float a=max(max(ring*0.8,cap),glint)*smoothstep(0.0,0.08,age)*(1.0-smoothstep(0.84,0.97,age));
+      if(a > result.a) result=vec4(mix(hue,vec3(1.0,0.99,0.82),glint),a);
+    }
+    return result;
+  }
+  vec4 foil(vec2 p, float t) {
+    float phase=fract(t*0.31+tint.b*2.3)*2.3-0.45;
+    float d=p.x+p.y*0.18-phase;
+    float beam=exp2(-abs(d)*33.0)+0.42*exp2(-abs(d+0.077)*90.0);
+    float edge=smoothstep(0.015,0.11,min(p.x,1.0-p.x))*smoothstep(0.015,0.13,min(p.y,1.0-p.y));
+    vec2 sparkle=p-vec2(0.77,0.70);
+    float star=spark(sparkle*vec2(220.0,90.0),10.0)*exp2(-abs(d)*9.0);
+    return vec4(mix(vec3(1.0,0.91,0.59),vec3(1.0),star),clamp(beam*0.54+star,0.0,1.0)*edge);
+  }
+  vec4 notes(vec2 p,float t) {
+    vec4 result=vec4(0.0);
+    for(int i=0;i<3;++i) {
+      float k=float(i);
+      float age=fract(t*0.52+k/3.0);
+      vec2 q=(p-vec2(0.14+0.24*k+age*0.24,0.16+age*0.64+0.07*sin(age*6.28+k)))*vec2(180.0,68.0);
+      q.x+=q.y*0.17;
+      float head=1.0-smoothstep(0.78,1.04,length(q/vec2(5.8,3.8)));
+      float stem=line(q.x-4.0,0.9)*step(0.0,q.y)*step(q.y,14.0);
+      float flag=line(q.y-13.0+(q.x-4.0)*0.46,1.4)*step(4.0,q.x)*step(q.x,11.0);
+      float a=max(head,max(stem,flag))*smoothstep(0.0,0.12,age)*(1.0-smoothstep(0.75,1.0,age));
+      if(a>result.a) result=vec4(mix(vec3(0.04,0.44,0.51),vec3(0.96,0.38,0.30),k*0.5),a);
+    }
+    return result;
+  }
+  vec4 pennants(vec2 p) {
+    float t=flight.w;
+    float travel=smoothstep(0.0,0.42,t)*1.14;
+    float exitWave=smoothstep(0.65,1.0,t);
+    float visible=smoothstep(-0.02,0.06,travel-p.x)*smoothstep(-0.14,0.0,p.x-exitWave*1.14);
+    float sag=0.18*sin(p.x*3.14159);
+    float wind=sin(p.x*17.0-t*13.0)*0.050;
+    float rope=0.76-sag+wind+exitWave*0.25;
+    float cord=1.0-smoothstep(0.016,0.040,abs(p.y-rope));
+    float count=11.0;
+    float slot=floor(p.x*count);
+    float depth=(rope-p.y)/(0.54+0.05*cos(slot*3.0));
+    float flap=sin(slot*1.8-t*16.0);
+    float fold=fract(p.x*count)-0.5-depth*flap*0.16;
+    float halfWidth=max(0.0,1.0-depth)*(0.37+0.06*flap);
+    float flag=(1.0-smoothstep(halfWidth,halfWidth+0.025,abs(fold)))
+               *smoothstep(0.0,0.06,depth)*(1.0-smoothstep(0.92,1.0,depth));
+    vec3 hue=mix(vec3(0.98,0.39,0.34),vec3(0.15,0.72,0.67),step(0.5,mod(slot,3.0)));
+    hue=mix(hue,vec3(0.98,0.73,0.24),step(1.5,mod(slot,3.0)));
+    hue*=0.87+0.13*cos(fold*7.0+flap);
+    hue=mix(hue,vec3(1.0,0.97,0.79),0.65*(1.0-smoothstep(0.026,0.07,abs(depth-0.26))));
+    return vec4(mix(hue,vec3(0.50,0.35,0.24),cord),max(flag,cord)*visible*tint.a);
+  }
+  vec4 frag () {
+    #if FESTIVAL_STYLE == 1
+      vec4 c=bubbles(uv,cc_time.x+tint.b*6.0);
+    #elif FESTIVAL_STYLE == 2
+      vec4 c=foil(uv,cc_time.x);
+    #elif FESTIVAL_STYLE == 3
+      vec4 c=notes(uv,cc_time.x);
+    #elif FESTIVAL_STYLE == 4
+      return pennants(uv);
+    #else
+      return ribbon();
+    #endif
+    #if FESTIVAL_STYLE > 0 && FESTIVAL_STYLE < 4
+      return vec4(c.rgb,c.a*tint.a);
+    #endif
+  }
+}%
+

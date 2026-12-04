@@ -1,0 +1,19 @@
+{
+  "__type__": "cc.Material",
+  "_name": "paper-foil",
+  "_objFlags": 0,
+  "_native": "",
+  "_effectAsset": {
+    "__uuid__": "c24cd563-ce08-580d-b30d-9c4c43463fc5",
+    "__expectedType__": "cc.EffectAsset"
+  },
+  "_techIdx": 0,
+  "_defines": [
+    {
+      "FESTIVAL_STYLE": 2
+    }
+  ],
+  "_props": [
+    {}
+  ]
+}

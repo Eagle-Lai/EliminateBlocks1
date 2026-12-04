@@ -340,6 +340,53 @@ def enamel(w, h, top, bottom, metal, glint, alpha=255, cut=18):
     return img
 
 
+def make_festival_art():
+    """三枚小型纸艺装饰，按 Prefab 编排独立运动。"""
+    for name in ("balloon", "pinwheel", "butterfly"):
+        img = new_canvas(96, 96)
+        d = ImageDraw.Draw(img)
+        def points(coords):
+            return [(round(x * SS), round(y * SS)) for x, y in coords]
+        def ellipse(box, color, outline=None):
+            d.ellipse([round(x * SS) for x in box], fill=color, outline=outline, width=2 * SS)
+        def line(coords, color, width=2):
+            d.line(points(coords), fill=color, width=round(width * SS))
+        def shape(coords, color, edge):
+            pts = points(coords)
+            d.polygon(pts, fill=color)
+            d.line(pts + pts[:1], fill=edge, width=2 * SS, joint="curve")
+
+        coral, apricot, mint, blue = "#ff776a", "#ffd16e", "#64d5be", "#62bde1"
+        ink = "#936354"
+        if name == "balloon":
+            line([(29,53),(41,83),(52,83),(67,53)], ink)
+            shape([(18,39),(25,54),(40,70),(55,70),(72,54),(78,36)],coral,ink)
+            ellipse((16,6,79,62),coral,ink)
+            ellipse((28,7,67,62),apricot)
+            ellipse((42,7,54,62),mint)
+            line([(23,47),(32,52),(45,54),(59,53),(72,47)],"#fff1c6",3)
+            ellipse((26,18,32,26),"#fff7d6")
+            shape([(37,78),(59,78),(56,91),(40,91)],"#cc8454",ink)
+            line([(38,80),(57,80)],apricot,3)
+        elif name == "pinwheel":
+            for i,(face,fold) in enumerate([(coral,"#bf5660"),(apricot,"#dfa044"),(mint,"#399d9d"),(blue,"#457fad")]):
+                def turn(points):
+                    return [(48+round(x*math.cos(i*math.pi/2)-y*math.sin(i*math.pi/2)),
+                             48+round(x*math.sin(i*math.pi/2)+y*math.cos(i*math.pi/2))) for x,y in points]
+                shape(turn([(0,0),(-9,-26),(15,-43),(28,-32)]),face,fold)
+                shape(turn([(0,0),(-9,-26),(-4,-16)]),fold,fold)
+            ellipse((41,41,55,55),"#ffeba4","#b88647")
+        else:
+            for sign in (-1,1):
+                def wing(coords): return [(48+sign*x,y) for x,y in coords]
+                shape(wing([(1,46),(12,24),(35,12),(42,15),(39,38),(28,53),(8,58)]),coral,"#a95463")
+                shape(wing([(2,53),(23,46),(33,57),(26,74),(16,78),(5,69)]),apricot,"#b46f59")
+                ellipse(tuple([48+sign*24-5,29,48+sign*24+5,41]),"#fff4b8")
+                line(wing([(3,43),(9,29),(14,26)]),"#63516c",1.8)
+            ellipse((45,39,51,68),"#684c68")
+        save(img, "art/fx/festival_" + name + ".png")
+
+
 def make_popup(rel, w, h):
     save(enamel(w, h, (255, 253, 224), (255, 220, 189),
                 (209, 139, 83), (255, 249, 208), cut=28), rel)
@@ -991,6 +1038,8 @@ def make_gesture_art():
 
 def main():
     ensure(ART)
+
+    make_festival_art()
 
     # 9 背景
     make_background("art/bg/bg_home.jpg", SKY_TOP, SKY_BOTTOM, (255, 246, 218), (112, 202, 166), 1)

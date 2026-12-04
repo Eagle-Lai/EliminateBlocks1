@@ -1,0 +1,19 @@
+{
+  "__type__": "cc.Material",
+  "_name": "park-midway",
+  "_objFlags": 0,
+  "_native": "",
+  "_effectAsset": {
+    "__uuid__": "b4f064a2-968c-5926-bc73-e6853563be2d",
+    "__expectedType__": "cc.EffectAsset"
+  },
+  "_techIdx": 0,
+  "_defines": [
+    {
+      "PARK_SCENE": 7
+    }
+  ],
+  "_props": [
+    {}
+  ]
+}
