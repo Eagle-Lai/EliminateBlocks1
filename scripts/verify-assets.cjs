@@ -27,7 +27,7 @@ const images = [
     ...gameArtBundles.flatMap(name => walk(path.join(ROOT, 'assets/bundles', name))),
 ].filter((f) => /\.(png|jpg)$/i.test(f));
 // 原有美术、章节插画、启动海报、教学素材和首页主视觉。
-const EXPECTED_IMAGES = 112 + 6 + 1 + 2 + 1 + 3 + 4 + 3 + 6 + 3; // 游园的热气球、纸风车和蝴蝶
+const EXPECTED_IMAGES = 112 + 6 + 1 + 2 + 1 + 3 + 4 + 3 + 6 + 3 + 1 + 1; // 含游园动效素材和局内界面底板
 ok(images.length === EXPECTED_IMAGES, `图片数 ${images.length} ≠ ${EXPECTED_IMAGES}`);
 for (const f of images) ok(fs.statSync(f).size > 0, `0 字节图片：${f}`);
 

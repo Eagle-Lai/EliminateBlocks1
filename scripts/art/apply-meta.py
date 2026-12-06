@@ -13,7 +13,7 @@ BORDERS = {
     'ui/btn_primary': (32, 42, 38, 38), 'ui/btn_secondary': (32, 42, 38, 38), 'ui/btn_ghost': (32, 42, 38, 38),
     'ui/frame_gold': 34, 'board/board_tray': 42, 'board/board_frame': 46, 'board/cell': 22,
     'board/ghost_fill': 22, 'board/ghost_border': 24,
-    'ui/bar_track': 10, 'ui/bar_fill': 10,
+    'ui/bar_track': 10, 'ui/bar_fill': 10, 'hud_plate': 15, 'arena_action': (25, 29, 27, 27),
 }
 
 def apply(meta_path, rel):

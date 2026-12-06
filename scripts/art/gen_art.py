@@ -237,6 +237,56 @@ def gem_block(S, color, inset=0.04, radius=0.24, gloss=True):
     return img
 
 
+# 顶面亮色、底面深色、切面反光和深边。角柱轮廓可在小尺寸辅助区分五色。
+CANDY_SURFACES = [
+    ((255, 158, 173), (197, 31, 96), (255, 204, 184), (132, 26, 76),
+     [(0.31, 0.25), (0.66, 0.25), (0.80, 0.41), (0.73, 0.63), (0.52, 0.77), (0.30, 0.67), (0.20, 0.46)]),
+    ((255, 215, 105), (228, 93, 15), (255, 245, 164), (142, 66, 23),
+     [(0.34, 0.23), (0.66, 0.23), (0.81, 0.48), (0.66, 0.72), (0.34, 0.72), (0.19, 0.48)]),
+    ((157, 241, 126), (11, 139, 101), (215, 255, 149), (23, 92, 67),
+     [(0.38, 0.29), (0.75, 0.22), (0.77, 0.46), (0.58, 0.66), (0.24, 0.76), (0.23, 0.53)]),
+    ((117, 215, 255), (29, 83, 207), (180, 248, 255), (30, 56, 133),
+     [(0.49, 0.20), (0.69, 0.39), (0.74, 0.57), (0.62, 0.73), (0.39, 0.74), (0.26, 0.57), (0.31, 0.41)]),
+    ((206, 167, 255), (114, 49, 199), (251, 208, 255), (74, 36, 134),
+     [(0.52, 0.22), (0.79, 0.46), (0.56, 0.75), (0.25, 0.52)]),
+]
+
+
+def candy_tile(size, color):
+    top, bottom, reflection, edge, outline = CANDY_SURFACES[PALETTE.index(color)]
+    img = new_canvas(size, size)
+    side = img.width
+    box = (SS, SS, side - SS, side - SS)
+    face = (0.047 * side, 0.048 * side, 0.953 * side, 0.909 * side)
+    fill_mask(img, rr_mask(img.size, box, side * 0.087), grad_layer(img.size, top, edge))
+    fill_mask(img, rr_mask(img.size, face, side * 0.069),
+              grad_layer(img.size, top, bottom, y0=face[1], y1=face[3]))
+
+    # 亮色切面集中在左上，深色集中在右下，沿用游园画面的日光方向。
+    points = [(round(x * side), round(y * side)) for x, y in outline]
+    center = (round(0.48 * side), round(0.48 * side))
+    facets = Image.new("RGBA", img.size)
+    draw = ImageDraw.Draw(facets)
+    draw.polygon(points, fill=rgba(edge, 26))
+    for a, b in zip(points, points[1:] + points[:1]):
+        light = (a[0] + b[0] + a[1] + b[1]) / (2 * side)
+        tint, strength = (reflection, round(104 - light * 53)) if light < 0.90 else (edge, round(24 + light * 19))
+        draw.polygon([center, a, b], fill=rgba(tint, strength))
+    draw.line(points + points[:1], fill=rgba(reflection, 70), width=round(side * 0.010), joint="curve")
+    img.alpha_composite(facets)
+
+    gloss = Image.new("RGBA", img.size)
+    draw = ImageDraw.Draw(gloss)
+    draw.line([(round(x * side), round(y * side)) for x, y in [(0.11, 0.30), (0.11, 0.17), (0.17, 0.11), (0.43, 0.11)]],
+              width=round(side * 0.024), fill=rgba(reflection, 176), joint="curve")
+    sparkle(draw, side * 0.22, side * 0.19, side * 0.075, rgba((255, 251, 230), 212))
+    draw.line([(round(0.65 * side), round(0.86 * side)), (round(0.85 * side), round(0.86 * side))],
+              width=round(side * 0.017), fill=rgba(reflection, 116))
+    img.alpha_composite(gloss)
+    stroke_ring(img, box, side * 0.087, round(side * 0.015), edge, 210)
+    return img
+
+
 def make_block(rel, color, stone=False, brittle=False):
     size = 160
     S = size * SS
@@ -267,8 +317,12 @@ def make_block(rel, color, stone=False, brittle=False):
         d.line([S * 0.45, S * 0.45, S * 0.7, S * 0.52, S * 0.8, S * 0.7], fill=crack, width=w, joint="curve")
         save(img, rel)
         return
-    img = gem_block(S, color, **tile_style)
-    save(img, rel)
+    tile = candy_tile(size, color).resize((size, size), Image.Resampling.LANCZOS)
+    pixels = np.array(tile)
+    # 收拢 RGB 色阶以减小自动图集，边缘透明度保留原精度。
+    rgb = pixels[:, :, :3].astype(np.uint16)
+    pixels[:, :, :3] = np.minimum(255, (rgb + 4) // 8 * 8)
+    save(Image.fromarray(pixels), rel, ss=1)
 
 
 # ────────────────────────── 特殊叠加（6 张） ──────────────────────────
@@ -463,43 +517,124 @@ def make_bar(rel, kind):
     save(img, rel)
 
 
+def board_outline(w, h, inset, cut):
+    left = top = inset
+    right, bottom = w - inset, h - inset
+    return [(round(x * SS), round(y * SS)) for x, y in [
+        (left + cut, top), (right - cut, top), (right, top + cut), (right, bottom - cut),
+        (right - cut, bottom), (left + cut, bottom), (left, bottom - cut), (left, top + cut),
+    ]]
+
+
 def make_board_tray(rel, w, h):
-    S = SS
     img = new_canvas(w, h)
-    size = img.size
-    box = [5 * S, 5 * S, (w - 5) * S, (h - 5) * S]
-    r = 12 * S
-    soft_shadow(img, box, r, offset=(0, 8 * S), blur=10 * S, alpha=120)
-    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (148, 208, 210), (194, 229, 216), 255, 255, y0=box[1], y1=box[3]))
-    stroke_ring(img, [box[0] + 3 * S, box[1] + 3 * S, box[2] - 3 * S, box[3] - 3 * S], r - 3 * S, 2 * S, (150, 130, 255), 120)
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).polygon(board_outline(w, h, 4, 18), fill=255)
+    fill_mask(img, mask, grad_layer(img.size, (115, 178, 188), (121, 191, 172)))
+
+    # 几块大切面和边缘反光贯穿整盘，格槽纹理另行叠在上方。
+    facets = Image.new("RGBA", img.size)
+    draw = ImageDraw.Draw(facets)
+
+    def face(points, color):
+        draw.polygon([(round(x * w * SS), round(y * h * SS)) for x, y in points], fill=color)
+
+    face([(0, 0), (0.44, 0), (0.07, 0.44), (0, 0.61)], (212, 242, 232, 64))
+    face([(0.44, 0), (0.55, 0), (0, 0.67), (0, 0.61)], (237, 255, 236, 44))
+    face([(0.85, 0), (1, 0), (1, 0.64), (0.65, 0.40)], (67, 133, 173, 53))
+    face([(1, 0.64), (1, 1), (0.39, 1)], (172, 221, 181, 53))
+    face([(0, 0.79), (0.26, 0.60), (0.43, 1), (0, 1)], (90, 163, 161, 47))
+    face([(0.19, 1), (0.61, 0.79), (0.50, 1)], (255, 233, 163, 56))
+    fill_mask(img, mask, facets)
     save(img, rel)
 
 
 def make_board_frame(rel, w, h):
-    """发光描边：外圈淡紫辉光 + 内圈亮线（不遮挡棋盘内容）。"""
-    S = SS
     img = new_canvas(w, h)
-    size = img.size
-    box = [6 * S, 6 * S, (w - 6) * S, (h - 6) * S]
-    r = 13 * S
-    glow = Image.new("RGBA", size, (0, 0, 0, 0))
-    stroke_ring(glow, box, r, 6 * S, (82, 170, 161), 195)
-    glow = glow.filter(ImageFilter.GaussianBlur(5 * S))
-    img.alpha_composite(glow)
-    stroke_ring(img, box, r, 4 * S, (255, 249, 207), 255)
+    frame = Image.new("L", img.size, 0)
+    draw = ImageDraw.Draw(frame)
+    draw.polygon(board_outline(w, h, 2, 26), fill=255)
+    draw.polygon(board_outline(w, h, 12, 16), fill=0)
+    fill_mask(img, frame, grad_layer(img.size, (174, 117, 67), (76, 54, 56)))
+    draw = ImageDraw.Draw(img)
+    for inset, cut, color, width in [
+        (2, 26, (83, 64, 63, 255), 1),
+        (4, 24, (255, 221, 155, 255), 2),
+        (7, 21, (190, 133, 78, 255), 2),
+        (10, 18, (32, 95, 97, 255), 2),
+        (12, 16, (135, 237, 222, 220), 1),
+    ]:
+        path = board_outline(w, h, inset, cut)
+        draw.line(path + path[:1], fill=color, width=width * SS)
+
+    # 四个转角使用短金翼形压边，金色中心扣件嵌进横梁。
+    for right in (False, True):
+        for bottom in (False, True):
+            def point(x, y):
+                return (round((w - x if right else x) * SS), round((h - y if bottom else y) * SS))
+
+            wing = [(2, 37), (2, 25), (25, 2), (46, 2), (38, 8), (28, 8), (9, 27), (9, 32)]
+            draw.polygon([point(x, y) for x, y in wing], fill=(239, 185, 105, 255))
+            draw.line([point(5, 29), point(28, 5), point(39, 5)], fill=(255, 238, 179, 255), width=2 * SS)
+    for bottom in (False, True):
+        def clasp(points):
+            return [(round((w / 2 + x) * SS), round((h - y if bottom else y) * SS)) for x, y in points]
+
+        draw.polygon(clasp([(-53, 3), (53, 3), (32, 11), (12, 11), (0, 18), (-12, 11), (-32, 11)]),
+                     fill=(233, 185, 104, 255))
+        draw.polygon(clasp([(-17, 6), (0, 2), (17, 6), (0, 14)]), fill=(27, 94, 91, 255))
+        draw.polygon(clasp([(-9, 6), (0, 4), (9, 6), (0, 10)]), fill=(138, 232, 199, 255))
+    save(img, rel)
+
+
+def make_hud_plate(rel):
+    w, h = 96, 72
+    img = new_canvas(w, h)
+    outer = board_outline(w, h, 2, 11)
+    trim = board_outline(w, h, 4, 9)
+    face = board_outline(w, h, 7, 6)
+    draw = ImageDraw.Draw(img)
+    draw.polygon(outer, fill=(106, 123, 112, 255))
+    trim_mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(trim_mask).polygon(trim, fill=255)
+    fill_mask(img, trim_mask, grad_layer(img.size, (255, 233, 174), (188, 139, 81)))
+    face_mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(face_mask).polygon(face, fill=255)
+    fill_mask(img, face_mask, grad_layer(img.size, (230, 249, 239), (165, 218, 209)))
+    draw.line(face + face[:1], fill=(118, 177, 167, 255), width=SS)
+    draw.line([(13 * SS, 8 * SS), ((w - 13) * SS, 8 * SS)], fill=(253, 255, 240, 255), width=SS)
+    save(img, rel)
+
+
+def make_arena_action(rel):
+    w, h = 132, 88
+    img = new_canvas(w, h)
+    body = board_outline(w, h, 2, 21)
+    top = board_outline(w, h - 10, 5, 19)
+    face = board_outline(w, h - 10, 9, 15)
+    draw = ImageDraw.Draw(img)
+    draw.polygon(body, fill=(132, 80, 44, 255))
+    draw.line(body + body[:1], fill=(111, 72, 43, 255), width=2 * SS)
+    draw.polygon(top, fill=(246, 200, 113, 255))
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).polygon(face, fill=255)
+    fill_mask(img, mask, grad_layer(img.size, (255, 242, 183), (237, 168, 76), y1=(h-10)*SS))
+    draw.line(face + face[:1], fill=(211, 151, 68, 255), width=SS)
+    draw.line([(25 * SS, 10 * SS), ((w - 25) * SS, 10 * SS)], fill=(255, 249, 214, 255), width=2 * SS)
     save(img, rel)
 
 
 def make_cell(rel):
-    """空格：内凹槽位（顶部暗、底部亮），深色托盘上低调可读。"""
+    """透明格槽使用细边和轻微的内阴影，透出托盘的大切面。"""
     w = h = 96
-    S = SS
     img = new_canvas(w, h)
     size = img.size
-    box = [S, S, (w - 1) * S, (h - 1) * S]
-    r = 6 * S
-    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (84, 153, 164), (239, 249, 222), 90, 135, y0=box[1], y1=box[3]))
-    stroke_ring(img, box, r, 2 * S, (78, 143, 147), 102)
+    box = [2 * SS, 2 * SS, (w - 2) * SS, (h - 2) * SS]
+    r = 6 * SS
+    fill_mask(img, rr_mask(size, box, r), grad_layer(size, (75, 133, 145), (194, 234, 214), 33, 55, y0=box[1], y1=box[3]))
+    stroke_ring(img, box, r, 2 * SS, (45, 105, 116), 166)
+    lip = [value + ((1 if i < 2 else -1) * 2 * SS) for i, value in enumerate(box)]
+    stroke_ring(img, lip, r - 2 * SS, SS, (226, 253, 228), 108)
     save(img, rel)
 
 
@@ -516,12 +651,12 @@ def make_ghost_border(rel):
     size = 96
     img = new_canvas(size, size)
     box = [3 * SS, 3 * SS, 93 * SS, 93 * SS]
-    stroke_ring(img, box, 10 * SS, 8 * SS, (49, 71, 80))
-    stroke_ring(img, [5 * SS, 5 * SS, 91 * SS, 91 * SS], 8 * SS, 4 * SS, WHITE)
-    # 对称留出四段空隙，转角连续；缩到棋盘单格时仍能看清虚线。
+    stroke_ring(img, box, 10 * SS, 9 * SS, (40, 58, 69))
+    stroke_ring(img, [6 * SS, 6 * SS, 90 * SS, 90 * SS], 7 * SS, 3 * SS, WHITE)
+    # 延长每段虚线，保留深色底边和中心亮线，便于窄屏从格线中认出落点。
     draw = ImageDraw.Draw(img)
-    for start in (16, 35, 54, 73):
-        low, high = start * SS, (start + 7) * SS
+    for start in (21, 44, 67):
+        low, high = start * SS, (start + 8) * SS
         draw.rectangle((low, 0, high, img.height), fill=(0, 0, 0, 0))
         draw.rectangle((0, low, img.width, high), fill=(0, 0, 0, 0))
     save(img, rel)
@@ -1052,6 +1187,8 @@ def main():
     make_board_tray("art/board/board_tray.png", 620, 992)
     make_board_frame("art/board/board_frame.png", 640, 1012)
     make_cell("art/board/cell.png")
+    make_hud_plate("art/hud_plate.png")
+    make_arena_action("art/arena_action.png")
     make_ghost_fill("art/board/ghost_fill.png")
     make_ghost_border("art/board/ghost_border.png")
 
