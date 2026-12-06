@@ -18,7 +18,7 @@ import {
     sys,
     view,
 } from 'cc';
-import { AD_CONFIG_CLOUD, type NativePage } from '../config/WechatAds';
+import { AD_CONFIG_CLOUD, WECHAT_ADS, type NativePage } from '../config/WechatAds';
 import type { NativeLayout } from '../service/WechatAds';
 import type { CloudAdConfig } from '../service/CloudAdConfig';
 import { TUNING } from '../config/GameTuning';
@@ -59,8 +59,9 @@ export class GameEntry extends Component {
     private readonly _bootAt = Date.now();
     private _frames: (SpriteFrame | null)[] = [];
     private _route = 0;
-    private _adScreen: NativePage | 'otherGame' | 'dailyPanel' | null = null;
-    private _gameAdInset = 0;
+    private _adScreen: NativePage | null = null;
+    private _adView: UIView | null = null;
+    private _gameAdReserve = 0;
     private _lastChapter = 1;
     private _hidden = false;
     private _stopRankNetwork?: () => void;
@@ -201,14 +202,12 @@ export class GameEntry extends Component {
     }
 
     private _beginRoute(): number {
-        this._adScreen = null;
-        this._gameAdInset = 0;
-        platform.ads.placeNative(null, null);
         return ++this._route;
     }
 
     private _hideApp(): void {
         this._hidden = true;
+        this._adView?.nativeAd?.refresh();
     }
 
     private _refreshAdConfig(): void {
@@ -222,17 +221,24 @@ export class GameEntry extends Component {
         this._onResize();
     }
 
-    private _placeAd(screen: typeof this._adScreen): void {
+    private _placeAd(screen: NativePage, view: UIView): void {
+        if (this._adScreen === screen && this._adView === view && view.nativeAd) {
+            view.nativeAd.refresh();
+            return;
+        }
+        this._adView?.releaseNativeAd();
         this._adScreen = screen;
-        const page = screen === 'otherGame' || screen === 'dailyPanel' ? null : screen;
-        platform.ads.placeNative(page, screen ? bounds => this._nativePosition(bounds) : null);
+        this._adView = view;
+        if (view.layer === 'panel') view.node.setScale(1, 1, 1);
+        view.nativeAd = platform.ads.createNativePlacement(screen, bounds => this._nativePosition(screen, view, bounds), () => {
+            if (view.layer === 'panel') view.node.setScale(1, 1, 1);
+        });
+        view.nativeAd.refresh();
     }
 
-    private _nativePosition({ window, safe, size, previous }: NativeLayout): { left: number; top: number } | null {
+    private _nativePosition(screen: NativePage, view: UIView, { window, safe, size }: NativeLayout): { left: number; top: number } | null {
         const layout = this._layout;
-        const manager = UIManager.instance;
-        if (this._hidden) return previous;
-        if (!layout || !manager || !this._adScreen) return null;
+        if (this._hidden || !layout || !view.node.activeInHierarchy) return null;
         const scale = Math.min(window.width / layout.width, window.height / layout.height);
         const center = this.node.worldPosition;
         const gap = 12 * scale;
@@ -249,77 +255,54 @@ export class GameEntry extends Component {
             return { left: x - w * ui.anchorX, right: x + w * (1 - ui.anchorX),
                 top: y - h * (1 - ui.anchorY), bottom: y + h * ui.anchorY };
         };
-        if (this._adScreen === 'endless' || this._adScreen === 'otherGame') {
-            const game = manager.get<GameScreenView>('gameScreen');
-            const drop = game?.pad?.dropBtn?.node;
-            const board = game?.board?.frame?.node ?? game?.boardHost;
-            if (!game || !drop || !board) return null;
-            let btn = bounds(drop);
+        if (screen === 'endless' || screen === 'level' || screen === 'daily') {
+            const game = view as GameScreenView;
+            const drop = game.pad?.dropBtn?.node;
+            const board = game.board?.frame?.node ?? game.boardHost;
+            if (!drop || !board) return null;
+            const btn = bounds(drop);
             const field = bounds(board);
-            const preserve = this._adScreen === 'otherGame' && previous && previous.top >= field.bottom + gap &&
-                (previous.right + gap <= btn.left || previous.left >= btn.right + gap || previous.top >= btn.bottom + gap) &&
-                previous.left >= safe.left && previous.right <= safe.right &&
-                previous.top >= safe.top && previous.bottom <= safe.bottom;
-            if (preserve) return previous;
             const sideLeft = Math.max(safe.left, (window.width - layout.width * scale) / 2) + gap;
             const sideRight = Math.min(safe.right, btn.left - gap);
-            // When a creative shrinks, test the original board geometry before removing its extra inset.
-            const baseEdge = this._gameAdInset
-                ? window.height / 2 - (layout.boardCenterY - layout.boardH / 2 - 12) * scale : field.bottom;
-            const top = Math.max(baseEdge + gap, safe.top);
+            const top = Math.max(field.bottom + gap, safe.top);
             if (size.width <= sideRight - sideLeft && size.height <= safe.bottom - top) {
-                if (this._gameAdInset) {
-                    this._gameAdInset = 0;
-                    game.node.getComponent(GameController)?.relayout(layout);
-                    btn = bounds(drop);
-                }
                 return { left: (sideLeft + sideRight - size.width) / 2,
                     top: Math.max(top, Math.min(bottom, (btn.top + btn.bottom - size.height) / 2)) };
             }
-            // A fixed-width creative can exceed the entire left slot. Reserve a separate strip below the pad.
-            const inset = Math.ceil((size.height + gap) / scale);
-            if (inset !== this._gameAdInset) {
-                this._gameAdInset = inset;
-                game.node.getComponent(GameController)?.relayout(this._gameLayout());
-            }
-            return { left, top: bottom };
+            if (bottom >= Math.max(field.bottom, btn.bottom) + gap) return { left, top: bottom };
+            metric('native_ad_layout', { screen, result: 'creative_does_not_fit', width: size.width, height: size.height });
+            return null;
         }
-        const panel = manager.get<HomeView | ChapterMapView | DailyPanelView>(this._adScreen);
-        if (!panel) return null;
         let control: Node | undefined;
-        if (this._adScreen === 'home') {
-            control = (panel as HomeView).hintLabel?.node;
+        if (screen === 'home') {
+            control = (view as HomeView).hintLabel?.node;
             control?.setPosition(0, -448, 0);
-        } else if (this._adScreen === 'chapterMap') {
-            const map = panel as ChapterMapView;
+        } else if (screen === 'chapterMap') {
+            const map = view as ChapterMapView;
             const back = map.backBtn?.node;
             back?.setPosition(back.position.x, 578, 0);
             control = map.levelGrid;
         } else {
-            control = (panel as DailyPanelView).backBtn?.node;
+            control = (view as DailyPanelView).backBtn?.node;
         }
         if (!control) return null;
-        const retain = this._adScreen === 'dailyPanel' && previous;
-        const top = retain ? Math.min(bottom, Math.max(safe.top, previous.top)) : bottom;
-        const x = retain ? Math.min(safe.right - size.width, Math.max(safe.left, previous.left)) : left;
         const mid = window.height / 2;
-        const depth = (bounds(control).bottom - mid) / panel.node.scale.y;
+        const depth = (bounds(control).bottom - mid) / view.node.scale.y;
         if (!(depth > 0)) return null;
-        const fit = Math.min(1, (top - gap - mid) / depth);
+        const fit = Math.min(1, (bottom - gap - mid) / depth);
         if (fit <= 0) return null;
-        if (panel.node.scale.y !== fit) panel.node.setScale(fit, fit, 1);
-        return { left: x, top };
-    }
-
-    private _gameLayout(): LayoutInfo {
-        const l = this._layout!;
-        return this._gameAdInset
-            ? LayoutAdapter.compute(l.width, l.height, l.safeTop, l.safeBottom + this._gameAdInset, l.titleOffset)
-            : l;
+        if (view.node.scale.y !== fit) view.node.setScale(fit, fit, 1);
+        return { left, top: bottom };
     }
 
     private _coins(): number {
         return storage.getNumber(StorageKey.Coins, 0);
+    }
+
+    private _gameLayout(): LayoutInfo {
+        const base = this._layout!;
+        return this._gameAdReserve ? LayoutAdapter.compute(base.width, base.height, base.safeTop,
+            base.safeBottom + this._gameAdReserve, base.titleOffset) : base;
     }
 
     private async _openHome(): Promise<void> {
@@ -340,7 +323,7 @@ export class GameEntry extends Component {
             onSettings: () => nav.openSettings(),
             onLeaderboard: () => nav.openLeaderboard(),
         });
-        this._placeAd('home');
+        if (view) this._placeAd('home', view);
         audio.playBgm('home', 500);
     }
 
@@ -356,7 +339,7 @@ export class GameEntry extends Component {
             onSelectLevel: (id) => nav.startLevel(id),
             onChapter: id => { this._lastChapter = id; },
         });
-        this._placeAd('chapterMap');
+        if (view) this._placeAd('chapterMap', view);
     }
 
     private async _openDaily(): Promise<void> {
@@ -365,7 +348,7 @@ export class GameEntry extends Component {
         manager?.closeLayer('scene');
         const view = await manager?.open<DailyPanelView>('dailyPanel');
         if (route !== this._route) return;
-        this._placeAd('dailyPanel');
+        if (view) this._placeAd('dailyPanel', view);
         view?.bind({
             onPlay: (day, year) => void this._startDaily(day, year),
             onHint: () => void manager?.toast('开始挑战后，点棋盘右侧的灯泡查看提示'),
@@ -429,7 +412,6 @@ export class GameEntry extends Component {
         }
         if (route !== this._route) return false;
         const manager = UIManager.instance;
-        this._placeAd(manager?.get('chapterMap') ? 'chapterMap' : manager?.get('home') ? 'home' : null);
         await manager?.toast('资源加载失败，请重试');
         return false;
     }
@@ -447,12 +429,12 @@ export class GameEntry extends Component {
         }
         controller.boot({
             view,
-            layout: this._layout,
+            layout: this._reserveGameAd(),
             frames: this._frames,
             config: endlessConfig(Date.now()),
             best: storage.getNumber(StorageKey.BestScore, 0),
         });
-        this._placeAd('endless');
+        this._placeAd('endless', view);
         audio.playBgm('ch1', 400);
     }
 
@@ -471,12 +453,12 @@ export class GameEntry extends Component {
         UIManager.instance?.close('chapterMap');
         controller.boot({
             view,
-            layout: this._layout,
+            layout: this._reserveGameAd(),
             frames: this._frames,
             config: levelConfig(level),
             best: storage.getNumber(StorageKey.BestScore, 0),
         });
-        this._placeAd('otherGame');
+        this._placeAd('level', view);
         audio.playBgm(chapter.bgm, 400);
     }
 
@@ -496,13 +478,18 @@ export class GameEntry extends Component {
         UIManager.instance?.close('dailyPanel');
         controller.boot({
             view,
-            layout: this._layout,
+            layout: this._reserveGameAd(),
             frames: this._frames,
             config: dailyConfig(puzzle, puzzleYear),
             best: storage.getNumber(StorageKey.BestScore, 0),
         });
-        this._placeAd('otherGame');
+        this._placeAd('daily', view);
         audio.playBgm('home', 400);
+    }
+
+    private _reserveGameAd(): LayoutInfo {
+        this._gameAdReserve = platform.ads.canPlaceGameNative ? WECHAT_ADS.gameNativeReserve : 0;
+        return this._gameLayout();
     }
 
     private _onResize(): void {
@@ -528,12 +515,14 @@ export class GameEntry extends Component {
         if (layoutChanged && this._layout) {
             UIManager.instance?.get<GameScreenView>('gameScreen')?.node.getComponent(GameController)?.relayout(this._gameLayout());
         }
-        platform.ads.refreshNative();
+        this._adView?.nativeAd?.refresh();
     }
 
     onDestroy(): void {
         view.off('canvas-resize', this._onResize, this);
         if (this._ownsAds) {
+            this._adView?.releaseNativeAd();
+            this._adView = null;
             this.unschedule(this._refreshAdConfig);
             this._adConfig?.stop();
             game.off(Game.EVENT_HIDE, this._hideApp, this);

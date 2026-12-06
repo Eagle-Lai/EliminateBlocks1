@@ -1,5 +1,6 @@
 import { WECHAT_ADS, type AdPlacement, type AdUnitIds, type NativePage, type RewardPlacement } from '../config/WechatAds';
 import { Logger } from '../utils/Logger';
+import { metric } from './LocalMetrics';
 
 export type FullPlacement = RewardPlacement | 'interstitial';
 interface FullAd {
@@ -19,7 +20,12 @@ interface CustomAd {
     onLoad(cb: () => void): void;
     onResize?(cb: (size: Size) => void): void;
     onError(cb: (error: unknown) => void): void;
+    offLoad?(cb: () => void): void;
+    offResize?(cb: (size: Size) => void): void;
+    offError?(cb: (error: unknown) => void): void;
     show(): void | Promise<void>;
+    hide(): void | Promise<void>;
+    destroy(): void;
 }
 interface CustomOptions {
     adUnitId: string;
@@ -31,9 +37,12 @@ export interface NativeLayout {
     window: Size;
     safe: AdArea;
     size: Size;
-    previous: AdArea | null;
 }
 export type NativePosition = (layout: NativeLayout) => { left: number; top: number } | null;
+export interface NativeAdPlacement {
+    refresh(): void;
+    dispose(): void;
+}
 
 interface WindowInfo {
     windowWidth: number; windowHeight: number;
@@ -58,20 +67,24 @@ interface Slot {
 export interface AdResult { shown: boolean; ended: boolean }
 const skipped = (): AdResult => ({ shown: false, ended: false });
 
-/** 激励视频按广告位复用实例，原生模板在整个进程内共享。 */
+interface NativeSlot {
+    ad: CustomAd;
+    unit: string;
+    width: number;
+    size?: Size;
+    loaded: boolean;
+    visible: boolean;
+    changingVisibility: boolean;
+    release(): void;
+}
+
+/** 全屏广告按广告位预加载，原生模板由展示界面持有。 */
 export class WechatAds {
     private unitIds: AdUnitIds | null = null;
     private requested = new Set<FullPlacement>();
     private slots = new Map<FullPlacement, Slot>();
-    private native: CustomAd | null = null;
-    private nativePage: NativePage | null = null;
-    private position: NativePosition | null = null;
-    private nativeSize: Size | null = null;
-    private nativeRequestedWidth = 0;
-    private nativeLoaded = false;
-    private nativeLayoutWarning = '';
-    // Set before calling show(), including the interval before its promise resolves.
-    private nativePresented = false;
+    private nativePlacements = new Set<NativeAdPlacement>();
+    private warnedMissingCustomAd = false;
     private active: Slot | null = null;
     private rounds = 0;
     private sessionRounds = 0;
@@ -85,6 +98,11 @@ export class WechatAds {
         return this.unitIds?.[key] ?? WECHAT_ADS[key].adUnitId;
     }
 
+    get canPlaceGameNative(): boolean {
+        return WECHAT_ADS.enabled && WECHAT_ADS.home.enabled && !!this.unitId('home') &&
+            typeof this.wx()?.createCustomAd === 'function';
+    }
+
     applyAdUnits(ids: AdUnitIds): void {
         const changedFull = Array.from(this.requested).filter(key => this.unitId(key) !== ids[key]);
         this.unitIds = { ...ids };
@@ -94,7 +112,7 @@ export class WechatAds {
             slot?.release();
             this.prepare(key);
         }
-        this.refreshNative();
+        this.refreshNativePlacements();
     }
 
     prepare(key: FullPlacement): void {
@@ -182,6 +200,7 @@ export class WechatAds {
         slot.ready = false;
         this.active = slot;
         this.onFullScreen(true);
+        this.refreshNativePlacements();
         return new Promise(resolve => {
             let shown = false;
             const markShown = () => {
@@ -210,7 +229,8 @@ export class WechatAds {
                         }
                     }
                     this.onFullScreen(false);
-                    this.refreshNative();
+                    this.refreshNativePlacements();
+                    metric('ad', { placement: key, shown, completed: ended });
                     resolve({ shown, ended });
                 };
                 // Let the SDK finish dispatching close before touching the rewarded instance.
@@ -227,27 +247,56 @@ export class WechatAds {
         });
     }
 
-    /** A route publishes its current geometry only after navigation commits. */
-    placeNative(page: NativePage | null, position: NativePosition | null): void {
-        this.nativePage = page;
-        this.position = position;
-        this.refreshNative();
-    }
+    createNativePlacement(page: NativePage, position: NativePosition, resetLayout = () => {}): NativeAdPlacement {
+        const key = page === 'chapterMap' ? 'chapterMap' : 'home';
+        let slot: NativeSlot | null = null;
+        let disposed = false;
 
-    refreshNative(): void {
-        if (!this.position) return;
-        const wx = this.wx();
-        if (!wx) return;
-        if (typeof wx.createCustomAd !== 'function') {
-            if (this.nativeLayoutWarning !== 'createCustomAd') {
-                this.nativeLayoutWarning = 'createCustomAd';
-                Logger.warn('WechatAds', '当前微信客户端未提供 wx.createCustomAd');
+        const release = () => {
+            const previous = slot;
+            slot = null;
+            try { previous?.release(); }
+            catch (err) { Logger.warn('WechatAds', page, err); }
+        };
+        const setVisible = (current: NativeSlot, visible: boolean) => {
+            if (current.changingVisibility || current.visible === visible) return;
+            current.changingVisibility = true;
+            current.visible = visible;
+            const failed = (err: unknown) => {
+                if (slot !== current) return;
+                current.changingVisibility = false;
+                if (visible) current.visible = false;
+                Logger.warn('WechatAds', page, err);
+            };
+            try {
+                Promise.resolve(visible ? current.ad.show() : current.ad.hide()).then(() => {
+                    if (slot !== current) return;
+                    current.changingVisibility = false;
+                    placement.refresh();
+                }, failed);
+            } catch (err) { failed(err); }
+        };
+        const refresh = () => {
+            if (disposed) return;
+            const unit = WECHAT_ADS.enabled && WECHAT_ADS[key].enabled ? this.unitId(key) : '';
+            if (slot && slot.unit !== unit) {
+                release();
+                resetLayout();
             }
-            return;
-        }
-        const key = this.nativePage === 'chapterMap' ? 'chapterMap' : 'home';
-        const canStart = !!this.nativePage && WECHAT_ADS.enabled && WECHAT_ADS[key].enabled && !!this.unitId(key);
-        try {
+            if (!unit) return;
+            if (this.active) {
+                if (slot) setVisible(slot, false);
+                return;
+            }
+            const wx = this.wx();
+            if (!wx) return;
+            if (!wx.createCustomAd) {
+                if (!this.warnedMissingCustomAd) {
+                    this.warnedMissingCustomAd = true;
+                    Logger.warn('WechatAds', '当前微信客户端未提供 wx.createCustomAd');
+                }
+                return;
+            }
             const info = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.();
             if (!info) return;
             const { windowWidth: w, windowHeight: h, safeArea } = info;
@@ -257,60 +306,89 @@ export class WechatAds {
                 top: Math.max(0, (safeArea?.top ?? offset) - offset),
                 bottom: Math.min(h, (safeArea?.bottom ?? h + offset) - offset),
             };
-            if (!(safe.right > safe.left && safe.bottom > safe.top)) return;
-            if (!this.native) {
-                if (!canStart || this.active) return;
-                // Request a compact creative on the first page. Some templates ignore width.
+            if (!(safe.right > safe.left && safe.bottom > safe.top)) {
+                if (slot) setVisible(slot, false);
+                return;
+            }
+            if (!slot) {
+                // Some templates ignore the requested width.
                 const width = Math.min(safe.right - safe.left, Math.min(w, h * 750 / 1334) * 0.49);
-                const ad = wx.createCustomAd({ adUnitId: this.unitId(key), adIntervals: 60,
+                const ad = wx.createCustomAd({ adUnitId: unit, adIntervals: 60,
                     style: { left: safe.left, top: safe.top, width } });
-                this.nativeRequestedWidth = width;
-                this.native = ad;
-                ad.onError(err => Logger.warn('WechatAds', 'custom', err));
-                ad.onResize?.(size => {
-                    if (!(size.width > 0 && size.height > 0)) return;
-                    this.nativeSize = { width: size.width, height: size.height };
-                    this.refreshNative();
-                });
-                ad.onLoad(() => { this.nativeLoaded = true; this.refreshNative(); });
-            }
-            const ad = this.native;
-            if (!this.nativeLoaded || (!this.nativePresented && (!canStart || this.active))) return;
-            // Only some templates report onResize or real dimensions. Use the compact slot
-            // proportions until the SDK supplies a measurement, including after the first show.
-            const size = this.nativeSize ?? (ad.style.realWidth > 0 && ad.style.realHeight > 0
-                ? { width: ad.style.realWidth, height: ad.style.realHeight }
-                : { width: this.nativeRequestedWidth, height: Math.ceil(this.nativeRequestedWidth * 48 / 182) });
-            const previous = this.nativePresented ? {
-                left: ad.style.left, top: ad.style.top, right: ad.style.left + size.width, bottom: ad.style.top + size.height,
-            } : null;
-            const point = this.position({ window: { width: w, height: h }, safe, size, previous });
-            if (!point && previous) {
-                const details = [this.nativePage, w, h, safe.left, safe.top, safe.right, safe.bottom, size.width, size.height].join(',');
-                if (details !== this.nativeLayoutWarning) Logger.warn('WechatAds', '已显示的模板没有合适的新位置（页面、窗口、安全区、模板宽高）', details);
-                this.nativeLayoutWarning = details;
-            }
-            if (!point || point.left < safe.left || point.top < safe.top ||
-                point.left + size.width > safe.right + 0.01 || point.top + size.height > safe.bottom + 0.01) return;
-            this.nativeLayoutWarning = '';
-            if (ad.style.left !== point.left) ad.style.left = point.left;
-            if (ad.style.top !== point.top) ad.style.top = point.top;
-            if (!previous) {
-                this.nativePresented = true;
-                const failed = (err: unknown) => {
-                    this.nativePresented = false;
-                    Logger.warn('WechatAds', 'custom.show', err);
+                const loaded = () => {
+                    if (slot !== current) return;
+                    current.loaded = true;
+                    placement.refresh();
                 };
-                try { Promise.resolve(ad.show()).then(() => this.refreshNative(), failed); } catch (err) { failed(err); }
+                const resized = (size: Size) => {
+                    if (slot !== current || !(size.width > 0 && size.height > 0)) return;
+                    current.size = size;
+                    placement.refresh();
+                };
+                const failed = (error: unknown) => {
+                    if (slot === current) Logger.warn('WechatAds', page, error);
+                };
+                const current: NativeSlot = {
+                    ad, unit, width, loaded: false, visible: false, changingVisibility: false,
+                    release: () => {
+                        try {
+                            ad.offLoad?.(loaded);
+                            ad.offResize?.(resized);
+                            ad.offError?.(failed);
+                        } finally { ad.destroy(); }
+                    },
+                };
+                slot = current;
+                try {
+                    ad.onError(failed);
+                    ad.onResize?.(resized);
+                    ad.onLoad(loaded);
+                } catch (err) {
+                    release();
+                    throw err;
+                }
+                return;
             }
-        } catch (err) { Logger.warn('WechatAds', 'custom', err); }
+            if (!slot.loaded) return;
+            const style = slot.ad.style;
+            const realWidth = style.realWidth ?? 0;
+            const realHeight = style.realHeight ?? 0;
+            const size = slot.size ?? (realWidth > 0 && realHeight > 0
+                ? { width: realWidth, height: realHeight }
+                : { width: slot.width, height: Math.ceil(slot.width * 48 / 182) });
+            const point = position({ window: { width: w, height: h }, safe, size });
+            if (!point || point.left < safe.left || point.top < safe.top ||
+                point.left + size.width > safe.right + 0.01 || point.top + size.height > safe.bottom + 0.01) {
+                setVisible(slot, false);
+                return;
+            }
+            if (style.left !== point.left) style.left = point.left;
+            if (style.top !== point.top) style.top = point.top;
+            setVisible(slot, true);
+        };
+        const placement: NativeAdPlacement = {
+            refresh: () => {
+                try { refresh(); }
+                catch (err) { Logger.warn('WechatAds', page, err); }
+            },
+            dispose: () => {
+                disposed = true;
+                this.nativePlacements.delete(placement);
+                release();
+            },
+        };
+        this.nativePlacements.add(placement);
+        return placement;
     }
 
-    /** The entry can be torn down while the process and its native surface survive. */
+    private refreshNativePlacements(): void {
+        for (const placement of this.nativePlacements) placement.refresh();
+    }
+
     dispose(): void {
         this.requested.clear();
         this.unitIds = null;
-        this.placeNative(null, null);
+        for (const placement of this.nativePlacements) placement.dispose();
         this.active?.finish?.(false);
         for (const slot of this.slots.values()) slot.release();
     }

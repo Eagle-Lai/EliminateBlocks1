@@ -44,25 +44,26 @@ class FakeCustom {
     loaded?: () => void;
     resized?: (size: { width: number; height: number }) => void;
     shows = 0;
+    hides = 0;
     destroyed = false;
     constructor(readonly style: { left: number; top: number }) {}
     onLoad(cb: () => void) { this.loaded = cb; }
     onError() {}
     onResize(cb: typeof this.resized) { this.resized = cb; }
     show() { this.shows++; }
-    hide() {}
+    hide() { this.hides++; }
     destroy() { this.destroyed = true; }
 }
 
 async function main() {
     let full: FakeFullAd;
     let custom: FakeCustom;
-    let customCount = 0;
+    const created: FakeCustom[] = [];
     const wx = {
         createRewardedVideoAd: () => full = new FakeFullAd(),
         createInterstitialAd: () => full = new FakeFullAd(),
         createBannerAd: () => assert.fail('ordinary banner created'),
-        createCustomAd: opts => { customCount++; return custom = new FakeCustom(opts.style); },
+        createCustomAd: opts => { custom = new FakeCustom(opts.style); created.push(custom); return custom; },
         getWindowInfo: () => ({ windowWidth: 400, windowHeight: 900, safeArea: { left: 4, right: 396, bottom: 878 } }),
     };
     let last = 0;
@@ -71,7 +72,8 @@ async function main() {
     const empty = { home: '', chapterMap: '', interstitial: '', revive: '', bonus: '' };
     ads.applyAdUnits(empty);
     const atBottom = ({ safe, size }) => ({ left: safe.left, top: safe.bottom - size.height });
-    ads.placeNative('home', atBottom);
+    const disabledHome = ads.createNativePlacement('home', atBottom);
+    disabledHome.refresh();
     for (const key of ['interstitial', 'revive', 'bonus'] as const) {
         ads.prepare(key);
         assert.equal(ads.ready(key), false);
@@ -88,15 +90,16 @@ async function main() {
     const desktop = new WechatAds(() => ({ ...wx, createCustomAd(options) {
         Object.assign(desktopStyle, options.style);
         return { style: desktopStyle, onError() {}, onLoad(cb) { onDesktopLoad = cb; },
-            show() { desktopShows++; } };
+            show() { desktopShows++; }, hide() {}, destroy() {} };
     } }), () => {}, () => 0, () => {});
-    desktop.placeNative('home', atBottom);
+    const desktopHome = desktop.createNativePlacement('home', atBottom);
+    desktopHome.refresh();
     assert.equal(desktopShows, 0);
     onDesktopLoad();
     assert.equal(desktopShows, 1);
     assert.ok(desktopStyle.top > 0 && desktopStyle.top < 878);
     Object.assign(desktopStyle, { realWidth: 180, realHeight: 52 });
-    desktop.refreshNative();
+    desktopHome.refresh();
     assert.equal(desktopStyle.top, 826);
     assert.equal(desktopShows, 1);
     desktop.dispose();
@@ -104,21 +107,26 @@ async function main() {
     // Exercise native SDK arguments across live ID changes, even when a video is on screen.
     const units = { home: 'adunit-h', chapterMap: '', interstitial: 'adunit-i', revive: 'adunit-a', bonus: '' };
     const natives: { id: string; ad: FakeFullAd }[] = [];
-    let bannerId = '';
+    const templates: { id: string; ad: FakeCustom }[] = [];
     const native = (opts: { adUnitId: string }) => {
         const ad = new FakeFullAd();
         natives.push({ id: opts.adUnitId, ad });
         return ad;
     };
     const live = new WechatAds(() => ({ ...wx, createRewardedVideoAd: native, createInterstitialAd: native,
-        createCustomAd: opts => { bannerId = opts.adUnitId; return new FakeCustom(opts.style); } }),
+        createCustomAd: opts => {
+            const ad = new FakeCustom(opts.style);
+            templates.push({ id: opts.adUnitId, ad });
+            return ad;
+        } }),
         () => {}, () => 0, () => {});
     live.applyAdUnits(empty);
     live.prepare('interstitial');
     live.prepare('revive');
     live.applyAdUnits(units);
-    live.placeNative('home', atBottom);
-    assert.equal(bannerId, units.home);
+    const liveHome = live.createNativePlacement('home', atBottom);
+    liveHome.refresh();
+    assert.equal(templates[0].id, units.home);
     assert.deepEqual(natives.map(x => x.id), [units.interstitial, units.revive]);
     const first = natives[1].ad;
     await Promise.resolve();
@@ -126,6 +134,7 @@ async function main() {
     const update = { ...units, home: '', interstitial: '', revive: 'adunit-b' };
     live.applyAdUnits(update);
     assert.ok(natives[0].ad.destroyed);
+    assert.ok(templates[0].ad.destroyed);
     assert.equal(first.destroyed, false);
     assert.equal(natives.length, 2);
     first.emitClose({ isEnded: true });
@@ -141,11 +150,17 @@ async function main() {
     first.closed?.({ isEnded: true });
     natives[3].ad.closed?.({ isEnded: false });
     assert.deepEqual(await rewardC, { shown: true, ended: false });
+    live.applyAdUnits({ ...update, home: 'adunit-home-new', chapterMap: 'adunit-map' });
+    assert.equal(templates[1].id, 'adunit-home-new');
+    liveHome.dispose();
+    const liveMap = live.createNativePlacement('chapterMap', atBottom);
+    liveMap.refresh();
+    assert.equal(templates[2].id, 'adunit-map');
     live.dispose();
+    assert.ok(templates.every(template => template.ad.destroyed));
 
     ads.dispose();
     ads.applyAdUnits({ ...units, bonus: units.revive, chapterMap: units.home });
-    ads.placeNative('home', atBottom);
     const ready = async (key: 'revive' | 'bonus' | 'interstitial') => {
         ads.prepare(key);
         await Promise.resolve();
@@ -230,26 +245,42 @@ async function main() {
     full.closed?.();
     await next;
 
+    const home = ads.createNativePlacement('home', atBottom);
+    home.refresh();
     const firstCustom = custom;
-    ads.placeNative('chapterMap', atBottom);
-    ads.placeNative(null, null); // old page has closed, no new page has committed
-    custom.resized?.({ width: 182, height: 48 });
-    custom.loaded?.();
-    assert.equal(custom.shows, 0);
-    ads.placeNative('home', () => null); // measured creative cannot fit
-    assert.equal(custom.shows, 0);
-    ads.placeNative('endless', () => ({ left: 20, top: 790 }));
-    ads.applyAdUnits({ ...units, bonus: units.revive, chapterMap: units.home });
-    custom.loaded?.();
-    assert.deepEqual([custom.style.left, custom.style.top, custom.shows], [20, 790, 1]);
-    ads.placeNative(null, null);
-    ads.placeNative('home', atBottom);
+    home.dispose();
+    assert.ok(firstCustom.destroyed);
+    firstCustom.resized?.({ width: 182, height: 48 });
+    firstCustom.loaded?.();
+    assert.equal(firstCustom.shows, 0);
+
+    let fits = false;
+    const endless = ads.createNativePlacement('endless', () => fits ? { left: 20, top: 790 } : null);
+    endless.refresh();
+    const endlessAd = custom;
+    endlessAd.loaded?.();
+    assert.equal(endlessAd.shows, 0);
+    fits = true;
+    endless.refresh();
+    assert.deepEqual([endlessAd.style.left, endlessAd.style.top, endlessAd.shows], [20, 790, 1]);
+    await Promise.resolve();
+    await ready('bonus');
+    const video = ads.present('bonus');
+    assert.equal(endlessAd.hides, 1);
+    bonus.emitClose({ isEnded: false });
+    await video;
+    assert.equal(endlessAd.shows, 2);
+    endless.dispose();
+
+    const map = ads.createNativePlacement('chapterMap', atBottom);
+    map.refresh();
     custom.resized?.({ width: 182, height: 55 });
+    custom.loaded?.();
     assert.deepEqual([custom.style.left, custom.style.top, custom.shows], [4, 823, 1]);
-    assert.equal(customCount, 1);
-    assert.equal(custom, firstCustom);
-    assert.equal(custom.destroyed, false);
+    assert.deepEqual(created.slice(0, 2), [firstCustom, endlessAd]);
+    assert.equal(created.length, 3);
     ads.dispose();
-    console.log('广告通过：原生单例、延迟加载与尺寸回调、全屏视频、无填充、插屏频控');
+    assert.ok(created.every(ad => ad.destroyed));
+    console.log('广告通过：界面独立原生实例、关闭后的延迟回调、尺寸与广告位更新、全屏视频、无填充、插屏频控');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

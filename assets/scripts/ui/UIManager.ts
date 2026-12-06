@@ -43,6 +43,7 @@ export class UIManager extends Component {
 
     onDestroy(): void {
         this._requests.clear();
+        for (const { view } of this._open) view.releaseNativeAd();
         const opacity = this._touchRipple?.isValid ? this._touchRipple.getComponent(UIOpacity) : null;
         if (opacity) Tween.stopAllByTarget(opacity);
         if (UIManager.instance === this) UIManager.instance = null;
@@ -200,6 +201,7 @@ export class UIManager extends Component {
             const item = this._open[i];
             if (item.key !== key) continue;
             this._open.splice(i, 1);
+            item.view.releaseNativeAd();
             try {
                 item.view.onClose();
             } catch (err) {

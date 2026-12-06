@@ -115,7 +115,7 @@ async function main() {
         entry._layout = LayoutAdapter.compute(750, 1688, insets.top, insets.bottom, titleOffset);
         assert.equal(entry._layout.headerCenterY, base.headerCenterY);
         assert.equal(entry._layout.cardsCenterY, base.cardsCenterY - titleOffset);
-        entry._gameAdInset = 220;
+        entry._gameAdReserve = 220;
         assert.equal(entry._gameLayout().titleOffset, titleOffset);
         assert.ok(entry._gameLayout().boardH < entry._layout.boardH);
         assert.deepEqual(platform.getSafeInsets(750, 1334), { top: 0, bottom: 0, capsuleBottom: 0 });
@@ -677,7 +677,7 @@ async function main() {
     let homes = 0;
     racing._openHome = async () => { homes++; racing._route++; };
     const newGames = [];
-    const gameView = { onOpen() {}, onClose() {} };
+    const gameView = { onOpen() {}, onClose() {}, releaseNativeAd() { this.nativeAd?.dispose(); this.nativeAd = null; } };
     const prefab = {
         setParent() {}, setPosition() {}, setSiblingIndex() {}, destroy() {},
         getComponent(type) {

@@ -5,6 +5,7 @@
 import { _decorator, Component, Widget } from 'cc';
 import { Logger } from '../utils/Logger';
 import type { UILayer } from '../config/UIPrefabs';
+import type { NativeAdPlacement } from '../service/WechatAds';
 
 const { ccclass } = _decorator;
 
@@ -16,6 +17,12 @@ export class UIView extends Component {
     /** 由 UIManager 注入 */
     key = '';
     layer: UILayer = 'panel';
+    nativeAd: NativeAdPlacement | null = null;
+
+    releaseNativeAd(): void {
+        this.nativeAd?.dispose();
+        this.nativeAd = null;
+    }
 
     onOpen(_data?: unknown): void {
         /* 子类覆写 */
