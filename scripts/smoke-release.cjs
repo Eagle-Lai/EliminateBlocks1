@@ -105,6 +105,7 @@ window.__sm = (() => {
         const errors = [];
         const fails = [];
         const passes = [];
+        const timings = {};
         page.on('console', (m) => {
             const t = m.text();
             if (/favicon|404 \(File not found\)|Failed to load resource/.test(t)) return;
@@ -159,13 +160,24 @@ window.__sm = (() => {
             await page.evaluate(HELPERS);
             check('启动进入首页', (await stack()).includes('panel:home'));
             await sleep(500);
+            timings.homeFromNavigationMs = await page.evaluate(() => Math.round(performance.now()));
             await inside('首页', ['Home/GameTitle', 'Home/Btn_Endless', 'Home/Btn_Levels', 'Home/Btn_Daily', 'Home/Btn_Settings', 'Home/BestTag', 'Home/CoinTag', 'Home/Hint']);
             await shot('01-home');
 
             // ── 无尽 ──
+            const entryAt = await page.evaluate(() => performance.now());
             await tap('Home/Btn_Endless', 1600);
-            await tap('TouchTutorial/Skip');
+            const practice = await rect('HUD/Btn_PracticeSkip');
+            check('首次进入有首消练习和跳过入口', !!practice);
+            if (vp.name === '750x1334') {
+                await tap('Pad/Btn_Drop', 1400);
+                check('玩家直落取得首消', await ev("JSON.parse(exportGameMetrics()).events.some(e => e.name === 'first_clear_result' && e.fields.completed)"));
+            } else {
+                await tap('HUD/Btn_PracticeSkip');
+                check('跳过后进入所选模式', !!(await waitFor(async () => !(await rect('HUD/Btn_PracticeSkip')), 5000)));
+            }
             check('无尽开局 playing', (await waitFor(async () => (await state()).state === 'playing', 5000)));
+            timings.firstRouteWithPracticeMs = Math.round(await page.evaluate(() => performance.now()) - entryAt);
             await inside('局内', ['HUD/Btn_Pause', 'HUD/Btn_Restart', 'HUD/ScoreCard', 'HUD/NextCard', 'HUD/Btn_Help', 'Pad/Btn_Drop', 'SugarRail/Btn_Burst', 'BoardHost/Frame']);
             const board = await rect('BoardHost/Frame');
             const x = board.x + board.w / 2;
@@ -255,6 +267,35 @@ window.__sm = (() => {
                 if ((await state()).state === 'mutationIntro') await tap('MutationIntro/Card/Btn_Skip', 800);
                 await inside('关卡局内 HUD', ['HUD/GoalCard', 'HUD/Btn_Pause']);
                 await shot('06-level');
+                if (vp.name === '750x1334') {
+                    const twoStars = require('./gen-content/level-star-witnesses.json')[1][2];
+                    for (const [rotation, col] of twoStars.moves) {
+                        await page.evaluate(({ rotation, col }) => {
+                            const view = cc.js.getClassByName('UIManager').instance.get('gameScreen');
+                            const ctrl = view.node.getComponent(cc.js.getClassByName('GameController'));
+                            for (let i = 0; i < rotation; i++) ctrl.rotate();
+                            while (ctrl._piece.x !== col && ctrl.tryMove(Math.sign(col - ctrl._piece.x), 0)) {}
+                        }, { rotation, col });
+                        await tap('Pad/Btn_Drop', 520);
+                        await waitFor(async () => ['playing', 'over'].includes((await state()).state));
+                    }
+                    const result = await waitFor(async () => (await stack()).includes('popup:dialog'));
+                    check('二星结算显示距三星分差', result &&
+                        (await ev("__sm.label('Dialog/Card/Btn_RetryLevel/Label')")) === '再试一次' &&
+                        await page.evaluate(() => cc.js.getClassByName('UIManager').instance.get('dialog')
+                            .subtitleLabel.string.includes('距下一星')));
+                    await page.waitForFunction(() => {
+                        const view = cc.js.getClassByName('UIManager').instance.get('dialog');
+                        return view?.retryBtn?.interactable && Date.now() - view._openedAt >= 300;
+                    }, { timeout: 3500 });
+                    await shot('06b-level-stars');
+                    await tap('Dialog/Card/Btn_RetryLevel', 850);
+                    check('追星再试用同关种子', await waitFor(() => page.evaluate(() => {
+                        const view = cc.js.getClassByName('UIManager').instance.get('gameScreen');
+                        const ctrl = view?.node.getComponent(cc.js.getClassByName('GameController'));
+                        return ctrl?._config.seed === 7919 && ctrl._run.lockCount === 0 && ctrl._fsm.state === 'playing';
+                    })));
+                }
                 check('关卡 → 暂停 → 首页', await toHomeFromGame());
             }
 
@@ -266,17 +307,22 @@ window.__sm = (() => {
                 const v = cc.js.getClassByName('UIManager').instance.get('dailyPanel');
                 const cells = v.calendar.children;
                 const selected = cells.filter(n => n.getChildByName('Selected').active);
-                return { day: v.selectedDay, today: v._today, node: selected.map(n => n.name).join(','),
+                return { day: v.selectedDay, today: v._today.getDate(), node: selected.map(n => n.name).join(','),
                     goal: v.goalLabel.string, status: v.statusLabel.string, count: cells.length };
             })()`);
             const initial = await selection();
             const dayOfMonth = Number(initial.node.replace('Day_', ''));
-            check('初始金框落在今天', initial.day === initial.today && dayOfMonth >= 1);
+            check('初始金框落在今天', dayOfMonth === initial.today);
+            await tap('DailyPanel/Btn_PreviousMonth', 350);
+            const previous = await selection();
+            check('上个月打开历史首日', previous.node === 'Day_1' && previous.day !== initial.day);
+            await tap('DailyPanel/Btn_Today', 350);
+            check('返回今天恢复选择', (await selection()).day === initial.day);
             let expectedDay = initial.day;
             if (dayOfMonth > 1) {
                 await tap('DailyPanel/Calendar/Day_1', 250);
                 const picked = await selection();
-                expectedDay = initial.today - dayOfMonth + 1;
+                expectedDay = initial.day - dayOfMonth + 1;
                 check('切换日期后只有一处金框', picked.day === expectedDay && picked.node === 'Day_1');
                 check('日期与难度中文显示', picked.status.includes('月 1 日') && !/[A-Za-z]/.test(picked.status));
                 const other = Math.min(2, dayOfMonth);
@@ -313,21 +359,79 @@ window.__sm = (() => {
             const after = await ev(`__sm.label('Settings/Card/Btn_Mute/Label')`);
             check('音效开关文案切换', before !== after, `${before} → ${after}`);
             await tap('Settings/Card/Btn_Mute', 500);
+            await tap('Settings/Card/Btn_LowMotion', 300);
+            await tap('Settings/Card/Btn_Contrast', 300);
+            check('辅助开关保存', await page.evaluate(() =>
+                localStorage.getItem('tm.settings.lowMotion') === 'true' && localStorage.getItem('tm.settings.highContrast') === 'true'));
             await shot('08-settings');
             await tap('Settings/Card/Btn_Back', 700);
             check('设置关闭', !(await stack()).includes('popup:settings'));
 
             check('有历史对局时首页也不显示回放入口', !(await ev("__sm.active('Home/Btn_Replay')")));
 
+            if (vp.name === '750x1334') {
+                await tap('Home/Btn_Weekly', 500);
+                check('周挑战说明弹窗', (await stack()).includes('popup:dialog'));
+                await tap('Dialog/Card/Btn_Primary', 900);
+                check('周挑战开局', await waitFor(async () => (await state()).state === 'playing', 6000));
+                await tap('Pad/Btn_Drop', 720);
+                const accessibility = await page.evaluate(() => {
+                    const ui = cc.js.getClassByName('UIManager').instance;
+                    const view = ui.get('gameScreen');
+                    const label = cc.js.getClassByName('cc.Label');
+                    return {
+                        symbols: view.node.getComponentsInChildren(label).filter(component =>
+                            component.node.name === 'ColorSymbol' && component.node.activeInHierarchy).length,
+                        light: view.pavilionLight?.node.active,
+                    };
+                });
+                check('高对比符号和低动效在棋盘生效', accessibility.symbols > 4 && accessibility.light === false);
+                await page.evaluate(() => { document.querySelector('#GameCanvas').style.filter = 'grayscale(1)'; });
+                await page.screenshot({ path: path.join(OUT, '750x1334-09-weekly-grayscale.png') });
+                await page.evaluate(() => { document.querySelector('#GameCanvas').style.filter = ''; });
+                for (let lock = 0; lock < 30 && (await state()).state !== 'over'; lock++) await tap('Pad/Btn_Drop', 390);
+                check('周挑战本地结算', (await state()).state === 'over' &&
+                    (await ev("__sm.label('Dialog/Card/Btn_Primary/Label')")) === '再试一次');
+                await tap('Dialog/Card/Btn_Primary', 500);
+                check('周挑战可以同种子重玩', (await state()).state === 'playing' && (await state()).score === 0);
+                await toHomeFromGame();
+
+                const board = () => page.evaluate(() => {
+                    const view = cc.js.getClassByName('UIManager').instance.get('leaderboard');
+                    return view && { name: view.names[0].string, mine: view.mine.string };
+                });
+                await page.evaluate(() => {
+                    localStorage.setItem('tm.rank.endless.best', '235');
+                    window.rankRead = false;
+                    window.rankSync = false;
+                    window.wx = { cloud: { init() {}, async callFunction({ data }) {
+                        if (data.action === 'submit') return { result: { accepted: window.rankSync } };
+                        if (!window.rankRead) throw new Error('simulated timeout');
+                        return { result: { top: [{ rank: 1, name: '糖霜玩家', score: 300, isMe: false }], me: null } };
+                    } } };
+                });
+                await tap('Home/Btn_Leaderboard', 500);
+                check('榜单读取失败可重试', (await board())?.mine.includes('暂时无法读取'));
+                await page.evaluate(() => { window.rankRead = true; });
+                await tap('Leaderboard/Card/Btn_Refresh', 500);
+                const loaded = await board();
+                check('补传失败仍显示前五与本地待同步', loaded?.name === '糖霜玩家' && loaded.mine.includes('成绩待同步'));
+                await tap('Leaderboard/Card/Btn_Back', 500);
+                await page.evaluate(() => { delete window.wx; });
+            }
+
             // ── 弹窗兜底渲染（局外打开）──
             await ev(`__sm.open('toast')`);
             await sleep(200);
             check('无页面错误', errors.length === 0, errors.slice(0, 3).join(' | '));
+            if (await page.evaluate(() => typeof exportGameMetrics === 'function')) {
+                fs.writeFileSync(path.join(OUT, vp.name + '-metrics.json'), await page.evaluate(() => exportGameMetrics()));
+            }
         } catch (err) {
             fails.push('异常中断 ✗ ' + String(err).slice(0, 200));
         }
         totalFail += fails.length;
-        report.push({ vp: vp.name, pass: passes.length, fail: fails, errors: errors.slice(0, 5) });
+        report.push({ vp: vp.name, pass: passes.length, fail: fails, errors: errors.slice(0, 5), timings });
         console.log(`\n[${vp.name}] 通过 ${passes.length} 项，失败 ${fails.length} 项`);
         for (const f of fails) console.log('   ✗ ' + f);
         await context.close();

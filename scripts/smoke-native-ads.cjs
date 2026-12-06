@@ -11,17 +11,26 @@ const ids = JSON.parse(fs.readFileSync('docs/wechat-ad-config.json')).adUnits;
 function mockWechat(delay) {
     const calls = window.calls = { create: [], show: 0, hide: 0, destroy: 0, load: 0, touches: 0,
         listeners: [], interstitial: [], rewarded: [] };
+    window.deliveries = [];
     const info = () => ({ windowWidth: innerWidth, windowHeight: innerHeight,
         screenWidth: innerWidth, screenHeight: innerHeight,
         safeArea: { left: 0, right: innerWidth, top: 0, bottom: innerHeight - (window.mockInset ?? (innerHeight > 700 ? 24 : 0)) } });
-    const full = () => ({ load: async () => {}, onLoad() {}, onClose() {}, onError() {},
-        offLoad() {}, offError() {}, offClose() {}, destroy() {}, show: () => Promise.reject(Error('no fill')) });
+    const full = rewarded => {
+        let close;
+        return { load: async () => {}, onLoad() {}, onClose(cb) { close = cb; }, onError() {},
+            offLoad() {}, offError() {}, offClose() {}, destroy() {}, show() {
+                if (!rewarded || !window.allowReward) return Promise.reject(Error('no fill'));
+                window.closeReward = isEnded => { window.closeReward = null; close({ isEnded }); };
+                return Promise.resolve();
+            } };
+    };
     window.wx = { getSystemInfoSync: info, getWindowInfo: info,
         onWindowResize(cb) { window.notifyWindowResize = cb; }, offWindowResize() {},
         createInterstitialAd({adUnitId}) { calls.interstitial.push(adUnitId); return full(); },
-        createRewardedVideoAd({adUnitId}) { calls.rewarded.push(adUnitId); return full(); },
+        createRewardedVideoAd({adUnitId}) { calls.rewarded.push(adUnitId); return full(true); },
         createBannerAd() { throw Error('Unexpected ordinary banner'); },
         createCustomAd(opts) {
+            if (document.querySelector('#mock-custom-ad')) throw Error('Previous screen still owns a native ad');
             calls.create.push(opts.adUnitId);
             const el = document.createElement('div');
             el.id = 'mock-custom-ad';
@@ -34,14 +43,17 @@ function mockWechat(delay) {
             const ad = window.mockAd = { style,
                 onLoad(cb) { loaded = cb; calls.listeners.push('load'); },
                 onResize(cb) { resized = cb; calls.listeners.push('resize'); },
-                onError() { calls.listeners.push('error'); }, hide() { calls.hide++; }, destroy() { calls.destroy++; },
+                onError() { calls.listeners.push('error'); },
+                hide() { calls.hide++; el.style.display = 'none'; },
+                destroy() { calls.destroy++; el.remove(); },
                 load() { calls.load++; }, show() { calls.show++; el.style.display = 'flex'; return Promise.resolve(); },
             };
-            window.resizeCreative = (width,height) => {
+            const resizeCreative = window.resizeCreative = (width,height) => {
                 el.style.width = width + 'px'; el.style.height = height + 'px'; resized({width,height});
             };
-            window.deliverAd = () => { window.resizeCreative(182,48); loaded(); };
-            if (!delay) setTimeout(window.deliverAd, 25);
+            const deliver = () => { resizeCreative(182,48); loaded(); };
+            window.deliveries.push(deliver);
+            if (!delay) setTimeout(deliver, 25);
             return ad;
         }
     };
@@ -78,6 +90,11 @@ async function session(browser, delayed) {
     };
     const screen = name => page.waitForFunction(n => entry._adScreen === n, {}, name);
     const state = s => page.waitForFunction(s => ui.get('gameScreen') && gameCtrl()._fsm.state === s, {}, s);
+    const visibleAd = () => page.waitForFunction(() => document.querySelector('#mock-custom-ad')?.style.display === 'flex');
+    const deliverCurrent = async () => {
+        if (delayed) await page.evaluate(() => deliveries.at(-1)());
+        await visibleAd();
+    };
     const checkBottom = async isMap => {
         const box = await page.evaluate(map => {
             const control = bounds(map ? ui.get('chapterMap').levelGrid.children.at(-1) : ui.get('home').dailyBtn.node);
@@ -96,7 +113,12 @@ async function session(browser, delayed) {
         }
     };
     if (delayed) {
-        await page.evaluate(async () => { await Promise.all([entry._openChapter(1),entry._openHome(),entry._startEndless()]); deliverAd(); });
+        await page.evaluate(async () => {
+            const lateHome = deliveries[0];
+            await Promise.all([entry._openChapter(1),entry._openHome(),entry._startEndless()]);
+            lateHome();
+        });
+        assert.equal(await page.evaluate(() => calls.show), 0);
     } else {
         await page.waitForFunction(() => calls.show === 1);
         await checkBottom(false);
@@ -114,34 +136,43 @@ async function session(browser, delayed) {
         }
         await tap("ui.get('home').levelsBtn.node");
         await screen('chapterMap');
+        await visibleAd();
         await shot('chapter-map');
         await checkBottom(true);
         await tap("ui.get('chapterMap').backBtn.node");
         await screen('home');
+        await visibleAd();
         await viewport(375,667);
         await page.waitForFunction(() => entry._layout.height === 1334);
         await tap("ui.get('home').endlessBtn.node");
     }
     await screen('endless');
-    await state('tutorial');
-    await tap("ui.get('gameScreen').tutorialHost.getChildByName('Skip')");
+    await deliverCurrent();
     await state('playing');
-    const checkSide = () => page.evaluate(() => {
+    await tap("ui.get('gameScreen').hud.practiceSkip.node");
+    await state('playing');
+    const gameAdPosition = () => page.evaluate(() => {
         const btn = bounds(gameCtrl()._view.pad.dropBtn.node);
         const board = bounds(gameCtrl()._view.board.frame.node);
         const r = document.querySelector('#mock-custom-ad').getBoundingClientRect();
         return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,boardBottom:board.y+board.h/2,
-            dropLeft:btn.x-btn.w/2,centerDelta:Math.abs((r.top+r.bottom)/2-btn.y)};
+            dropLeft:btn.x-btn.w/2,dropBottom:btn.y+btn.h/2,centerDelta:Math.abs((r.top+r.bottom)/2-btn.y),
+            boardX:board.x,boardY:board.y};
     });
-    const pos = await checkSide();
-    assert.ok(pos.top >= pos.boardBottom && pos.right < pos.dropLeft && pos.centerDelta < 5, JSON.stringify(pos));
+    const checkGameAd = pos => {
+        assert.ok(pos.top >= pos.boardBottom, JSON.stringify(pos));
+        if (pos.right < pos.dropLeft) assert.ok(pos.centerDelta < 5, JSON.stringify(pos));
+        else assert.ok(pos.top > pos.dropBottom, JSON.stringify(pos));
+    };
+    const pos = await gameAdPosition();
+    checkGameAd(pos);
     await shot('endless');
     const pose = () => page.evaluate(() => { const g=gameCtrl(); return [g._piece.x,g._piece.y,g._piece.rotation]; });
     const initial = await pose();
     await page.touchscreen.tap(pos.left+20,pos.top+20);
     assert.equal((await pose())[2], initial[2]);
     assert.equal(await page.evaluate(() => calls.touches),1);
-    const x=pos.left+65, y=pos.top-45;
+    const x=pos.boardX, y=pos.boardY;
     const finger = await page.touchscreen.touchStart(x,y); await finger.move(x+42,y); await finger.end();
     assert.ok((await pose())[0] > initial[0]);
     await page.touchscreen.tap(x,y); assert.notEqual((await pose())[2],initial[2]);
@@ -172,23 +203,70 @@ async function session(browser, delayed) {
     await page.evaluate(async () => {
         for (let i=0;i<4;i++) await Promise.all([entry._openChapter(1),entry._openHome()]);
         await entry._startEndless();
-        resizeCreative(320,68);
     });
-    const wide = await page.evaluate(() => {
-        const btn=bounds(gameCtrl()._view.pad.dropBtn.node);
-        return {buttonBottom:btn.y+btn.h/2, adTop:mockAd.style.top};
-    });
-    assert.ok(wide.buttonBottom < wide.adTop, JSON.stringify(wide));
+    await deliverCurrent();
+    await state('playing');
+    const geometry = () => page.evaluate(() => [
+        bounds(gameCtrl()._view.pad.dropBtn.node), bounds(gameCtrl()._view.board.frame.node)
+    ]);
+    const original = await geometry();
+    await page.evaluate(() => resizeCreative(320,48));
+    await visibleAd();
+    const wide = await gameAdPosition();
+    checkGameAd(wide);
+    assert.deepEqual(await geometry(), original);
+    await page.evaluate(() => resizeCreative(320,160));
+    await page.waitForFunction(() => document.querySelector('#mock-custom-ad')?.style.display === 'none');
+    assert.deepEqual(await geometry(), original);
     await page.evaluate(() => resizeCreative(182,48));
-    const compact = await checkSide();
-    assert.ok(compact.right < compact.dropLeft && compact.top >= compact.boardBottom && compact.centerDelta < 5);
+    await visibleAd();
+    checkGameAd(await gameAdPosition());
+    assert.deepEqual(await geometry(), original);
     await page.evaluate(() => entry._startLevel(1));
-    await page.waitForFunction(() => calls.rewarded.length >= 2);
+    await screen('level');
+    await deliverCurrent();
+    for (const mode of ['level', 'daily']) {
+        if (mode === 'daily') {
+            await page.evaluate(() => entry._openDaily());
+            await screen('dailyPanel');
+            await deliverCurrent();
+            await page.evaluate(() => entry._startDaily(2));
+            await screen('daily');
+            await deliverCurrent();
+        }
+        const coins = await page.evaluate(() => {
+            window.allowReward = true;
+            gameCtrl()._fail('步数用尽');
+            return entry._coins();
+        });
+        await page.waitForFunction(() => ui.get('dialog')?.rewardBtn.node.active);
+        await wait(350);
+        await tap("ui.get('dialog').rewardBtn.node");
+        await page.waitForFunction(() => !!window.closeReward &&
+            document.querySelector('#mock-custom-ad')?.style.display === 'none');
+        await page.evaluate(() => closeReward(false));
+        await visibleAd();
+        assert.equal(await page.evaluate(() => entry._coins()), coins);
+        await page.waitForFunction(() => {
+            const reward = ui.get('dialog').rewardBtn;
+            return reward.node.active && reward.interactable && Date.now() - reward._lastClickAt > 120;
+        });
+        await tap("ui.get('dialog').rewardBtn.node");
+        await page.waitForFunction(() => !!window.closeReward);
+        await page.evaluate(() => closeReward(true));
+        await page.waitForFunction(target => entry._coins() === target, {}, coins + 5);
+        assert.ok(await page.evaluate(() => !ui.get('dialog').rewardBtn.interactable));
+        await tap("ui.get('dialog').rewardBtn.node");
+        assert.equal(await page.evaluate(() => window.closeReward), null);
+    }
     const trace = await page.evaluate(() => calls);
-    assert.deepEqual(trace.create,[ids.home]);
+    assert.ok(trace.create.length >= 6);
+    assert.equal(trace.create.length, trace.destroy + 1);
+    assert.equal(trace.create[0], ids.home);
+    if (!delayed) assert.equal(trace.create[1], ids.chapterMap);
     assert.equal(trace.rewarded.at(-1),ids.bonus);
-    assert.deepEqual([trace.show,trace.hide,trace.destroy,trace.load],[1,0,0,0]);
-    assert.deepEqual(trace.listeners.sort(),['error','load','resize']);
+    assert.equal(trace.load, 0);
+    assert.equal(trace.listeners.length, trace.create.length * 3);
     assert.ok(trace.rewarded.includes(ids.revive) && trace.rewarded.includes(ids.bonus) && trace.interstitial.includes(ids.interstitial));
     assert.deepEqual(errors,[]);
     console.log(delayed?'delayed SDK callback':'navigation',JSON.stringify({trace,pos,wide}));

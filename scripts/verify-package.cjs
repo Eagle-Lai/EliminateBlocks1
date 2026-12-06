@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const argDir = process.argv[2];
-const candidates = fs.readdirSync(path.join(ROOT, 'build'))
+const candidates = argDir || !fs.existsSync(path.join(ROOT, 'build')) ? [] : fs.readdirSync(path.join(ROOT, 'build'))
     .filter((n) => n.startsWith('web-mobile'))
     .map((n) => path.join(ROOT, 'build', n))
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
@@ -12,8 +12,9 @@ const BUILD = argDir ? path.resolve(argDir) : (candidates[0] || path.join(ROOT, 
 const MAIN_LIMIT = 3.9 * 1024 * 1024;
 const TOTAL_BUDGET = 10.5 * 1024 * 1024;
 
-if (!fs.existsSync(BUILD)) {
-    console.error('[verify-package] 缺少 build/web-mobile，请先构建');
+if (!['index.html', 'index.js', 'application.js', 'assets/main', 'src'].every(name => fs.existsSync(path.join(BUILD, name))) ||
+    fs.existsSync(path.join(BUILD, 'game.json'))) {
+    console.error('[verify-package] 无效的 Web Mobile 构建目录：' + BUILD);
     process.exit(1);
 }
 const size = (p) => {

@@ -119,7 +119,17 @@ docs/                              # 玩法规格与实现提示词
 
 ---
 
-## 7. 自测结果
+## 7. 本次产物的发布验证
+
+```powershell
+npm run verify:release -- --web "D:\发布产物\web-mobile" --wechat "D:\发布产物\wechatgame" --report "D:\发布产物\release.json"
+```
+
+命令使用指定的两份构建，记录工程门槛、总包参考预算、分包体积及 Web 截图。遇到硬检查失败时返回非零退出码，并写入已完成阶段的报告。Web 浏览器由命令启动，使用本机 Chrome 或 `CHROME_PATH` 指定的可执行文件。两端主包门槛为 3.9 MiB，微信单分包门槛为 4 MiB，10.5 MiB 总包预算用于观察变化。
+
+本次玩法、构建和重测记录见[项目优化验收](docs/project-optimization-acceptance.md)。维护周挑战共享规则后运行 `npm run build:weekly-rules`，将更新后的云函数代码和本地控制器一起验证。
+
+### 历史自测记录
 
 **已验证**
 

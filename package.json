@@ -34,6 +34,7 @@
     "verify:package": "node scripts/verify-package.cjs",
     "verify:all": "node scripts/verify-all.cjs",
     "build:weekly-rules": "node scripts/build-weekly-rules.cjs",
+    "verify:release": "node scripts/verify-release.cjs",
     "shot:screens": "node scripts/shot-screens.cjs",
     "smoke:ui": "node scripts/smoke-ui.cjs",
     "smoke:modes": "node scripts/smoke-modes.cjs",

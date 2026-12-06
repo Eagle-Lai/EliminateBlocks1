@@ -17,6 +17,7 @@ import copy
 import glob
 import json
 import os
+import math
 import random
 import string
 
@@ -63,7 +64,7 @@ ROLE_BY_RGB = {
     (84, 60, 170): "primary",
 }
 
-LIGHT_FRAMES = {"panel_popup", "btn_ghost"}
+LIGHT_FRAMES = {"panel_popup", "btn_ghost", "hud_plate", "arena_action"}
 DARK_FRAMES = {
     "panel_card", "panel_strip", "mask", "btn_primary", "btn_secondary", "btn_icon", "btn_close",
     "bar_track", "bar_fill", "board_tray",
@@ -276,7 +277,11 @@ class Prefab:
     def add_label(self, nid, text, size, color, bold=True):
         idx = self.comp_index(nid, "cc.Label")
         if idx is None:
-            lb = copy.deepcopy(self._template("cc.Label"))
+            template = self._template("cc.Label")
+            if template is None:
+                with open(os.path.join(PREFABS, "game", "HUD.prefab"), encoding="utf-8") as source:
+                    template = next(item for item in json.load(source) if item.get("__type__") == "cc.Label")
+            lb = copy.deepcopy(template)
             lb["node"] = {"__id__": nid}
             lb["_id"] = rid()
             self.data.append(lb)
@@ -772,7 +777,7 @@ def illustrated_layout(pf, name):
         if name != "Pad.prefab":
             pre = "HUD/" if name == "GameScreen.prefab" else ""
             host = pf.find(pre.rstrip("/"))
-            _, art = picture(pf, host, "ModeArt", "scene_5", 270, 62, -214, 43, (115, 126, 158, 255))
+            _, art = picture(pf, host, "ModeArt", "hud_plate", 270, 62, -214, 43, sliced=True)
             view_binding(pf, host, "brandLabel")["artwork"] = {"__id__": art}
             pos(pf, pre + "Brand", -222, 56)
             pos(pf, pre + "Title", -222, 28)
@@ -784,7 +789,6 @@ def illustrated_layout(pf, name):
             pos(pf, pre + "Btn_Drop", 202, 0)
             size(pf, pre + "Btn_Drop", 238, 106)
         if name == "GameScreen.prefab":
-            glimmers(pf, [(-357, 350, 27), (343, 217, 26), (-354, -309, 21), (350, -388, 32)])
             lab(pf, "Banner/Panel/Text", text="连锁 ×2")
     elif name == "MutationIntro.prefab":
         picture(pf, pf.find("Card"), "Panorama", "scene_1", 500, 143, 0, 102, (174, 190, 219, 255))
@@ -1057,7 +1061,6 @@ def screen_vfx(pf, name):
         pf.set_active(rays, False)
         pf.set_active(fountains, False)
     elif name == "GameScreen.prefab":
-        light_plane(pf, root, "ArenaSky", "constellation", 800, 216, 0, 440, 145, 1)
         light_plane(pf, pf.find("Pad"), "ControlCurrent", "silk", 742, 132, 0, -40, 144)
     elif name == "BurstFx.prefab":
         node = crystal_emitter(pf, root, "CrystalShards", "star", 0, 0, count=12, rate=180,
@@ -1085,11 +1088,9 @@ def screen_vfx(pf, name):
 
 def ambient_vfx(pf, name):
     root = pf.root()
-    if name in ("Home.prefab", "GameScreen.prefab"):
-        in_game = name == "GameScreen.prefab"
+    if name == "Home.prefab":
         for i, (x, y, blue) in enumerate([(-328, 24, 255), (328, -32, 174)]):
-            node = light_plane(pf, root, f"SodaBubbles_{i}", "soda", 143, 1236,
-                               x, y, 143 if in_game else 185, 1 if in_game else 2)
+            node = light_plane(pf, root, f"SodaBubbles_{i}", "soda", 143, 1236, x, y, 185, 2)
             pf.comp(node, "cc.Sprite")["_color"]["b"] = blue
     elif name == "ChapterMap.prefab":
         swarm, _ = pf.add_node(root, "CrystalButterflies", 0, 0, index=4)
@@ -1194,7 +1195,6 @@ def live_accents(pf, name):
             light(trim, f"Rail_{i}", "glass-rail", 632, 18, 0, y, 216, i)
         bind_node(pf, board, "gridRoot", "rimTrim", trim)
     if name == "GameScreen.prefab":
-        light(root, "ArenaCrystals", "crystal-drift", 782, 244, 0, -570, 173, 1)
         light(pf.find("Pad"), "ControlRail", "glass-rail", 704, 24, 0, -57, 232)
     if name in ("GameScreen.prefab", "HUD.prefab"):
         prefix = "HUD/" if name == "GameScreen.prefab" else ""
@@ -1336,7 +1336,6 @@ def violet_stage_layout(pf, name):
         pulse = light_plane(pf, root, "ArenaPulse", "violet-vortex", 780, 1180, 0, 0, 0, idx + 1)
         pf.set_active(pulse, False)
         bind_node(pf, root, "boardHost", "arenaPulse", pf.comp_index(pulse, "cc.Sprite"))
-        pf.set_active(pf.find("ArenaSky"), False)
     elif name == "Dialog.prefab":
         curtain = light_plane(pf, root, "ResultVortex", "violet-vortex", 940, 1090, 0, 34, 234,
                               pf.children(root).index(pf.find("Card")))
@@ -1646,26 +1645,296 @@ def park_signs_and_board(pf, name):
         motif(pf.find("NextLevel"), "BoardwalkWheel", "wheel", 58, 58, 38, 33)
     if screen in {"Board", "GameScreen"}:
         board = pf.root() if screen == "Board" else pf.find("BoardHost")
-        grid = pf.find("GridRoot" if screen == "Board" else "BoardHost/GridRoot")
-        node = motif(board, "Midway", "midway", 620, 992, alpha=125, index=pf.children(board).index(grid)+1)
+        tray = pf.find("Tray" if screen == "Board" else "BoardHost/Tray")
+        index = pf.children(board).index(tray) + 1
+        node = motif(board, "Midway", "midway", 600, 960, alpha=128, index=index)
+        prefix = "" if screen == "Board" else "BoardHost/"
+        for i in range(2):
+            current = pf.comp(pf.find(f"{prefix}RimCurrents/Edge_{i}"), "cc.Sprite")
+            trim = pf.comp(pf.find(f"{prefix}RimTrim/Rail_{i}"), "cc.Sprite")
+            pf.set_color(current, (160, 229, 203, 104))
+            pf.set_color(trim, (255, 223, 154, 110))
+        children = pf.node(board)["_children"]
+        trail = pf.find("DropTrail" if screen == "Board" else "BoardHost/DropTrail")
+        for offset, layer in enumerate((node, trail), start=1):
+            ref = {"__id__": layer}
+            index = pf.children(board).index(tray) + offset
+            if children[index] != ref:
+                children.remove(ref)
+                children.insert(pf.children(board).index(tray) + offset, ref)
+                pf.hits += 1
         view_binding(pf, board, "gridRoot")["midway"] = {"__id__": pf.comp_index(node, "cc.UITransform")}
+        shards = pf.find(prefix + "ShardLayer")
+        piece_layer = pf.find(prefix + "PieceLayer")
+        if pf.children(board).index(shards) > pf.children(board).index(piece_layer):
+            ref = {"__id__": shards}
+            children.remove(ref)
+            children.insert(pf.children(board).index(piece_layer), ref)
+            pf.hits += 1
+        template = pf.find(prefix + "ShardLayer/FracturedBlock")
+        for i, size in enumerate((27, 19)):
+            picture(pf, template, f"Glint{i}", "spark", size, size, 0, 0, index=len(pf.children(template)))
+        for ray in pf.children(trail):
+            sprite = pf.comp(ray, "cc.Sprite")
+            if sprite["_dstBlendFactor"] != 4:
+                sprite["_dstBlendFactor"] = 4
+                pf.hits += 1
+    if screen == "Block":
+        root = pf.root()
+        glint, _ = pf.add_node(root, "LandingGlint", 96, 24, index=0)
+        if pf.comp(glint, "cc.UIOpacity") is None:
+            pf.node(glint)["_components"].append({"__id__": len(pf.data)})
+            pf.data.append({"__type__": "cc.UIOpacity", "node": {"__id__": glint},
+                            "_enabled": True, "_opacity": 255, "_id": rid()})
+        pf.set_active(glint, False)
+        picture(pf, glint, "ContactLight", "glow", 86, 15, 0, 0, (255, 244, 202, 239))
+        for side in (-1, 1):
+            picture(pf, glint, "Spark" + str(side), "spark", 21, 21, side * 24, 9, (255, 249, 225, 231))
+        view_binding(pf, root, "base")["landingGlint"] = {"__id__": glint}
     if screen == "GameScreen":
         layer = pf.find("BoardHost/PieceLayer")
         piece = view_binding(pf, layer, "ghostLayer")
         for field in ["landingTrail", "mirrorTrail"]:
-            trail = motif(layer, field, "landing-trail", 18, 100, alpha=223, index=0)
+            trail = motif(layer, field, "landing-trail", 18, 100, alpha=148, index=0)
             pf.node(trail)["_active"] = False
             piece[field] = {"__id__": pf.comp_index(trail, "cc.UITransform")}
     if screen == "PieceCell":
-        motif(pf.root(), "CandyFacet", "facet", 96, 96, alpha=221)
+        motif(pf.root(), "CandyFacet", "facet", 96, 96, alpha=149)
+
+
+def jade_hud_layout(pf, name):
+    screen = name.split(".")[0]
     if screen in {"HUD", "GameScreen"}:
         prefix = "HUD/" if screen == "GameScreen" else ""
-        for card, x in [("ScoreCard", -73), ("LevelCard", -55)]:
-            motif(pf.find(prefix + card), "Cockade", "rosette", 33, 33, x, 3)
-        motif(pf.find(prefix + "NextCard"), "TicketLights", "marquee", 84, 17, 0, -35)
+        ink, muted, amber = (31, 63, 74, 255), (49, 91, 96, 255), (115, 73, 29, 255)
+        for path in ("ModeArt", "ScoreCard", "LevelCard", "GoalCard", "NextCard",
+                     "Btn_Help", "Btn_Restart", "Btn_Pause"):
+            key = prefix + path
+            spr(pf, key, "hud_plate", WHITE)
+            plate = pf.comp(pf.find(key), "cc.Sprite")
+            if plate["_type"] != 1:
+                plate["_type"] = 1
+                pf.hits += 1
+        for button in ("Btn_Help", "Btn_Restart", "Btn_Pause"):
+            set_skin(pf, prefix + button, "hudIcon")
+            spr(pf, prefix + button + "/Icon", color=ink)
+        lab(pf, prefix + "Btn_Help/Label", color=ink, outline=False, shadow=False)
+
+        for label, tint, font_size in [
+            ("Brand", ink, 28), ("Title", muted, 16),
+            ("ScoreCard/ScoreTitle", muted, 18), ("ScoreCard/Score", ink, 39), ("ScoreCard/Best", muted, 17),
+            ("LevelCard/LevelTitle", muted, 18), ("LevelCard/Level", amber, 34),
+            ("GoalCard/Goal", muted, 18), ("GoalCard/GoalValue", ink, 16), ("NextCard/NextTitle", ink, 18),
+            ("MutationBadgeHost/Name", ink, 20), ("MutationBadgeHost/Countdown", muted, 16),
+        ]:
+            lab(pf, prefix + label, color=tint, size=font_size, outline=False, shadow=False)
+        for path in ("ScoreCard/ScoreTitle", "ScoreCard/Score", "ScoreCard/Best",
+                     "LevelCard/LevelTitle", "LevelCard/Level"):
+            node = pf.find(prefix + path)
+            pf.set_pos(node, 0, pf.node(node)["_lpos"]["y"])
+        spr(pf, prefix + "LevelCard/ProgressTrack", "bar_fill", (95, 155, 154, 245))
+        spr(pf, prefix + "LevelCard/ProgressFill", color=(227, 172, 85, 255))
+        for path in ("ModeArt/EngravedWings", "ScoreCard/Cockade", "LevelCard/Cockade",
+                     "NextCard/PreviewEdge", "NextCard/TicketLights"):
+            node = pf.find(prefix + path)
+            if node is not None:
+                pf.set_active(node, False)
+        badge = pf.find(prefix + "MutationBadgeHost")
+        picture(pf, badge, "BadgePlate", "hud_plate", 200, 52, 0, 0, sliced=True)
+
+    if screen in {"ShadowBar", "GameScreen"}:
+        prefix = "ShadowBar/" if screen == "GameScreen" else ""
+        spr(pf, prefix + "Track", "bar_fill", (61, 124, 130, 223))
+        spr(pf, prefix + "Current", color=(242, 195, 105, 255))
+        spr(pf, prefix + "Shadow", color=(44, 119, 118, 245))
+
+
+def sunlit_arena_layout(pf, name):
+    screen = name.split(".")[0]
+    ink = (32, 80, 84, 255)
+
+    def hide(path):
+        node = pf.find(path)
+        if node is not None:
+            pf.set_active(node, False)
+
+    if screen in {"HUD", "GameScreen"}:
+        prefix = "HUD/" if screen == "GameScreen" else ""
+        host = pf.find(prefix.rstrip("/"))
+        deck, _ = picture(pf, host, "HudDeck", "hud_plate", 718, 108, 0, -42,
+                          (202, 234, 220, 250), sliced=True)
+        view_binding(pf, host, "brandLabel")["deck"] = {"__id__": deck}
+        plate = pf.find(prefix + "ModeArt")
+        for side in (-1, 1):
+            gem, _ = picture(pf, plate, f"TitleGem{side}", "block_3", 23, 23, side * 105, 0)
+            pf.node(gem)["_euler"]["z"] = 45
+            pf.node(gem)["_lrot"].update(z=math.sin(math.pi / 8), w=math.cos(math.pi / 8))
+        lab(pf, prefix + "Brand", color=(28, 70, 81, 255), size=29)
+        next_card = pf.find(prefix + "NextCard")
+        picture(pf, next_card, "PreviewWell", "hud_plate", 92, 53, 0, -12,
+                (165, 212, 210, 255), sliced=True)
+        path = prefix + "LevelCard/ProgressFill"
+        spr(pf, path, color=(243, 181, 67, 255))
+
     if screen in {"Pad", "GameScreen"}:
-        path = "Pad/Btn_Drop" if screen == "GameScreen" else "Btn_Drop"
-        motif(pf.find(path), "TicketLights", "marquee", 186, 19, 0, 30)
+        prefix = "Pad/" if screen == "GameScreen" else ""
+        pad_root = pf.find(prefix.rstrip("/"))
+        picture(pf, pad_root, "DropBase", "hud_plate", 518, 112, 0, 0,
+                (201, 233, 220, 243), sliced=True)
+        path = prefix + "Btn_Drop"
+        size(pf, path, 428, 98)
+        pos(pf, path, 0, 0)
+        set_skin(pf, path, "arenaAction")
+        spr(pf, path, "arena_action", WHITE)
+        icon_button(pf, path, "ctrl_drop", 0.44, hide_label=False)
+        pos(pf, path + "/Icon", -63, 5)
+        spr(pf, path + "/Icon", color=(91, 55, 27, 255))
+        pos(pf, path + "/Label", 21, 5)
+        lab(pf, path + "/Label", color=(78, 51, 25, 255), size=36, outline=False, shadow=False)
+        gleam = light_plane(pf, pf.find(path), "AmberGleam", "paper-foil", 382, 65,
+                            y=5, alpha=144)
+        pf.comp(gleam, "cc.Sprite")["_dstBlendFactor"] = 4
+        for part in ("PaperRegatta", "ControlRail", "ControlCurrent", "Btn_Drop/TicketLights"):
+            hide(prefix + part)
+
+    if screen in {"SugarRail", "GameScreen"}:
+        prefix = "SugarRail/" if screen == "GameScreen" else ""
+        spr(pf, prefix + "Track", "bar_fill", (43, 111, 111, 238))
+        spr(pf, prefix + "Fill", color=(97, 225, 186, 255))
+        lab(pf, prefix + "Percent", color=ink, outline=((238, 250, 219, 255), 2), shadow=False)
+        for button in ("Btn_Burst", "Btn_Undo", "Btn_Hint"):
+            path = prefix + button
+            set_skin(pf, path, "hudIcon")
+            spr(pf, path, "hud_plate", WHITE)
+            spr(pf, path + "/Icon", color=ink)
+        spr(pf, prefix + "Btn_Burst/ReadyRing", color=(255, 209, 115, 245))
+
+    if screen == "GameScreen":
+        hide("ArenaVortex")
+
+
+def pavilion_motion_layout(pf, name):
+    screen = name.split(".")[0]
+    if screen == "GameScreen":
+        root = pf.root()
+        lights, _ = pf.add_node(root, "PavilionLight", 0, 0, index=1)
+        if pf.comp(lights, "cc.UIOpacity") is None:
+            pf.node(lights)["_components"].append({"__id__": len(pf.data)})
+            pf.data.append({"__type__": "cc.UIOpacity", "node": {"__id__": lights},
+                            "_enabled": True, "_opacity": 193, "_id": rid()})
+        view_binding(pf, root, "boardHost")["pavilionLight"] = {"__id__": pf.comp_index(lights, "cc.UIOpacity")}
+
+        # 把旧背景装饰归入随画布伸缩的分组，棋盘和文字仍渲染在更前面。
+        for old, new in [("ArenaSky", "FloorReflection"), ("SodaBubbles_0", "LeftPrism"),
+                         ("SodaBubbles_1", "RightPrism"), ("ArenaCrystals", "TerraceMotes"),
+                         ("Glimmers", "Glimmers")]:
+            node = pf.find(old)
+            if node is not None:
+                ref = {"__id__": node}
+                pf.node(root)["_children"].remove(ref)
+                pf.node(lights)["_children"].append(ref)
+                pf.node(node).update(_name=new, _parent={"__id__": lights})
+                pf.hits += 1
+        for key, material, width, height, x, y, tint in [
+            ("LeftPrism", "rim-current", 46, 970, -351, -16, (246, 255, 213, 153)),
+            ("RightPrism", "rim-current", 47, 970, 351, -32, (203, 249, 174, 161)),
+            ("FloorReflection", "paper-foil", 690, 166, 0, -541, (247, 251, 157, 149)),
+            ("TerraceMotes", "crystal-drift", 710, 187, 0, -548, (255, 238, 184, 128)),
+        ]:
+            plane = light_plane(pf, lights, key, material, width, height, x, y, tint[3])
+            pf.set_active(plane, True)
+            pf.set_color(pf.comp(plane, "cc.Sprite"), tint)
+            if key == "FloorReflection":
+                pf.comp(plane, "cc.Sprite")["_dstBlendFactor"] = 4
+        glimmers(pf, [(1, 619, 35), (-288, 570, 29), (290, 558, 28),
+                      (-355, 275, 30), (352, 65, 27), (-349, -227, 27),
+                      (-309, -509, 30), (311, -536, 34), (-103, -602, 27)],
+                 parent=lights, tint=(255, 250, 214, 218))
+
+    if screen in {"HUD", "GameScreen"}:
+        prefix = "HUD/" if screen == "GameScreen" else ""
+        header = pf.find(prefix + "ModeArt")
+        plane = light_plane(pf, header, "CrownGleam", "paper-foil", 243, 17, y=-20, alpha=167)
+        pf.comp(plane, "cc.Sprite")["_dstBlendFactor"] = 4
+    if screen in {"Pad", "GameScreen"}:
+        prefix = "Pad/" if screen == "GameScreen" else ""
+        base = pf.find(prefix + "DropBase")
+        light_plane(pf, base, "GlassEdge", "glass-rail", 490, 17, y=-48, alpha=155)
+
+
+def optimization_layout(pf, screen):
+    def button(parent, binding, field, name, value, x, y, width=126, height=48):
+        existing = next((child for child in pf.children(parent) if pf.node(child)["_name"] == name), None)
+        if existing is not None:
+            return existing
+        ref = touch_button(pf, parent, name, value, "secondary", "btn_secondary", x, y, width, height, 24)
+        view_binding(pf, binding[0], binding[1])[field] = {"__id__": ref}
+        return pf.data[ref]["node"]["__id__"]
+
+    def symbol(parent):
+        if parent is None or any(pf.node(child)["_name"] == "ColorSymbol" for child in pf.children(parent)):
+            return
+        node = tutorial_label(pf, parent, "ColorSymbol", "+", 32, 0, 0, (45, 38, 42, 255))
+        pf.set_size(node, 36, 40)
+        label = pf.comp(node, "cc.Label")
+        pf.label_style(label, (45, 38, 42, 255), outline=(WHITE, 2), shadow=False, bold=True)
+        pf.set_active(node, False)
+
+    if screen == "Home":
+        root = pf.root()
+        button(root, (root, "endlessBtn"), "weeklyBtn", "Btn_Weekly", "周挑战", 0, -309, 225, 65)
+        pos(pf, "BestTag", -44, 590)
+        size(pf, "BestTag", 230, 56)
+        lab(pf, "BestTag/Best", text="无尽最高 0")
+    if screen == "Settings":
+        root = pf.root()
+        card = pf.find("Card")
+        pf.set_size(card, 610, 680)
+        pf.set_pos(pf.find("Card/Title"), 0, 246)
+        pf.set_pos(pf.find("Card/Btn_Mute"), 0, 106)
+        pf.set_pos(pf.find("Card/Btn_Back"), 0, -251)
+        button(card, (root, "muteBtn"), "lowMotionBtn", "Btn_LowMotion", "低动效：关", 0, 20, 376, 61)
+        button(card, (root, "muteBtn"), "contrastBtn", "Btn_Contrast", "高对比方块：关", 0, -59, 376, 61)
+        button(card, (root, "muteBtn"), "vibrationBtn", "Btn_Vibration", "震动：开", 0, -138, 376, 61)
+    if screen == "Dialog":
+        node = button(pf.find("Card"), (pf.root(), "primaryBtn"), "retryBtn", "Btn_RetryLevel", "再试一次", -127, -230, 232, 76)
+        pf.set_active(node, False)
+    if screen in {"Block", "PieceCell", "GhostCell"}:
+        symbol(pf.root())
+    if screen in {"Board", "GameScreen"}:
+        host = pf.root() if screen == "Board" else pf.find("BoardHost")
+        if not any(pf.node(child)["_name"] == "RiseMarker" for child in pf.children(host)):
+            node = tutorial_label(pf, host, "RiseMarker", "^", 22, 0, 0, (35, 59, 67, 255))
+            pf.set_size(node, 40, 30)
+            pf.label_style(pf.comp(node, "cc.Label"), (35, 59, 67, 255), outline=(WHITE, 2), shadow=False, bold=True)
+            pf.set_active(node, False)
+            view_binding(pf, host, "gridRoot")["riseMarker"] = {"__id__": node}
+
+    if screen == "DailyPanel":
+        root = pf.root()
+        month = pf.find("Month")
+        y = pf.node(month)["_lpos"]["y"]
+        pf.set_pos(month, -50, y)
+        pf.set_size(month, 205, 45)
+        button(root, (root, "calendar"), "previousBtn", "Btn_PreviousMonth", "上个月", -246, y)
+        button(root, (root, "calendar"), "nextBtn", "Btn_NextMonth", "下个月", 246, y)
+        button(root, (root, "calendar"), "todayBtn", "Btn_Today", "返回今天", 119, y, 113)
+        lab(pf, "Btn_Hint/Label", text="提示怎么用")
+        status = pf.find("Status")
+        pf.set_size(status, 458, 64)
+    if screen in {"HUD", "GameScreen"}:
+        host = pf.root() if screen == "HUD" else pf.find("HUD")
+        node = button(host, (host, "bestLabel"), "practiceSkip", "Btn_PracticeSkip", "跳过练习", -254, 44, 144)
+        pf.set_pos(node, -254, 44)
+        pf.set_active(node, False)
+        for i in range(4):
+            symbol(pf.find(("" if screen == "HUD" else "HUD/") + "NextCard/NextCell_" + str(i)))
+    if screen in {"SugarRail", "GameScreen"}:
+        path = "Btn_Hint" if screen == "SugarRail" else "SugarRail/Btn_Hint"
+        parent = pf.find(path)
+        if pf.find(path + "/HintPrice") is None:
+            node = tutorial_label(pf, parent, "HintPrice", "30 金币", 18, 0, -41, (51, 41, 38, 255))
+            pf.set_size(node, 100, 28)
 
 
 def main():
@@ -1690,6 +1959,10 @@ def main():
         festival_motion_layout(pf, name)
         park_ambient_layout(pf, name)
         park_signs_and_board(pf, name)
+        jade_hud_layout(pf, name)
+        sunlit_arena_layout(pf, name)
+        pavilion_motion_layout(pf, name)
+        optimization_layout(pf, os.path.splitext(name)[0])
         if pf.hits:
             pf.save()
             print(f"[restyle-v4] {os.path.relpath(f, ROOT)}: {pf.hits} 处")

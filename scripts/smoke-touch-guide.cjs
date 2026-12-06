@@ -97,6 +97,10 @@ async function main() {
             }), '还原正式落块与原直落按钮');
             assert.equal(await page.evaluate(() => localStorage.getItem('tm.touchTutorial.seen')), 'true');
         }
+        await state('playing');
+        await tap('HUD/Btn_PracticeSkip');
+        await page.waitForFunction(() => gameController()?._config.mode === 'endless' && gameController()?._fsm.state === 'playing');
+        await tap('HUD/Btn_Help');
         await practice(true);
         await shot('endless-controls');
         // Use the blank area previously occupied by the three controls.
@@ -127,7 +131,7 @@ async function main() {
         for (const mode of ['endless','level','daily']) {
             if (mode === 'level') await page.setViewport({width: 360, height: 640, isMobile: true, hasTouch: true});
             if (mode === 'level') await page.evaluate(() => entry._startLevel(1));
-            if (mode === 'daily') await page.evaluate(() => entry._startDaily(332, 2027));
+            if (mode === 'daily') await page.evaluate(() => entry._startDaily(332, (new Date().getFullYear() - 1) + '-11-28'));
             await state('playing');
             assert.equal(await page.evaluate(() => gameController()._config.mode), mode);
             await tap('HUD/Btn_Help');
@@ -148,7 +152,7 @@ async function main() {
             await practice(false);
         }
         assert.deepEqual(errors, []);
-        console.log('通过：首局四步练习、底部空白区手势、松手恢复、正式直落、三模式反复重看、残局局面与步数保持。');
+        console.log('通过：跳过首消进入无尽、四步手势教学、松手恢复、正式直落、三模式反复重看、残局局面与步数保持。');
     } finally {
         await browser.close();
     }

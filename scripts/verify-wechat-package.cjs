@@ -35,6 +35,7 @@ function measureDirectory(dir) {
 
 function check() {
     const manifest = readJson(path.join(root, 'game.json'));
+    assert.equal(manifest.deviceOrientation, 'portrait', '微信包方向必须为 portrait');
     const list = manifest.subpackages ?? manifest.subPackages ?? [];
     assert.ok(Array.isArray(list), 'game.json 分包清单不是数组');
     const src = path.join(root, 'src');
@@ -95,6 +96,9 @@ function check() {
     assert.equal(project.cloudfunctionRoot, 'cloudfunctions/', '缺少排行榜云函数目录配置');
     for (const file of ['index.js', 'leaderboard.js', 'package.json']) {
         assert.ok(fs.existsSync(path.join(root, project.cloudfunctionRoot, 'endlessLeaderboard', file)), '缺少云函数文件 ' + file);
+    }
+    for (const file of ['index.js', 'leaderboard.js', 'package.json', 'rules.cjs']) {
+        assert.ok(fs.existsSync(path.join(root, project.cloudfunctionRoot, 'weeklyChallenge', file)), '缺少周挑战云函数文件 ' + file);
     }
     const ignore = project.packOptions?.ignore ?? [];
     const localFiles = new Map([['debug.log', 'file'], ['.runtime-bridge', 'folder'], ['cloudfunctions', 'folder']]);
