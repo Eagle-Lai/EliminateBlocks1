@@ -18,9 +18,15 @@ export interface BlockData {
     kind?: BlockKind;
     /** 固定霜石只随整行平移，不受消除后的残段重力影响。 */
     anchored?: true;
+    /** 旧版无尽回放中彩色霜石的颜色。 */
+    stoneColor?: number;
     /** 特殊块标记；生成后继承锚点颜色 */
     special?: SpecialKind;
     specialOrder?: number;
+}
+
+export function blockColor(block: BlockData | null): number {
+    return block?.stoneColor ?? block?.type ?? -1;
 }
 
 export interface DropMove {
@@ -223,7 +229,7 @@ export class BoardModel {
         const h = rows.length;
         const w = h > 0 ? rows[0].length : 0;
         const board = new BoardModel(w, h);
-        // 普通出牌使用正整数，镜像使用负奇数，预置格使用负偶数。
+        // 普通出牌使用正整数，镜像或无尽升行使用负奇数，预置格使用负偶数。
         let pid = 0;
         for (let r = 0; r < h; r++) {
             for (let c = 0; c < w; c++) {

@@ -297,31 +297,63 @@ CCProgram park-fs %{
   }
   #endif
   #if PARK_SCENE == 7
+  float midwayCloud(vec2 p) {
+    float base=oval(p,vec2(39,6));
+    float left=oval(p-vec2(-15,5),vec2(18,9));
+    float crown=oval(p-vec2(5,8),vec2(16,12));
+    float right=oval(p-vec2(23,3),vec2(13,7));
+    return min(min(base,left),min(crown,right));
+  }
+
+  void midwayKite(inout vec4 art,vec2 p,float t) {
+    p=rotatePoint(p,0.23+0.12*sin(t*0.63));
+    vec2 top=vec2(0,17), left=vec2(-12,2), right=vec2(12,2), bottom=vec2(0,-15);
+    float tailX=sin((p.y+15.0)*0.14+t*1.3)*4.0;
+    float tail=1.0-smoothstep(0.5,1.7,abs(p.x-tailX));
+    tail*=smoothstep(-49.0,-42.0,p.y)*(1.0-smoothstep(-17.0,-14.0,p.y));
+    paint(art,-1.0,vec3(0.86,0.47,0.40),tail*0.55);
+    paint(art,sail(p,top,left,bottom),vec3(0.98,0.60,0.51),0.80);
+    paint(art,sail(p,top,bottom,right),vec3(1.0,0.79,0.43),0.80);
+    paint(art,stroke(p,left,right,0.7),cream,0.73);
+  }
+
   vec4 midway(vec2 s,float t) {
     vec4 art=vec4(0.0);
-    // Sky wash and hills span the empty board. The opaque tiles and ghost draw above them.
-    float horizon=0.18+0.047*sin(s.x*8.0+t*0.13);
-    float nearHill=0.095+0.048*cos(s.x*10.0-t*0.18);
-    float ground=1.0-smoothstep(horizon-0.002,horizon+0.002,s.y);
-    float nearGround=1.0-smoothstep(nearHill-0.002,nearHill+0.002,s.y);
-    paint(art,-1.0,mix(vec3(0.49,0.82,0.91),cream,1.0-s.y),0.20);
-    float ray=sin(s.x*19.0+s.y*11.0+t*0.36)+0.46*sin(s.x*27.0+s.y*16.0+t*0.52);
-    paint(art,-1.0,cream,smoothstep(0.30,1.35,ray)*(0.12+0.15*s.y));
-    if(s.y>0.47) {
-      vec2 p=vec2(fract(s.x*1.65-t*0.018)*185.0-75.0,(s.y-0.77-0.065*sin(s.x*7.0-t*0.14))*300.0);
-      float cloud=min(oval(p,vec2(24,5)),min(oval(p-vec2(-8,4),vec2(11,7)),oval(p-vec2(5,5),vec2(9,8))));
-      paint(art,cloud,cream,0.65);
+    vec2 sky=vec2(s.x*360.0,s.y*576.0);
+    vec2 sun=(s-vec2(0.24+0.025*sin(t*0.12),0.87))*vec2(1.0,1.6);
+    float daylight=1.0-smoothstep(0.03,0.46,length(sun));
+    paint(art,-1.0,mix(vec3(0.52,0.85,0.91),cream,daylight),0.24+daylight*0.20);
+
+    // The clouds wrap outside the visible area. Different speeds give the sky depth.
+    if(s.y>0.52) {
+      vec2 farCloud=sky-vec2(mod(t*4.0+119.0,458.0)-48.0,469.0);
+      vec2 nearCloud=(sky-vec2(408.0-mod(t*7.0+167.0,470.0),380.0))*0.82;
+      paint(art,midwayCloud(farCloud),vec3(0.85,0.97,0.96),0.42);
+      paint(art,midwayCloud(nearCloud),cream,0.57);
+      vec2 kite=sky-vec2(290.0+28.0*sin(t*0.30),437.0+22.0*sin(t*0.52));
+      if(abs(kite.x)<34.0 && kite.y>-52.0 && kite.y<24.0) midwayKite(art,kite,t);
     }
-    paint(art,-1.0,mint,ground*0.82);
-    if(s.x>0.43 && s.y<0.49) {
-      vec2 q=(s-vec2(0.73,0.278))*vec2(244.0,390.0);
-      if(abs(q.x)<48.0 && abs(q.y)<56.0) ferris(art,q,t*0.28);
+
+    float ridge=0.246+0.036*sin(s.x*9.4+0.8)+0.015*cos(s.x*19.0-0.4);
+    float horizon=0.160+0.025*cos(s.x*8.8+0.9);
+    float nearHill=0.067+0.023*sin(s.x*11.0+0.35);
+    paint(art,-1.0,vec3(0.55,0.83,0.78),(1.0-smoothstep(ridge-0.007,ridge+0.007,s.y))*0.50);
+    paint(art,-1.0,vec3(0.76,0.92,0.74),(1.0-smoothstep(horizon-0.003,horizon+0.003,s.y))*0.78);
+
+    vec4 rides=vec4(0.0);
+    if(s.x>0.50 && s.y<0.44) {
+      vec2 q=(s-vec2(0.76,0.254))*vec2(328.0,525.0);
+      if(abs(q.x)<48.0 && abs(q.y)<56.0) ferris(rides,q,t*0.23);
     }
-    if(s.x<0.49 && s.y<0.38) {
-      vec2 q=(s-vec2(0.25,0.164))*vec2(264.0,422.0);
-      if(abs(q.x)<47.0 && abs(q.y)<48.0) merryGoRound(art,q,t*1.36);
+    if(s.x<0.48 && s.y<0.34) {
+      vec2 q=(s-vec2(0.23,0.141))*vec2(335.0,536.0);
+      if(abs(q.x)<47.0 && abs(q.y)<48.0) merryGoRound(rides,q,t*1.13);
     }
-    paint(art,-1.0,teal,nearGround*0.48);
+    // Distant rides share the air color. Their edges fade into the hills below.
+    vec3 rideColor=mix(vec3(0.53,0.74,0.72),rides.rgb/max(rides.a,0.001),0.48);
+    float haze=mix(0.68,1.0,smoothstep(0.09,0.25,s.y));
+    paint(art,-1.0,rideColor,rides.a*0.53*haze);
+    paint(art,-1.0,vec3(0.36,0.70,0.63),(1.0-smoothstep(nearHill-0.004,nearHill+0.004,s.y))*0.60);
     return art;
   }
   #endif
@@ -359,12 +391,16 @@ CCProgram park-fs %{
   vec4 facet(vec2 p,float t) {
     vec4 art=vec4(0.0);
     vec2 q=p-0.5;
-    float edgeMask=1.0-smoothstep(0.390,0.46,max(abs(q.x),abs(q.y)));
-    float wave=fract(t*0.29)*1.85-0.44-p.x-0.22*p.y;
-    float band=exp2(-abs(wave)*17.0);
-    paint(art,-1.0,cream,0.54*band*edgeMask);
-    vec2 star=abs((p-vec2(0.72,0.72))*90.0);
-    paint(art,max(star.x,star.y)+3.3*min(star.x,star.y)-10.0,cream,0.90*exp2(-abs(wave)*5.0));
+    float edgeMask=1.0-smoothstep(0.38,0.46,max(abs(q.x),abs(q.y)));
+    float wave=fract(t*0.57)*2.16-0.48-p.x-0.44*p.y;
+    float core=exp2(-abs(wave)*49.0);
+    float blueEdge=exp2(-abs(wave-0.026)*33.0);
+    float roseEdge=exp2(-abs(wave+0.033)*30.0);
+    paint(art,-1.0,vec3(0.61,0.92,1.0),0.42*blueEdge*edgeMask);
+    paint(art,-1.0,vec3(1.0,0.69,0.83),0.37*roseEdge*edgeMask);
+    paint(art,-1.0,cream,0.86*core*edgeMask);
+    vec2 star=abs((p-vec2(0.73,0.72))*105.0);
+    paint(art,max(star.x,star.y)+3.3*min(star.x,star.y)-9.5,cream,0.93*exp2(-abs(wave)*10.0));
     return art;
   }
   #endif

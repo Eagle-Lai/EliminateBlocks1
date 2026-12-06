@@ -8,6 +8,8 @@ class HapticServiceImpl {
         return (globalThis as any).wx ?? null;
     }
 
+    get supported(): boolean { return typeof this._wx?.vibrateShort === 'function'; }
+
     setEnabled(value: boolean): void {
         this._enabled = value;
     }

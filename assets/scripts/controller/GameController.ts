@@ -23,6 +23,7 @@ import { drawStage, progressStage } from '../core/ProgressivePieces';
 import { endlessFrostRow, endlessRiseEvents, endlessTimeTier, nextEndlessRise } from '../core/EndlessPressure';
 import { rotateCellsClockwise } from '../config/PieceShapeTable';
 import { THEME } from '../config/ThemeConfig';
+import { ART } from '../config/AssetKeys';
 import { HighlightView } from '../view/HighlightView';
 import { BoardModel } from '../core/BoardModel';
 import { settleFragments } from '../core/GravityResolver';
@@ -172,11 +173,16 @@ export class GameController extends Component {
         const chapter = CHAPTERS[(levelById(this._config.levelId ?? 1)?.chapter ?? 1) - 1];
         const bundle = this._config.mode === 'daily' ? 'daily' : chapter.bundle;
         const path = this._config.mode === 'daily' ? 'bg_daily' : chapter.background;
-        assets.loadSpriteFrameFromBundle(bundle, path).then((sf) => {
-            if (!sf || request !== this._backgroundRequest || view !== this._view ||
-                !isValid(this, true) || !isValid(view, true)) return;
-            const background = view.bg;
-            if (background && isValid(background, true)) background.spriteFrame = sf;
+        const isCurrent = () => request === this._backgroundRequest && view === this._view &&
+            isValid(this, true) && isValid(view, true);
+        const apply = (sf: SpriteFrame | null) => {
+            if (sf && isCurrent() && view.bg && isValid(view.bg, true)) view.bg.spriteFrame = sf;
+        };
+        const pavilion = ART.arenaBackground;
+        void assets.loadSpriteFrameFromBundle(pavilion.bundle, pavilion.path).then((sf) => {
+            if (!isCurrent()) return;
+            if (sf) apply(sf);
+            else void assets.loadSpriteFrameFromBundle(bundle, path).then(apply);
         });
     }
 
@@ -360,7 +366,7 @@ export class GameController extends Component {
         audio.play('shield', 0.65);
     }
 
-    private syncPiece(): void {
+    private syncPiece(slide = false): void {
         const piece = this._piece;
         const run = this._run;
         if (!piece || !run) {
@@ -373,8 +379,10 @@ export class GameController extends Component {
         if (run.mutation && run.mutation.mirrors > 0) {
             mirrorX = run.mutation.mirrorOf(piece.cells, piece.x, this._model.cols).x;
         }
-        this._view.piece?.sync(piece, ghostY, dir, mirrorX, run.mutation?.params.independentColor ? this._mirrorColor : undefined);
+        const mirrorColor = run.mutation?.params.independentColor ? this._mirrorColor : undefined;
+        this._view.piece?.sync(piece, ghostY, dir, mirrorX, mirrorColor, slide);
     }
+
 
     private tryMove(dx: number, dy: number): boolean {
         const piece = this._piece;
@@ -383,7 +391,7 @@ export class GameController extends Component {
         if (!legalPose(this._model, piece.cells, piece.x + dx, piece.y + dy, run.mutation)) return false;
         piece.x += dx;
         piece.y += dy;
-        this.syncPiece();
+        this.syncPiece(dx === 0 && dy !== 0);
         const now = Date.now();
         if (now - this._lastMoveSoundAt > 55) {
             this._lastMoveSoundAt = now;
@@ -460,7 +468,7 @@ export class GameController extends Component {
         const dir = run.mutation?.dir ?? 1;
         if (legalPose(this._model, piece.cells, piece.x, piece.y + dir, run.mutation)) {
             piece.y += dir;
-            this.syncPiece();
+            this.syncPiece(true);
         } else {
             void this.lock();
         }
@@ -512,9 +520,10 @@ export class GameController extends Component {
         }
 
         audio.play(hardDropped ? 'hard_drop' : 'lock', 0.7);
-        this._view.piece?.playLock();
         try {
-            await this._view.board?.rebuild(this._model, 0, this._fogOpts(piece.color));
+            await this._view.board?.rebuild(this._model, 0, {
+                ...this._fogOpts(piece.color), landing: { pid: piece.pid, dir, hardDropped },
+            });
             if (run.cancelled) return;
             await this._settle(run, piece);
             if (!run.cancelled && !this._fsm.isOver) this._nextTurn();
@@ -527,11 +536,8 @@ export class GameController extends Component {
 
     private _setTitle(run: RunContext): void {
         const cfg = run.config;
-        const daily = cfg.mode === 'daily';
-        const level = cfg.levelId ? levelById(cfg.levelId) : null;
-        const theme = level ? CHAPTERS[level.chapter - 1].theme : daily ? 4 : 5;
         const title = cfg.basicRules && cfg.levelId === 1 && run.lockCount === 0 ? '第 1 关 · 对准落点后直落' : cfg.title;
-        this._view.hud?.setTitle(title, theme);
+        this._view.hud?.setTitle(title);
     }
 
     private _refreshProgress(run: RunContext): void {

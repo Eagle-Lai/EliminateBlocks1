@@ -5,6 +5,7 @@
 import {
     _decorator,
     Component,
+    Label,
     Node,
     Prefab,
     Sprite,
@@ -19,6 +20,7 @@ import {
 import type { BlockData, BoardModel } from '../core/BoardModel';
 import type { Cell } from '../config/PieceShapeTable';
 import type { PieceModel } from '../core/PieceModel';
+import { storage, StorageKey } from '../service/StorageService';
 import { THEME } from '../config/ThemeConfig';
 import { BlockView } from './BlockView';
 import { CellShatter } from '../fx/CellShatter';
@@ -31,6 +33,7 @@ export interface BoardViewOptions {
     /** 迷雾可见矩阵（true=可见） */
     visible?: boolean[][];
     fogRows?: number;
+    landing?: { pid: number; dir: 1 | -1; hardDropped: boolean };
 }
 
 @ccclass('BoardView')
@@ -49,6 +52,29 @@ export class BoardView extends Component {
     @property(Node) rimTrim: Node | null = null;
     @property(Node) shardTemplate: Node | null = null;
     private _shatter?: CellShatter;
+
+    @property(Node) riseMarker: Node | null = null;
+    private _riseGaps: readonly number[] = [];
+    private _riseNodes: Node[] = [];
+
+    showRiseGaps(columns: readonly number[]): void {
+        this._riseGaps = columns;
+        const template = this.riseMarker;
+        if (!template) return;
+        while (this._riseNodes.length < columns.length) {
+            const node = instantiate(template);
+            node.setParent(template.parent);
+            this._riseNodes.push(node);
+        }
+        this._riseNodes.forEach((node, index) => {
+            node.active = index < columns.length;
+            if (node.active) {
+                node.setPosition(-this._boardW / 2 + (columns[index] + 0.5) * this._cell, -this._boardH / 2 - 10);
+                const label = node.getComponent(Label);
+                if (label) label.fontSize = Math.round(this._cell * 0.49);
+            }
+        });
+    }
 
     private _cols = 10;
     private _rows = 16;
@@ -75,6 +101,7 @@ export class BoardView extends Component {
         this._cell = cell;
         this._boardW = cell * cols;
         this._boardH = cell * rows;
+        this.showRiseGaps(this._riseGaps);
 
         const ut = this.node.getComponent(UITransform);
         if (ut) ut.setContentSize(this._boardW, this._boardH);
@@ -88,10 +115,12 @@ export class BoardView extends Component {
             const fu = this.frame.node.getComponent(UITransform);
             if (fu) fu.setContentSize(this._boardW + 24, this._boardH + 24);
         }
+        if (this.rimCurrents) this.rimCurrents.active = !storage.getBool(StorageKey.LowMotion);
         this.rimCurrents?.children.forEach((edge, i) => {
             edge.setPosition((i === 0 ? -1 : 1) * (this._boardW / 2 + 5), 0, 0);
             edge.getComponent(UITransform)?.setContentSize(20, this._boardH + 7);
         });
+        if (this.rimTrim) this.rimTrim.active = !storage.getBool(StorageKey.LowMotion);
         this.rimTrim?.children.forEach((edge, i) => {
             edge.setPosition(0, (i === 0 ? 1 : -1) * (this._boardH / 2 + 5), 0);
             edge.getComponent(UITransform)?.setContentSize(this._boardW + 12, 18);
@@ -157,7 +186,15 @@ export class BoardView extends Component {
                     this._applied.set(block, this._keyOf(block));
                     view.setCellPos(r, c, this._boardW, this._boardH, this._cell);
                     view.resetVisual();
-                    view.playSpawn();
+                    const landing = opts.landing;
+                    if (landing && (block.pid === landing.pid || block.pid === -2 * landing.pid - 1)) {
+                        const nextRow = r + landing.dir;
+                        const support = model.get(nextRow, c);
+                        const contact = !model.inBounds(nextRow, c) || !!(support && support.pid !== block.pid);
+                        view.playLanding(landing.dir, landing.hardDropped, contact);
+                    } else {
+                        view.playSpawn();
+                    }
                 } else {
                     const key = this._keyOf(block);
                     if (this._applied.get(block) !== key) {
@@ -206,7 +243,7 @@ export class BoardView extends Component {
     }
 
     private _keyOf(block: BlockData): string {
-        return `${block.type}|${block.kind ?? ''}|${!!block.anchored}|${block.special ?? ''}`;
+        return `${block.type}|${block.kind ?? ''}|${!!block.anchored}|${block.special ?? ''}|${block.stoneColor ?? ''}`;
     }
 
     setFog(model: BoardModel, opts: BoardViewOptions): void {
@@ -276,36 +313,52 @@ export class BoardView extends Component {
         const frame = view.base?.spriteFrame;
         if (!frame) return;
         const { x, y } = view.node.position;
-        this._shatter?.play(frame, x, y, this._cell, delay, direction, view.r * this._cols + view.c);
+        this._shatter?.play(frame, x, y, this._cell, delay, direction, view.r * this._cols + view.c,
+            THEME.clearHighlights[view.type] ?? THEME.clearCyan);
     }
 
     showDropTrail(piece: PieceModel, targetY: number): void {
         const trail = this.dropTrail;
-        if (!trail) return;
+        if (!trail || storage.getBool(StorageKey.LowMotion)) return;
         trail.active = true;
         const opacity = trail.getComponent(UIOpacity)!;
-        Tween.stopAllByTarget(opacity);
-        opacity.opacity = 235;
+        Tween.stopAllByTarget(trail);
+        opacity.opacity = 0;
+        const dir = targetY > piece.y ? 1 : -1;
         while (trail.children.length > 0 && trail.children.length < piece.width) instantiate(trail.children[0]).setParent(trail);
-        trail.children.forEach((ray, column) => {
-            const rows = piece.cells.filter(cell => cell.c === column).map(cell => cell.r);
-            ray.active = rows.length > 0;
-            if (!ray.active) return;
-            const edge = (targetY > piece.y ? 1 : -1) * Math.max(...rows);
-            const startRow = Math.min(this._rows - 1, Math.max(0, piece.y + edge));
-            const endRow = Math.min(this._rows - 1, Math.max(0, targetY + edge));
-            const center = this.cellToLocal((startRow + endRow) / 2, piece.x + column);
-            ray.setPosition(center);
-            ray.getComponent(UITransform)!.setContentSize(this._cell * 0.44, (Math.abs(endRow - startRow) + 1) * this._cell);
-            ray.getComponent(Sprite)!.color = THEME.blockColors[piece.cells.find(p => p.c === column && p.r === Math.abs(edge))?.color ?? piece.color];
+        const pieceX = piece.x;
+        const rays: { node: Node; column: number; from: number; to: number; size: UITransform }[] = [];
+        trail.children.forEach((node, column) => {
+            const front = piece.cells.filter(cell => cell.c === column).reduce<Cell | undefined>(
+                (lowest, cell) => !lowest || cell.r > lowest.r ? cell : lowest, undefined);
+            node.active = !!front;
+            if (!front) return;
+            const edge = dir * front.r;
+            const from = Math.min(this._rows - 1, Math.max(0, piece.y + edge));
+            const to = Math.min(this._rows - 1, Math.max(0, targetY + edge));
+            node.angle = dir === 1 ? 0 : 180;
+            node.getComponent(Sprite)!.color = THEME.blockColors[front.color ?? piece.color];
+            rays.push({ node, column, from, to, size: node.getComponent(UITransform)! });
         });
-        tween(opacity).to(0.23, { opacity: 0 }, { easing: 'quadIn' })
-            .call(() => { trail.active = false; }).start();
+        tween(trail).update(0.20, (_, t) => {
+            const travel = Math.min(1, t / 0.60) ** 1.5;
+            opacity.opacity = Math.round(190 * Math.min(1, t * 10) * (1 - t ** 2));
+            for (const { node, column, from, to, size } of rays) {
+                const head = from + (to - from) * travel;
+                const length = Math.min(3.5, Math.abs(head - from) + 0.52) * (1 - 0.58 * t);
+                node.setPosition(this.cellToLocal(head - dir * (length - 0.5) / 2, pieceX + column));
+                size.setContentSize(this._cell * (0.36 - t * 0.16), length * this._cell);
+            }
+        }).call(() => { trail.active = false; }).start();
     }
 
     clearAll(): void {
+        this.showRiseGaps([]);
         this._shatter?.clear();
-        if (this.dropTrail) this.dropTrail.active = false;
+        if (this.dropTrail) {
+            Tween.stopAllByTarget(this.dropTrail);
+            this.dropTrail.active = false;
+        }
         for (const view of this._views.values()) this._release(view);
         this._views.clear();
         this._applied.clear();

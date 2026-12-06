@@ -1,8 +1,9 @@
-import { instantiate, Node, Sprite, SpriteFrame, Tween, UIOpacity, tween } from 'cc';
+import { Color, instantiate, Node, Sprite, SpriteFrame, Tween, UIOpacity, tween } from 'cc';
 
 interface ShardSet {
     node: Node;
     faces: Sprite[];
+    glints: Sprite[];
     opacity: UIOpacity;
 }
 
@@ -14,16 +15,22 @@ export class CellShatter {
 
     constructor(private readonly template: Node) {}
 
-    play(frame: SpriteFrame, x: number, y: number, cell: number, delayMs: number, bias: number, seed: number): void {
+    play(frame: SpriteFrame, x: number, y: number, cell: number, delayMs: number, bias: number, seed: number, highlight: Color): void {
         const index = this.cursor++ % CellShatter.capacity;
         let slot = this.slots[index];
         if (!slot) {
             const node = instantiate(this.template);
             node.setParent(this.template.parent);
-            slot = { node, faces: node.children.map(child => child.getComponent(Sprite)!), opacity: node.getComponent(UIOpacity)! };
+            const sprites = node.children.map(child => child.getComponent(Sprite)!);
+            slot = {
+                node,
+                faces: sprites.filter(sprite => sprite.node.name.startsWith('Cut')),
+                glints: sprites.filter(sprite => sprite.node.name.startsWith('Glint')),
+                opacity: node.getComponent(UIOpacity)!,
+            };
             this.slots[index] = slot;
         }
-        const { node, faces, opacity } = slot;
+        const { node, faces, glints, opacity } = slot;
         Tween.stopAllByTarget(node);
         node.active = true;
         node.setPosition(x, y, 0);
@@ -40,21 +47,33 @@ export class CellShatter {
             face.node.angle = 0;
             const angle = Math.PI * 2 * (face.fillStart + face.fillRange / 2);
             return {
-                x: Math.cos(angle) * (90 + 12 * i) + bias * 59,
-                y: 85 + Math.sin(angle) * 77 + (seed % 3) * 9,
+                x: Math.cos(angle) * (55 + 9 * i) + bias * 24,
+                y: 34 + Math.sin(angle) * 47 + (seed % 3) * 5,
                 spin: (i === 1 ? -1 : 1) * (75 + (seed % 9) * 13),
             };
         });
-        tween(node).delay(delayMs / 1000).update(0.49, (_, t) => {
+        glints.forEach(glint => {
+            glint.color = highlight;
+            glint.node.setScale(0, 0, 1);
+        });
+        tween(node).delay(delayMs / 1000).update(0.36, (_, t) => {
             const release = 1 - (1 - t) ** 2;
-            const size = 1 - 0.74 * t;
+            const size = 1 - 0.80 * t;
             for (let i = 0; i < faces.length; i++) {
-                const f = flights[i], shard = faces[i].node;
-                shard.setPosition(f.x * release, f.y * release - 101 * t * t, 0);
-                shard.angle = f.spin * t;
-                shard.setScale(size * (0.45 + 0.55 * Math.abs(Math.cos(t * 3.5 + i * t))), size, 1);
+                const flight = flights[i];
+                const shard = faces[i].node;
+                shard.setPosition(flight.x * release, flight.y * release - 61 * t * t, 0);
+                shard.angle = flight.spin * t;
+                shard.setScale(size * (0.38 + 0.62 * Math.abs(Math.cos(t * 5.5 + i * t))), size, 1);
             }
-            opacity.opacity = 255 * Math.min(1, (1 - t) * 3);
+            for (let i = 0; i < glints.length; i++) {
+                const glint = glints[i].node;
+                const flight = flights[i];
+                const flicker = Math.max(0, 1 - Math.abs(t - (0.20 + i * 0.08)) * 2.65);
+                glint.setPosition(flight.x * release * 0.96, flight.y * release * 0.8 + 8, 0);
+                glint.setScale(flicker, flicker, 1);
+            }
+            opacity.opacity = 255 * Math.min(1, (1 - t) * 2.5);
         }).call(() => { node.active = false; }).start();
     }
 

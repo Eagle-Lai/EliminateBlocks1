@@ -146,4 +146,7 @@ export const StorageKey = {
     ReplayIndex: 'tm.replay.index',
     ReplayPrefix: 'tm.replay.',
     Settings: 'tm.settings',
+    LowMotion: 'tm.settings.lowMotion',
+    Contrast: 'tm.settings.highContrast',
+    Vibration: 'tm.settings.vibration',
 } as const;

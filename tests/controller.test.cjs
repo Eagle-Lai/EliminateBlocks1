@@ -644,6 +644,13 @@ async function main() {
     loads[2]('released');
     await Promise.resolve();
     assert.equal(bg.spriteFrame, 'new');
+    background._view = { bg };
+    background._setBackground();
+    loads[3](null);
+    await Promise.resolve();
+    loads[4]('chapter fallback');
+    await Promise.resolve();
+    assert.equal(bg.spriteFrame, 'chapter fallback');
 
     const route = new GameEntry();
     route._layout = {};

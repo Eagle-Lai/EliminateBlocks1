@@ -7,7 +7,7 @@ import { ART } from './AssetKeys';
 import { THEME } from './ThemeConfig';
 
 /** tile：列表格子（关卡格/日历格/天赋卡），玻璃卡底，内部文字由 Prefab 负责。 */
-export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'icon' | 'close' | 'tab' | 'tile';
+export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'icon' | 'hudIcon' | 'arenaAction' | 'close' | 'tab' | 'tile';
 
 export interface ButtonSkin {
     frame: string;
@@ -39,6 +39,8 @@ export const BUTTON_SKINS: Record<ButtonKind, ButtonSkin> = {
     },
     ghost: { frame: ART.ui.btnGhost, textColor: THEME.ghostText, sliced: true, lipOffset: 4 },
     icon: { frame: ART.ui.btnIcon, textColor: THEME.textOnDark, sliced: false, outline: { color: THEME.iconOutline, width: 2 }, lipOffset: 3 },
+    hudIcon: { frame: ART.ui.hudPlate, textColor: THEME.textPrimary, sliced: true },
+    arenaAction: { frame: ART.ui.arenaAction, textColor: new Color(78, 51, 25), sliced: true, lipOffset: 5 },
     close: { frame: ART.ui.btnClose, textColor: THEME.textOnDark, sliced: false, lipOffset: 3 },
     tab: { frame: ART.ui.panelCard, textColor: THEME.textOnDark, sliced: true, selectedFrame: ART.ui.btnSecondary },
     tile: { frame: ART.ui.panelCard, textColor: THEME.textPrimary, sliced: true },
@@ -49,6 +51,8 @@ export const BUTTON_FRAME_PATHS: readonly string[] = [
     BUTTON_SKINS.secondary.frame,
     BUTTON_SKINS.ghost.frame,
     BUTTON_SKINS.icon.frame,
+    BUTTON_SKINS.hudIcon.frame,
+    BUTTON_SKINS.arenaAction.frame,
     BUTTON_SKINS.close.frame,
     BUTTON_SKINS.tab.frame,
     BUTTON_SKINS.tile.frame,

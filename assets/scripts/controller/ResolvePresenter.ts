@@ -1,3 +1,4 @@
+import { storage, StorageKey } from '../service/StorageService';
 /**
  * 结算表现层：把 ResolvePipeline 的 hooks 落到 Prefab 视图上。
  * 规则（特殊块/重力/阈值）也在这里组装，保证"天赋只经 Modifiers"。
@@ -5,7 +6,7 @@
 import { Color, Vec3, tween } from 'cc';
 import { ResolvePipeline, type PopInfo, type ResolveHooks, type ResolveRules, type RowClearInfo } from '../core/ResolvePipeline';
 import type { Cell } from '../config/PieceShapeTable';
-import type { BlockData, BoardModel } from '../core/BoardModel';
+import { blockColor, type BlockData, type BoardModel } from '../core/BoardModel';
 import { expandSpecial } from '../core/SpecialResolver';
 import { planSpecials, writeSpecials, type SpecialSpawn } from '../core/SpecialBlocks';
 import { breakAdjacentBlockers } from '../core/Simulator';
@@ -138,7 +139,7 @@ export class ResolvePresenter {
                 run.groupCount += info.groups.length;
                 run.recordCleared(blocks);
 
-                const color = this.model.get(info.anchor.r, info.anchor.c)?.type ?? 0;
+                const color = blockColor(this.model.get(info.anchor.r, info.anchor.c));
                 scoreTier = Math.min(3, info.chain >= 2 ? info.chain : info.biggest >= 5 ? 1 : 0);
                 scoreColor = scoreTier >= 2 ? THEME.clearGold : THEME.clearHighlights[color] ?? THEME.floatScore;
                 const board = this.view.board;
@@ -152,7 +153,7 @@ export class ResolvePresenter {
                         const left = Math.min(...cols), right = Math.max(...cols);
                         const center = board.cellToLocal((top + bottom) / 2, (left + right) / 2);
                         const first = group.cells[0];
-                        const type = this.model.get(first.r, first.c)!.type;
+                        const type = blockColor(this.model.get(first.r, first.c));
                         this.pool.play('burstFx', center.x, center.y, 440 + scoreTier * 70, {
                             cell: board.cell, span: Math.max(bottom - top, right - left) + 1,
                             vertical: bottom - top > right - left, tier: scoreTier,
@@ -241,6 +242,7 @@ export class ResolvePresenter {
     }
 
     private shake(strength: number): void {
+        if (storage.getBool(StorageKey.LowMotion)) return;
         const host = this.view.boardHost;
         if (!host) return;
         const base = host.position.clone();

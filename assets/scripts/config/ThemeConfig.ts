@@ -23,6 +23,8 @@
  */
 import { Color } from 'cc';
 
+export const BLOCK_SYMBOLS = ['+', 'O', '=', 'X', '#'] as const;
+
 export const THEME = {
     /** 设计基准底色（深色表面参考色） */
     bgSolid: new Color(179, 231, 232, 255),
@@ -69,7 +71,7 @@ export const THEME = {
     danger: new Color(255, 84, 112, 255),
 
     /** 空心落点虚线框的透明度，颜色取骨牌色 */
-    ghostBorderAlpha: 235,
+    ghostBorderAlpha: 255,
     /** 旧口径（白色虚影），保留给兜底 */
     ghost: new Color(255, 255, 255, 90),
 

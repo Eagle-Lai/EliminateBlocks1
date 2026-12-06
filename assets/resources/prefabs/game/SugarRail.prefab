@@ -164,13 +164,13 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 255
+      "r": 43,
+      "g": 111,
+      "b": 111,
+      "a": 238
     },
     "_spriteFrame": {
-      "__uuid__": "bbbf1d50-223c-47fd-9db8-d24578857545@f9941",
+      "__uuid__": "51eb0dc9-5941-4462-aee0-b3b21e2237c8@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -277,9 +277,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 96,
-      "b": 170,
+      "r": 97,
+      "g": 225,
+      "b": 186,
       "a": 255
     },
     "_spriteFrame": {
@@ -386,9 +386,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 200,
-      "g": 190,
-      "b": 255,
+      "r": 32,
+      "g": 80,
+      "b": 84,
       "a": 255
     },
     "_string": "0",
@@ -411,16 +411,16 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": false,
+    "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 0,
-      "g": 0,
-      "b": 0,
+      "r": 238,
+      "g": 250,
+      "b": 219,
       "a": 255
     },
     "_outlineWidth": 2,
-    "_enableShadow": true,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 10,
@@ -675,7 +675,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "0d6705d4-02d1-4e84-b5af-b2b6f6f9fe90@f9941",
+      "__uuid__": "bc3e38f7-40b7-494f-aa47-3876614b0cff@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -715,7 +715,7 @@
     "iconNode": {
       "__id__": 45
     },
-    "skin": "primary",
+    "skin": "hudIcon",
     "_id": "38t/uIhQNOvY8XJMdpjMEq"
   },
   {
@@ -1358,7 +1358,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d8cbf74d-a676-47d9-98cd-9ae0f2859c02@f9941",
+      "__uuid__": "bc3e38f7-40b7-494f-aa47-3876614b0cff@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -1398,7 +1398,7 @@
     "iconNode": {
       "__id__": 48
     },
-    "skin": "icon",
+    "skin": "hudIcon",
     "_id": "25OMe7jilDNKnYFr/x+6Vl"
   },
   {
@@ -1415,6 +1415,9 @@
       },
       {
         "__id__": 51
+      },
+      {
+        "__id__": 63
       }
     ],
     "_active": false,
@@ -1637,7 +1640,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d8cbf74d-a676-47d9-98cd-9ae0f2859c02@f9941",
+      "__uuid__": "bc3e38f7-40b7-494f-aa47-3876614b0cff@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -1677,7 +1680,7 @@
     "iconNode": {
       "__id__": 51
     },
-    "skin": "icon",
+    "skin": "hudIcon",
     "_id": "3fFKdXdO9B7roee/CUDbl1"
   },
   {
@@ -1826,9 +1829,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 32,
+      "g": 80,
+      "b": 84,
       "a": 255
     },
     "_spriteFrame": {
@@ -1935,9 +1938,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 32,
+      "g": 80,
+      "b": 84,
       "a": 255
     },
     "_spriteFrame": {
@@ -2044,9 +2047,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 32,
+      "g": 80,
+      "b": 84,
       "a": 255
     },
     "_spriteFrame": {
@@ -2159,7 +2162,7 @@
       "__type__": "cc.Color",
       "r": 255,
       "g": 209,
-      "b": 88,
+      "b": 115,
       "a": 245
     },
     "_spriteFrame": {
@@ -2401,5 +2404,140 @@
     "_useGrayscale": false,
     "_atlas": null,
     "_id": "fI9Cf+wlHrk8+9u6e8J/+s"
+  },
+  {
+    "__type__": "cc.Node",
+    "_name": "HintPrice",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "_parent": {
+      "__id__": 36
+    },
+    "_children": [],
+    "_active": true,
+    "_components": [
+      {
+        "__id__": 64
+      },
+      {
+        "__id__": 65
+      }
+    ],
+    "_prefab": null,
+    "_lpos": {
+      "__type__": "cc.Vec3",
+      "x": 0,
+      "y": -41,
+      "z": 0
+    },
+    "_lrot": {
+      "__type__": "cc.Quat",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "w": 1
+    },
+    "_lscale": {
+      "__type__": "cc.Vec3",
+      "x": 1,
+      "y": 1,
+      "z": 1
+    },
+    "_mobility": 0,
+    "_layer": 33554432,
+    "_euler": {
+      "__type__": "cc.Vec3",
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "_id": "iYIDzRkpCwqktN3dWbVPtJ"
+  },
+  {
+    "__type__": "cc.UITransform",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 63
+    },
+    "_enabled": true,
+    "__prefab": null,
+    "_contentSize": {
+      "__type__": "cc.Size",
+      "width": 100,
+      "height": 28
+    },
+    "_anchorPoint": {
+      "__type__": "cc.Vec2",
+      "x": 0.5,
+      "y": 0.5
+    },
+    "_id": "4rlRLjjlaa6c4FwPaWQcK0"
+  },
+  {
+    "__type__": "cc.Label",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 63
+    },
+    "_enabled": true,
+    "__prefab": null,
+    "_customMaterial": null,
+    "_srcBlendFactor": 2,
+    "_dstBlendFactor": 4,
+    "_color": {
+      "__type__": "cc.Color",
+      "r": 51,
+      "g": 41,
+      "b": 38,
+      "a": 255
+    },
+    "_string": "30 金币",
+    "_horizontalAlign": 1,
+    "_verticalAlign": 1,
+    "_actualFontSize": 18,
+    "_fontSize": 18,
+    "_fontFamily": "Arial",
+    "_lineHeight": 22,
+    "_overflow": 0,
+    "_enableWrapText": true,
+    "_font": {
+      "__uuid__": "ececa094-2038-405c-ba60-fed397822d6f",
+      "__expectedType__": "cc.TTFFont"
+    },
+    "_isSystemFontUsed": false,
+    "_spacingX": 0,
+    "_isItalic": false,
+    "_isBold": true,
+    "_isUnderline": false,
+    "_underlineHeight": 2,
+    "_cacheMode": 0,
+    "_enableOutline": false,
+    "_outlineColor": {
+      "__type__": "cc.Color",
+      "r": 238,
+      "g": 250,
+      "b": 219,
+      "a": 255
+    },
+    "_outlineWidth": 2,
+    "_enableShadow": false,
+    "_shadowColor": {
+      "__type__": "cc.Color",
+      "r": 10,
+      "g": 4,
+      "b": 40,
+      "a": 200
+    },
+    "_shadowOffset": {
+      "__type__": "cc.Vec2",
+      "x": 0,
+      "y": -1
+    },
+    "_shadowBlur": 2,
+    "_id": "sbP5NXoXM+txnYV2UokYyD"
   }
 ]

@@ -105,7 +105,7 @@ export const TUNING = {
         boardPadding: 22,
         /** HUD 下一块预览：单格上限与基准包围盒 */
         nextCellMax: 22,
-        nextCellBaseline: 64,
+        nextCellBaseline: 76,
         /** HUD 下一块预览纵向微调 */
         nextCellShiftY: 9,
         /** 影子条宽度读取失败时的兜底值（= Prefab 轨宽） */

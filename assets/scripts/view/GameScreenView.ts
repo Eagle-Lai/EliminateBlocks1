@@ -2,8 +2,9 @@
  * 局内总装：Prefab 里已经放好 Bg / BoardHost / HUD / Pad / SugarRail / ShadowBar /
  * BannerLayer / FloatLayer / FxLayer；代码只把布局数值应用到 BoardHost。
  */
-import { _decorator, Color, Node, Sprite, Tween, UITransform, Vec3, Widget, tween } from 'cc';
+import { _decorator, Color, Node, Sprite, Tween, UIOpacity, UITransform, Vec3, Widget, tween } from 'cc';
 import { UIView } from '../ui/UIView';
+import { storage, StorageKey } from '../service/StorageService';
 import { THEME } from '../config/ThemeConfig';
 import { PhoenixFlight } from '../fx/PhoenixFlight';
 import { BoardView } from './BoardView';
@@ -39,6 +40,7 @@ export class GameScreenView extends UIView {
     @property(Node) hudHost: Node | null = null;
     @property(Node) padHost: Node | null = null;
     @property(Node) arenaVortex: Node | null = null;
+    @property(UIOpacity) pavilionLight: UIOpacity | null = null;
     @property(Sprite) arenaPulse: Sprite | null = null;
     @property(Sprite) impactRays: Sprite | null = null;
     @property(PhoenixFlight) phoenix: PhoenixFlight | null = null;
@@ -55,6 +57,10 @@ export class GameScreenView extends UIView {
             ['banner', this.banner],
             ['floats', this.floats],
         ]);
+        const low = storage.getBool(StorageKey.LowMotion);
+        if (this.pavilionLight) this.pavilionLight.node.active = !low;
+        if (this.arenaVortex) this.arenaVortex.active = !low;
+        this.clearScoreStars();
         if (this.banner) this.banner.onOpen();
         if (this.floats) this.floats.onOpen();
     }
@@ -64,6 +70,7 @@ export class GameScreenView extends UIView {
 
     /** 从实际消除点划弧飞向分数。复用三颗星，连续结算时接续最新的轨迹。 */
     flyScoreStars(anchor: Vec3, count: number, color: Color, finisher = false): void {
+        if (storage.getBool(StorageKey.LowMotion)) return;
         this.flashArena(count, color);
         if (finisher && this.board) this.phoenix?.play(anchor, this.board.boardW, this.board.boardH);
         const layer = this.flyingStars?.getComponent(UITransform);
@@ -100,6 +107,11 @@ export class GameScreenView extends UIView {
     }
 
     clearScoreStars(): void {
+        const sunlight = this.pavilionLight;
+        if (sunlight) {
+            Tween.stopAllByTarget(sunlight);
+            sunlight.opacity = 193;
+        }
         this.phoenix?.clear();
         if (this.impactRays) {
             Tween.stopAllByTarget(this.impactRays.node);
@@ -119,6 +131,13 @@ export class GameScreenView extends UIView {
 
     /** 沿棋盘外缘扩散，文字和格区由更靠前的层覆盖。 */
     flashArena(count: number, color: Color): void {
+        if (storage.getBool(StorageKey.LowMotion)) return;
+        const sunlight = this.pavilionLight;
+        if (sunlight && count >= 2) {
+            Tween.stopAllByTarget(sunlight);
+            sunlight.opacity = 252;
+            tween(sunlight).to(0.47, { opacity: 193 }, { easing: 'sineOut' }).start();
+        }
         const rays = this.impactRays;
         if (rays && count >= 3) {
             const ink = color.clone();
@@ -171,6 +190,8 @@ export class GameScreenView extends UIView {
     /** 设置棋盘与右轨的位置/尺寸；HUD/Pad 的位置由 Prefab 的 Widget 决定（叠加安全区） */
     applyLayout(layout: LayoutInfo): void {
         this._applySafeArea(layout);
+        this.bg?.node.getComponent(UITransform)?.setContentSize(layout.width, layout.height);
+        this.pavilionLight?.node.setScale(layout.width / 750, layout.height / 1334, 1);
         this.hud?.setTitleOffset(layout.titleOffset);
         if (this.boardHost) {
             const ut = this.boardHost.getComponent(UITransform);

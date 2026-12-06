@@ -25,6 +25,7 @@ import { TUNING } from '../config/GameTuning';
 import { THEME } from '../config/ThemeConfig';
 import { LayoutAdapter, type LayoutInfo } from '../ui/LayoutAdapter';
 import { assets } from '../service/AssetService';
+import { haptic } from '../service/HapticService';
 import { audio, CRITICAL_SFX } from '../service/AudioService';
 import { platform } from '../service/PlatformAdapter';
 import { exposeLocalMetrics, metric } from '../service/LocalMetrics';
@@ -159,6 +160,7 @@ export class GameEntry extends Component {
         audio.unlock();
         const muted = storage.getBool(StorageKey.Muted, false);
         audio.setMuted(muted);
+        haptic.setEnabled(storage.getBool(StorageKey.Vibration, true));
 
         const boot = await manager.open<BootView>('boot');
         const total = PRELOAD_FRAMES.length + CRITICAL_SFX.length + BOOT_PREFABS.length + 1;

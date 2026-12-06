@@ -9,6 +9,7 @@ export const ART = {
         daily: 'art/bg/bg_daily',
         result: 'art/bg/bg_result',
     },
+    arenaBackground: { bundle: 'bright-park', path: 'scenes/sunlit_pavilion' },
     chapterScene: (id: number) => `art/bg/scene_${id}`,
     blocks: [
         'art/blocks/block_0',
@@ -34,6 +35,8 @@ export const ART = {
     },
     ui: {
         panelCard: 'art/ui/panel_card',
+        hudPlate: 'art/hud_plate',
+        arenaAction: 'art/arena_action',
         panelPopup: 'art/ui/panel_popup',
         panelStrip: 'art/ui/panel_strip',
         btnPrimary: 'art/ui/btn_primary',
@@ -62,6 +65,8 @@ export const PRELOAD_FRAMES: readonly string[] = [
     ART.board.frame,
     ART.board.cell,
     ART.ui.panelCard,
+    ART.ui.hudPlate,
+    ART.ui.arenaAction,
     ART.ui.panelPopup,
     ART.ui.panelStrip,
     ART.ui.btnPrimary,

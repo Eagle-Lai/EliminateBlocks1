@@ -4,10 +4,10 @@
 import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, UITransform, Vec3, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
-import { loadSprite, setLabel, setActive, setSize, setPos, fmt } from './ViewUtils';
-import { ART } from '../config/AssetKeys';
+import { setLabel, setActive, setSize, setPos, fmt } from './ViewUtils';
 import { TUNING } from '../config/GameTuning';
-import { THEME } from '../config/ThemeConfig';
+import { storage, StorageKey } from '../service/StorageService';
+import { BLOCK_SYMBOLS, THEME } from '../config/ThemeConfig';
 import type { RunContext } from '../app/RunContext';
 import type { PieceModel } from '../core/PieceModel';
 import { popArt, scatter } from './UIMotion';
@@ -19,6 +19,7 @@ const CARDS_Y = -42;
 @ccclass('HudView')
 export class HudView extends UIView {
     @property(Sprite) artwork: Sprite | null = null;
+    @property(Node) deck: Node | null = null;
     @property(Node) scoreSparks: Node | null = null;
     @property(Label) brandLabel: Label | null = null;
     @property(Label) titleLabel: Label | null = null;
@@ -36,6 +37,7 @@ export class HudView extends UIView {
     @property(Sprite) next1: Sprite | null = null;
     @property(Sprite) next2: Sprite | null = null;
     @property(Sprite) next3: Sprite | null = null;
+    @property(UIButton) practiceSkip: UIButton | null = null;
     @property(UIButton) helpBtn: UIButton | null = null;
     @property(UIButton) pauseBtn: UIButton | null = null;
     @property(UIButton) restartBtn: UIButton | null = null;
@@ -63,8 +65,7 @@ export class HudView extends UIView {
         if (this.restartBtn) this.restartBtn.onClick = onRestart;
     }
 
-    setTitle(text: string, theme: number): void {
-        loadSprite(this.artwork, ART.chapterScene(theme));
+    setTitle(text: string): void {
         setLabel(this.titleLabel, text);
     }
 
@@ -72,7 +73,7 @@ export class HudView extends UIView {
         const shift = offset - this._titleOffset;
         if (!shift) return;
         this._titleOffset = offset;
-        const nodes = [this.artwork?.node, this.brandLabel?.node, this.titleLabel?.node,
+        const nodes = [this.artwork?.node, this.deck, this.brandLabel?.node, this.titleLabel?.node,
             this.scoreLabel?.node.parent, this.levelLabel?.node.parent, this.goalCard, this.nextCard];
         for (const node of nodes) {
             if (node) setPos(node, node.position.x, node.position.y - shift);
@@ -88,6 +89,14 @@ export class HudView extends UIView {
             popArt(this.scoreLabel?.node, 0, 1.16);
             scatter(this.scoreSparks, 80, 28);
         }
+    }
+
+    setPractice(active: boolean, onSkip?: () => void): void {
+        if (!this.practiceSkip) return;
+        this.practiceSkip.node.active = active;
+        if (this.pauseBtn) this.pauseBtn.node.active = !active;
+        if (this.restartBtn) this.restartBtn.node.active = !active;
+        if (onSkip) this.practiceSkip.onClick = onSkip;
     }
 
     setBest(best: number, caption = '无尽最高'): void {
@@ -139,7 +148,7 @@ export class HudView extends UIView {
         this._clearGoalFlash();
         setActive(this.scoreLabel?.node.parent ?? null, !basic);
         setActive(this.levelLabel?.node.parent ?? null, !basic);
-        setSize(this.goalCard, basic ? 558 : 170, 96);
+        setSize(this.goalCard, basic ? 558 : 158, 96);
         setSize(this.goalGlint?.node ?? null, basic ? 530 : 160, 90);
         setPos(this.goalCard, basic ? -67 : 135, CARDS_Y - this._titleOffset);
         setPos(this.goalLabel?.node ?? null, 0, basic ? 30 : 14);
@@ -150,7 +159,8 @@ export class HudView extends UIView {
             this.goalValueLabel.fontSize = basic ? 25 : 16;
             this.goalValueLabel.lineHeight = basic ? 28 : 20;
         }
-        if (basic) setActive(this.goalCard, true);
+        if (!basic) this._layoutScoreCards(false);
+        setActive(this.goalCard, basic);
     }
 
     private _flashGoal(): void {
@@ -179,18 +189,21 @@ export class HudView extends UIView {
     }
 
     setGoal(visible: boolean, text = '', value = ''): void {
-        if (this.goalCard && visible !== this.goalCard.active) {
-            const score = this.scoreLabel?.node.parent ?? null;
-            const level = this.levelLabel?.node.parent ?? null;
-            setSize(score, visible ? 220 : 320, 96);
-            setPos(score, visible ? -240 : -190, CARDS_Y - this._titleOffset);
-            setSize(level, visible ? 170 : 246, 96);
-            setPos(level, visible ? -35 : 98, CARDS_Y - this._titleOffset);
-        }
+        if (this.goalCard && visible !== this.goalCard.active) this._layoutScoreCards(visible);
         setActive(this.goalCard, visible);
         if (!visible) return;
         setLabel(this.goalLabel, text);
         setLabel(this.goalValueLabel, value);
+    }
+
+    private _layoutScoreCards(withGoal: boolean): void {
+        const score = this.scoreLabel?.node.parent ?? null;
+        const level = this.levelLabel?.node.parent ?? null;
+        const y = CARDS_Y - this._titleOffset;
+        setSize(score, withGoal ? 220 : 292, 96);
+        setPos(score, withGoal ? -240 : -204, y);
+        setSize(level, withGoal ? 170 : 258, 96);
+        setPos(level, withGoal ? -35 : 86, y);
     }
 
     private _extraNext: Sprite[] = [];
@@ -239,7 +252,14 @@ export class HudView extends UIView {
             sprite.node.setScale(0.62, 0.62, 1);
             tween(sprite.node).delay(Math.min(i, 4) * 0.019)
                 .to(0.21, { position: landing, scale: Vec3.ONE }, { easing: 'backOut' }).start();
-            sprite.spriteFrame = frames[cell.color ?? piece.color] ?? null;
+            const shade = cell.color ?? piece.color;
+            sprite.spriteFrame = frames[shade] ?? null;
+            const symbol = sprite.node.getChildByName('ColorSymbol')?.getComponent(Label);
+            if (symbol) {
+                symbol.node.active = storage.getBool(StorageKey.Contrast);
+                symbol.string = BLOCK_SYMBOLS[shade];
+                symbol.fontSize = Math.round(cellSize * 0.56);
+            }
         }
     }
 

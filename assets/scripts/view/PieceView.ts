@@ -6,10 +6,12 @@ import {
     _decorator,
     Color,
     Component,
+    Label,
     Node,
     Prefab,
     Sprite,
     SpriteFrame,
+    Tween,
     UIOpacity,
     UITransform,
     Vec3,
@@ -17,7 +19,8 @@ import {
     tween,
 } from 'cc';
 import type { PieceModel } from '../core/PieceModel';
-import { THEME } from '../config/ThemeConfig';
+import { storage, StorageKey } from '../service/StorageService';
+import { BLOCK_SYMBOLS, THEME } from '../config/ThemeConfig';
 import { assets } from '../service/AssetService';
 
 const { ccclass, property } = _decorator;
@@ -115,7 +118,7 @@ export class PieceView extends Component {
      * @param dir 1 向下 / -1 向上（倒悬）
      * @param mirrorX 镜像副本的 x（null 表示不显示镜像）
      */
-    sync(piece: PieceModel, ghostY: number, dir: 1 | -1 = 1, mirrorX: number | null = null, mirrorColor?: number): void {
+    sync(piece: PieceModel, ghostY: number, dir: 1 | -1 = 1, mirrorX: number | null = null, mirrorColor?: number, slide = false): void {
         this.setVisible(true);
         this._ensureCapacity(piece.cells.length);
         this._syncTrails(piece, ghostY, dir, mirrorX);
@@ -137,14 +140,16 @@ export class PieceView extends Component {
             const c = piece.x + cellData.c;
             const shade = cellData.color ?? piece.color;
             const mirrorShade = mirrorColor ?? shade;
-            this._place(slot, this._frames[shade] ?? null, r, c);
+            this._symbol(slot, shade);
+            this._place(slot, this._frames[shade] ?? null, r, c, slide);
 
             if (mirrorX !== null) {
                 const column = mirrorX + maxC - cellData.c;
                 const overlaps = piece.cells.some(cell => cell.r === cellData.r && piece.x + cell.c === column);
                 mirror.node.active = !overlaps;
                 if (!overlaps) {
-                    this._place(mirror, this._frames[mirrorShade] ?? null, r, column);
+                    this._symbol(mirror, mirrorShade);
+                    this._place(mirror, this._frames[mirrorShade] ?? null, r, column, slide);
                     this._placeGhost(mirrorGhost, ghostY + dir * cellData.r, column, mirrorShade);
                 }
             } else {
@@ -199,26 +204,42 @@ export class PieceView extends Component {
     private _placeGhost(slot: CellSlot, row: number, column: number, shade: number): void {
         slot.node.active = row >= 0 && row < Math.round(this._boardH / this._cell);
         if (!slot.node.active) return;
+        this._symbol(slot, shade, true);
         slot.node.setPosition(-this._boardW / 2 + (column + 0.5) * this._cell, this._boardH / 2 - (row + 0.5) * this._cell, 0);
         const color = THEME.blockColors[shade] ?? THEME.blockColors[0];
-        if (slot.base) slot.base.color = new Color(
-            Math.min(255, color.r + 50), Math.min(255, color.g + 50), Math.min(255, color.b + 50), THEME.ghostBorderAlpha,
-        );
+        if (slot.base) {
+            const border = Color.lerp(new Color(), color, Color.WHITE, 0.62);
+            border.set(border.r, border.g, border.b, THEME.ghostBorderAlpha);
+            slot.base.color = border;
+        }
     }
 
-    private _place(slot: CellSlot, frame: SpriteFrame | null, r: number, c: number): void {
-        slot.node.active = true;
-        if (slot.base && slot.base.spriteFrame !== frame) slot.base.spriteFrame = frame;
-        slot.node.setPosition(
-            -this._boardW / 2 + (c + 0.5) * this._cell,
-            this._boardH / 2 - (r + 0.5) * this._cell,
-            0,
-        );
+    private _symbol(slot: CellSlot, shade: number, ghost = false): void {
+        const label = slot.node.getChildByName('ColorSymbol')?.getComponent(Label);
+        if (!label) return;
+        label.node.active = storage.getBool(StorageKey.Contrast);
+        label.string = BLOCK_SYMBOLS[shade];
+        label.fontSize = Math.round(this._cell * (ghost ? 0.31 : 0.42));
+    }
+
+    private _place(slot: CellSlot, frame: SpriteFrame | null, r: number, c: number, slide: boolean): void {
+        const { node, base } = slot;
+        const x = -this._boardW / 2 + (c + 0.5) * this._cell;
+        const y = this._boardH / 2 - (r + 0.5) * this._cell;
+        const canSlide = slide && !storage.getBool(StorageKey.LowMotion) && node.active && Math.abs(node.position.x - x) < 0.1;
+        Tween.stopAllByTarget(node);
+        node.active = true;
+        if (base && base.spriteFrame !== frame) base.spriteFrame = frame;
+        if (canSlide) tween(node).to(0.062, { position: new Vec3(x, y, 0) }, { easing: 'quadIn' }).start();
+        else node.setPosition(x, y, 0);
     }
 
     setVisible(visible: boolean): void {
         this.node.active = visible;
         if (!visible) {
+            Tween.stopAllByTarget(this.node);
+            this.node.setScale(1, 1, 1);
+            for (const slot of [...this._cells, ...this._mirrors]) Tween.stopAllByTarget(slot.node);
             for (const slot of [...this._cells, ...this._mirrors, ...this._ghosts, ...this._mirrorGhosts]) slot.node.active = false;
         }
     }
@@ -226,10 +247,5 @@ export class PieceView extends Component {
     playRotate(): void {
         this.node.setScale(1.05, 1.05, 1);
         tween(this.node).to(0.08, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
-    }
-
-    playLock(): void {
-        this.node.setScale(1.06, 0.94, 1);
-        tween(this.node).to(0.09, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
     }
 }
