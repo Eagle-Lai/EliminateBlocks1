@@ -155,6 +155,13 @@ export function dateKey(date: Date): string {
     return `${y}-${mm}-${dd}`;
 }
 
+export function dateFromKey(key: string): Date | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+    const [year, month, day] = key.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return dateKey(date) === key ? date : null;
+}
+
 export function dailyGoalText(goal: DailyGoal): string {
     if (goal.type === 'score') return `得分达到 ${goal.target}`;
     if (goal.type === 'dual') return `消除 ${goal.target} 格，并得 ${goal.scoreTarget} 分`;

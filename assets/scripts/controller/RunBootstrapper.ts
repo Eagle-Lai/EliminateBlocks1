@@ -15,9 +15,11 @@ export interface BootResult {
     initialDump: string[];
 }
 
+let runId = 0;
+
 export class RunBootstrapper {
     static create(config: RunConfig): BootResult {
-        const run = new RunContext(0, config.seed, config);
+        const run = new RunContext(++runId, config.seed, config);
         const model = RunBootstrapper.buildBoard(config);
         const initialRows = model.dump().split('\n');
 

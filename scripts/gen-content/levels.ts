@@ -8,6 +8,34 @@ import { GreedyBot } from '../../assets/scripts/core/Solver';
 import { Rng } from '../../assets/scripts/utils/Rng';
 
 const ROOT = resolve(__dirname, '../..');
+
+if (process.argv.includes('--witnesses')) {
+    const order = [...LEVELS].sort((a, b) => Number(b.chapter === 1 || b.slot === 20) - Number(a.chapter === 1 || a.slot === 20));
+    const witnesses: Record<number, Record<number, { score: number; moves: number[][] }>> = {};
+    for (const level of order) {
+        const config = levelConfig(level);
+        const board = RunBootstrapper.buildBoard(config);
+        const result = witnesses[level.id] = {};
+        for (let attempt = 0; attempt <= 1800 && (!result[2] || !result[3]); attempt++) {
+            const strategy = attempt === 0 ? undefined : attempt <= 12 ? attempt * 131 : 17000 + attempt - 12;
+            const run = GreedyBot.playLevel(config, board, 120, strategy);
+            if (!run.done || run.score < level.star2) continue;
+            const stars = run.score >= level.star3 ? 3 : 2;
+            const moves = run.actions.map(action => {
+                if (action.type !== 'lock') throw Error('Unexpected level witness action');
+                return [action.rotation, action.x];
+            });
+            result[stars] ??= { score: run.score, moves };
+        }
+        if (!result[2] || !result[3]) console.warn('星级见证未找到', level.id, Object.keys(result));
+    }
+    const content = Object.entries(witnesses).map(([level, result]) => '  "' + level + '": ' + JSON.stringify(result)).join(',\n');
+    writeFileSync(resolve(ROOT, 'scripts/gen-content/level-star-witnesses.json'), '{\n' + content + '\n}\n');
+    const complete = Object.values(witnesses).filter(result => result[2] && result[3]).length;
+    console.log('二星和三星见证', complete, '/', LEVELS.length);
+    process.exit(complete === LEVELS.length ? 0 : 1);
+}
+
 const chapters = [
     ['糖霜庭院', '庭院', 1], ['镜厅回廊', '回廊', 2], ['倒悬工坊', '工坊', 3],
     ['迷雾糖林', '糖林', 4], ['棱镜实验室', '实验室', 5], ['终局剧场', '剧场', 6],

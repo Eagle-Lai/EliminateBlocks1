@@ -24,11 +24,10 @@ export class DayCellView extends UIView {
         this.setSelected(false);
     }
 
-    setDay(entry: DailyIndexEntry, today: number, done: boolean): void {
-        const locked = entry.dayOfYear > today;
+    setDay(entry: DailyIndexEntry, today: boolean, locked: boolean, done: boolean): void {
         setLabel(this.dayLabel, String(entry.day));
         setActive(this.star, done);
-        setLabel(this.stateLabel, entry.dayOfYear === today ? '今天' : done ? '已完成' : locked ? '未开放' : '');
+        setLabel(this.stateLabel, today ? (done ? '已完成' : '今天') : done ? '已完成' : locked ? '未开放' : '');
         this.button?.setInteractable(!locked);
         loadSprite(this.artwork, ART.icon(GOAL_ICON[entry.goalType]));
     }

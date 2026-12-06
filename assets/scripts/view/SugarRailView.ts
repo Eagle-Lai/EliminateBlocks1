@@ -106,6 +106,11 @@ export class SugarRailView extends UIView {
     }
 
     /** 残局提示按钮：只有残局局内可见 */
+    setHintPrice(price: number): void {
+        const label = this.hintBtn?.node.getChildByName('HintPrice')?.getComponent(Label);
+        if (label) label.string = price ? price + ' 金币' : '免费';
+    }
+
     setHintVisible(visible: boolean): void {
         if (this.hintBtn) this.hintBtn.node.active = visible;
     }

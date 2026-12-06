@@ -5,15 +5,19 @@ require('tsx/cjs');
 
 const dialogs = [];
 let selectedColor = 3;
+let activeDialog;
 const manager = {
     open: async key => {
-        if (key === 'dialog') return { show: opts => dialogs.push(opts), setActionsEnabled() {} };
+        if (key === 'dialog') {
+            activeDialog = { show: opts => dialogs.push(opts), setActionsEnabled() {}, setRewardClaimed() { this.claimed = true; } };
+            return activeDialog;
+        }
         if (key === 'colorPicker') return { play: async () => selectedColor };
         if (key === 'talentPicker') return { play: async () => null };
         return null;
     },
-    close() {},
-    get: () => null,
+    close(key) { if (key === 'dialog') activeDialog = null; },
+    get: key => key === 'dialog' ? activeDialog : null,
     toast: async () => {},
 };
 const presentation = {
@@ -81,6 +85,43 @@ async function place(game, rotation, col) {
 }
 
 async function main() {
+    const onboarding = new GameEntry();
+    for (const target of [endlessConfig(71), levelConfig(LEVELS[0]), dailyConfig({
+        id: 1, moveLimit: 6, goal: { type: 'cells', target: 12 },
+        board: Array(16).fill('..........'), queue: [{ shape: 0, color: 1 }],
+    })]) {
+        storage.remove(StorageKey.FirstClear);
+        storage.remove(StorageKey.TouchTutorialSeen);
+        const options = onboarding._runOptions(target);
+        assert.equal(options.firstClearTarget, target);
+        const game = await start(options.config);
+        const coins = storage.getNumber(StorageKey.Coins);
+        const before = storage.levelProgress();
+        game._firstClearTarget = options.firstClearTarget;
+        game.scheduleOnce = callback => callback();
+        await place(game, 0, game._piece.x);
+        assert.equal(game._config, target);
+        assert.equal(storage.getString(StorageKey.FirstClear), 'completed');
+        assert.equal(storage.getNumber(StorageKey.Coins), coins);
+        assert.deepEqual(storage.levelProgress(), before);
+    }
+    storage.remove(StorageKey.FirstClear);
+    const skip = onboarding._runOptions(endlessConfig(17));
+    const exercise = await start(skip.config);
+    exercise._firstClearTarget = skip.firstClearTarget;
+    exercise._finishFirstClear(false);
+    assert.equal(exercise._config.mode, 'endless');
+    assert.equal(storage.getString(StorageKey.FirstClear), 'skipped');
+    storage.remove(StorageKey.FirstClear);
+    storage.set(StorageKey.TouchTutorialSeen, true);
+    assert.equal(onboarding._runOptions(levelConfig(LEVELS[0])).config.firstClearPractice, undefined);
+    const straight = await start({ ...levelConfig(LEVELS[0]), goal: { type: 'cells', target: 99 },
+        initialBoard: Array(16).fill('..........'), piecePrefix: [{ shape: 0, color: 0, x: 0 }, { shape: 0, color: 0, x: 4 }] });
+    await place(straight, 0, 0);
+    assert.equal(straight._score.score, 0);
+    await place(straight, 0, 4);
+    assert.equal(straight._score.score, 160);
+
     // The rise schedule and regular cell behavior depend on placement count at any active time.
     const timed = await start({ ...endlessConfig(221),
         piecePrefix: [{ shape: 0, color: 0 }, { shape: 0, color: 1 }, { shape: 0, color: 2 }] });
@@ -385,12 +426,16 @@ async function main() {
     platform.leaderboard.record = score => { rankRecords.push(score); recordBest(score); };
     const originalPresent = ads.present;
     const originalReady = ads.ready;
+    const originalPrepare = ads.prepare;
     const originalLeave = ads.leaveResult;
     let finishAd;
     let presentations = 0;
     let exits = 0;
+    let adReady = true;
+    const prepared = [];
     const tick = () => new Promise(resolve => setImmediate(resolve));
-    ads.ready = () => true;
+    ads.ready = () => adReady;
+    ads.prepare = placement => prepared.push(placement);
     ads.present = () => { presentations++; return new Promise(resolve => { finishAd = resolve; }); };
     ads.leaveResult = async rewarded => { assert.ok(rewarded); exits++; };
     try {
@@ -481,6 +526,37 @@ async function main() {
         await tick();
         assert.equal(storage.getNumber(StorageKey.Coins), wallet);
 
+        for (const [config, success, expected] of [[original112, false, 5], [daily, false, 5], [daily, true, 10]]) {
+            const round = await start(config);
+            assert.equal(prepared.at(-1), 'bonus');
+            const before = storage.getNumber(StorageKey.Coins);
+            if (success) await round._complete(round._run);
+            else { round._fail('步数用尽'); await tick(); }
+            const result = dialogs.at(-1);
+            assert.equal(result.reward.text, `看视频领 ${expected} 金币`);
+            const attempts = presentations;
+            adReady = false;
+            result.reward.onClick();
+            assert.equal(presentations, attempts);
+            assert.equal(prepared.at(-1), 'bonus');
+            adReady = true;
+            result.reward.onClick();
+            finishAd({ shown: false, ended: false });
+            await tick();
+            result.reward.onClick();
+            finishAd({ shown: true, ended: false });
+            await tick();
+            assert.equal(storage.getNumber(StorageKey.Coins), before);
+            result.reward.onClick();
+            finishAd({ shown: true, ended: true });
+            await tick();
+            assert.ok(activeDialog.claimed);
+            assert.equal(round._run.rewardAdShown, true);
+            result.reward.onClick();
+            assert.equal(presentations, attempts + 3);
+            assert.equal(storage.getNumber(StorageKey.Coins), before + expected);
+        }
+
         for (const watch of [false, true]) {
             await game.startRun(endlessConfig(55));
             game._model.set(0, 0, { type: 0, pid: 1 });
@@ -551,6 +627,7 @@ async function main() {
         platform.leaderboard.record = recordBest;
         ads.present = originalPresent;
         ads.ready = originalReady;
+        ads.prepare = originalPrepare;
         ads.leaveResult = originalLeave;
     }
 
@@ -729,7 +806,7 @@ async function main() {
     const prefab = {
         setParent() {}, setPosition() {}, setSiblingIndex() {}, destroy() {},
         getComponent(type) {
-            if (type === GameController) return { boot: opts => newGames.push(opts.config.levelId) };
+            if (type === GameController) return { boot: opts => newGames.push((opts.firstClearTarget ?? opts.config).levelId) };
             if (type?.name === 'UIView') return gameView;
             return null;
         },
@@ -755,7 +832,7 @@ async function main() {
     assert.deepEqual(notices, ['棋盘加载失败，请重试']);
     viewModule.instance = manager;
 
-    // Crossing midnight can change the check-in date but cannot change the selected puzzle year.
+    // Crossing midnight keeps check-in eligibility on the original day.
     const NativeDate = Date;
     let clock = new NativeDate(2026, 11, 31, 23, 59);
     global.Date = class extends NativeDate {
@@ -773,7 +850,7 @@ async function main() {
         await yearEnd.startRun(lastOfYear);
         await place(yearEnd, 0, 6);
         assert.equal(replayStore.bestMoves(365, new Date()), 0);
-        assert.equal(replayStore.streak(new Date()), 0);
+        assert.equal(replayStore.streak(new Date()), 1);
     } finally { global.Date = NativeDate; }
 
     const { puzzleForDay } = require('../assets/scripts/app/DailyRepo.ts');
@@ -828,6 +905,70 @@ async function main() {
         assert.ok(dialogs.at(-1).stars >= 1, context + ' stars');
     }
     console.log('180 个正式关卡种子的见证通过控制器验证，通关步数与分数均一致');
+    const stars = require('../scripts/gen-content/level-star-witnesses.json');
+    const starOrder = [...LEVELS].sort((a, b) => Number(b.chapter === 1 || b.slot === 20) - Number(a.chapter === 1 || a.slot === 20));
+    for (const level of starOrder) {
+        for (const rating of [2, 3]) {
+            const context = 'level ' + level.id + ', stars ' + rating;
+            const witness = stars[level.id]?.[rating];
+            assert.ok(witness, context);
+            const game = await start(levelConfig(level));
+            for (const [rotation, col] of witness.moves) {
+                assert.equal(game._fsm.state, 'playing', context);
+                assert.equal(game._run.goal.done, false, context);
+                await place(game, rotation, col);
+            }
+            assert.equal(game._fsm.state, 'over', context);
+            assert.equal(game._run.lockCount, witness.moves.length, context);
+            assert.equal(game._score.score, witness.score, context);
+            assert.equal(dialogs.at(-1).stars, rating, context);
+        }
+    }
+    console.log('360 条二星／三星见证已通过正式控制器重放');
+    const hintAssets = presentation['../service/AssetService'].assets;
+    const previousPrefab = hintAssets.getPrefab;
+    const now = new Date(2028, 0, 1, 12);
+    global.Date = class extends NativeDate {
+        constructor(...args) { super(...(args.length ? args : [now.getTime()])); }
+        static now() { return now.getTime(); }
+    };
+    try {
+        storage.remove(StorageKey.Daily);
+        storage.set(StorageKey.Coins, 29);
+        const hintGame = async () => {
+            const game = await start(dailyConfig(puzzleForDay(1)));
+            game.scheduleOnce = () => {};
+            game._view.fxLayer = {};
+            game._view.board = { cellToLocal: () => ({ x: 0, y: 0 }) };
+            return game;
+        };
+        const first = await hintGame();
+        hintAssets.getPrefab = () => null;
+        await first.tryHint();
+        assert.equal(storage.wallet().freeHintUsed, false);
+        hintAssets.getPrefab = () => ({ isValid: true, setParent() {}, setPosition() {}, getComponent() { return null; }, destroy() {} });
+        await Promise.all([first.tryHint(), first.tryHint()]);
+        assert.equal(storage.wallet().freeHintUsed, true);
+        assert.equal(storage.getNumber(StorageKey.Coins), 29);
+        assert.equal(storage.wallet().lastHintDate, '2028-01-01');
+        now.setDate(2);
+        const second = await hintGame();
+        await second.tryHint();
+        assert.equal(storage.getNumber(StorageKey.Coins), 29);
+        assert.equal(storage.wallet().lastHintDate, '2028-01-01');
+        storage.changeCoins(1);
+        await second.tryHint();
+        second._run.cancel();
+        assert.equal(storage.getNumber(StorageKey.Coins), 0);
+        const reopened = await hintGame();
+        await reopened.tryHint();
+        assert.equal(reopened._highlightNodes.length, 0);
+        assert.equal(storage.wallet().lastHintDate, '2028-01-02');
+    } finally {
+        global.Date = NativeDate;
+        hintAssets.getPrefab = previousPrefab;
+    }
+    console.log('每日提示：正式控制器通过不可用、首次免费、重复、余额不足、余额刚好和扣费后退出');
     console.log('365 道每日残局均经控制器旋转、横移与直落，在见证的最后一步通关');
     console.log('控制器回归通过：原第112关三次落子、糖爆立即通关、末步胜负、同模式重试、糖爆三级、镜像阻挡、旧局取消、实录回放');
 }

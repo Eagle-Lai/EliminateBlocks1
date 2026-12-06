@@ -9,10 +9,11 @@ import { FestivalParade } from './FestivalParade';
 import { RibbonFlight } from './RibbonFlight';
 import { assets } from '../service/AssetService';
 import { ART } from '../config/AssetKeys';
-import { DAILY_INDEX, indexForDay } from '../config/DailyIndex';
-import { dailyGoalText, dateKey, dayOfYearFromDate } from '../core/DailyPuzzle';
+import { indexForDay } from '../config/DailyIndex';
+import { dailyGoalText, dateKey, dateFromKey, dayOfYearFromDate } from '../core/DailyPuzzle';
 import { puzzleForDay } from '../app/DailyRepo';
 import { replayStore } from '../service/ReplayStore';
+import { metric } from '../service/LocalMetrics';
 
 const { ccclass, property } = _decorator;
 const DIFFICULTY = { easy: '简单', medium: '普通', mediumPlus: '进阶', hard: '困难' };
@@ -33,22 +34,38 @@ export class DailyPanelView extends UIView {
 
     private _cells = new Map<number, DayCellView>();
     private _selected = 1;
-    private _today = 1;
+    private _today = new Date();
+    private _month = new Date();
+    private _activeDate = "";
+    @property(UIButton) previousBtn: UIButton | null = null;
+    @property(UIButton) todayBtn: UIButton | null = null;
+    @property(UIButton) nextBtn: UIButton | null = null;
     private _calendarDate = '';
-    private _displayedYear = 0;
-    private _done = new Set<number>();
     private _artRequest = 0;
 
     onOpen(): void {
         this.assertRefs([['calendar', this.calendar], ['playBtn', this.playBtn]]);
-        const today = new Date();
-        this._done = new Set(replayStore.dailyDone(today));
-        this._today = dayOfYearFromDate(today);
-        this._displayedYear = today.getFullYear();
-        this._calendarDate = dateKey(today);
+        this._today = new Date();
+        this._calendarDate = dateKey(this._today);
         this.unschedule(this._refreshDate);
         this.schedule(this._refreshDate, 1);
-        setLabel(this.streakLabel, `连续 ${replayStore.streak(today)} 天`);
+        if (this.previousBtn) this.previousBtn.onClick = () => this.browse(-1);
+        if (this.nextBtn) this.nextBtn.onClick = () => this.browse(1);
+        if (this.todayBtn) this.todayBtn.onClick = () => this.openMonth(this._today, this._today.getDate());
+        this.openMonth(this._today, this._today.getDate());
+    }
+
+    private browse(delta: number): void {
+        const month = new Date(this._month.getFullYear(), this._month.getMonth() + delta, 1);
+        if (month > this._today) return;
+        this.openMonth(month, 1);
+    }
+
+    private openMonth(date: Date, selected: number): void {
+        this._month = new Date(date.getFullYear(), date.getMonth(), 1);
+        const currentMonth = this._month.getFullYear() === this._today.getFullYear() && this._month.getMonth() === this._today.getMonth();
+        this.nextBtn?.setInteractable(!currentMonth);
+        setLabel(this.streakLabel, `连续 ${replayStore.streak(this._today)} 天`);
         const prefab = this.dayCellPrefab ?? assets.getPrefab('prefabs/ui/DayCell');
         if (!this.calendar || !prefab) return;
         for (const cell of this._cells.values()) {
@@ -56,21 +73,25 @@ export class DailyPanelView extends UIView {
             cell.node.destroy();
         }
         this._cells.clear();
-        const month = indexForDay(this._today)!.month;
-        setLabel(this.monthLabel, `${month} 月`);
-        for (const entry of DAILY_INDEX.filter(item => item.month === month)) {
+        const year = this._month.getFullYear();
+        const month = this._month.getMonth();
+        setLabel(this.monthLabel, `${year} 年 ${month + 1} 月`);
+        const count = new Date(year, month + 1, 0).getDate();
+        for (let day = 1; day <= count; day++) {
+            const date = new Date(year, month, day);
+            const entry = indexForDay(dayOfYearFromDate(date))!;
+            const key = dateKey(date);
             const node = instantiate(prefab);
             node.setParent(this.calendar);
-            node.name = `Day_${entry.day}`;
+            node.name = `Day_${day}`;
             const cell = node.getComponent(DayCellView)!;
             cell.onOpen();
-            const day = entry.dayOfYear;
-            cell.setDay(entry, this._today, this._done.has(day));
+            cell.setDay({ ...entry, day }, key === this._calendarDate, key > this._calendarDate, replayStore.dailyStatus(key, this._today).done);
             cell.bind(() => this.select(day));
             this._cells.set(day, cell);
         }
         this.calendar.getComponent(Layout)?.updateLayout();
-        this.select(this._today);
+        this.select(selected);
         revealGrid(this.calendar, 7);
     }
 
@@ -91,8 +112,12 @@ export class DailyPanelView extends UIView {
     }
 
     private select(day: number): void {
-        const entry = indexForDay(day);
-        if (day > this._today || !entry || !this._cells.has(day)) return;
+        const date = new Date(this._month.getFullYear(), this._month.getMonth(), day);
+        const key = dateKey(date);
+        const id = dayOfYearFromDate(date);
+        const entry = indexForDay(id);
+        if (key > this._calendarDate || !entry || !this._cells.has(day)) return;
+        this._activeDate = key;
         const changed = this._selected !== day;
         this._cells.get(this._selected)?.setSelected(false);
         this._selected = day;
@@ -102,14 +127,14 @@ export class DailyPanelView extends UIView {
         if (dial) {
             // 每个日期在日晷上占一个刻度，快速改选从当前角度继续转动。
             Tween.stopAllByTarget(dial);
-            const destination = (entry.day - 1) * 360 / this._cells.size;
+            const destination = (day - 1) * 360 / this._cells.size;
             const arc = ((destination - dial.angle) % 360 + 540) % 360 - 180;
             tween(dial).to(0.48, { angle: dial.angle + arc }, { easing: 'cubicOut' }).start();
         }
         if (changed) {
             RibbonFlight.at(this.node)?.between(this._cells.get(day)?.node, this.detailArt?.node, -54);
             this.node.getChildByName('FestivalParade')?.getComponent(FestivalParade)?.cheer();
-            const origin = entry.day - 1;
+            const origin = day - 1;
             for (const [key, cell] of this._cells) {
                 const slot = origin + key - day;
                 const distance = Math.abs(slot % 7 - origin % 7) + Math.abs(Math.floor(slot / 7) - Math.floor(origin / 7));
@@ -124,22 +149,18 @@ export class DailyPanelView extends UIView {
                 popArt(this.detailArt.node, 0, 0.87);
             }
         });
-        const puzzle = puzzleForDay(day)!;
+        const puzzle = puzzleForDay(id)!;
+        const status = replayStore.dailyStatus(key, this._today);
+        if (changed && status.done) metric('daily_best_view', { date: key, moves: status.moves });
         setLabel(this.goalLabel, dailyGoalText(puzzle.goal));
-        setLabel(this.statusLabel, `${entry.month} 月 ${entry.day} 日 · ${DIFFICULTY[entry.difficulty]} · 限 ${puzzle.moveLimit} 步`);
+        setLabel(this.statusLabel, `${entry.month} 月 ${day} 日 · ${DIFFICULTY[entry.difficulty]} · 限 ${puzzle.moveLimit} 步\n${status.moves ? "最佳 " + status.moves + " 步" : status.done ? "已完成" : "未完成"}`);
     }
 
-    bind(handlers: { onPlay: (day: number, year: number) => void; onHint: () => void; onBack: () => void }): void {
-        if (this.playBtn) this.playBtn.onClick = () => handlers.onPlay(this._selected, this._displayedYear);
+    bind(handlers: { onPlay: (date: string) => void; onHint: () => void; onBack: () => void }): void {
+        if (this.playBtn) this.playBtn.onClick = () => handlers.onPlay(this._activeDate);
         if (this.hintBtn) this.hintBtn.onClick = handlers.onHint;
         if (this.backBtn) this.backBtn.onClick = handlers.onBack;
     }
 
-    get selectedDay(): number { return this._selected; }
-
-    markDone(day: number): void {
-        this._done.add(day);
-        const entry = indexForDay(day);
-        if (entry) this._cells.get(day)?.setDay(entry, this._today, true);
-    }
+    get selectedDay(): number { return dayOfYearFromDate(dateFromKey(this._activeDate) ?? this._today); }
 }

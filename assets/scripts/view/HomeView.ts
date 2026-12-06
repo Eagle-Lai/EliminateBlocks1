@@ -49,9 +49,11 @@ export class HomeView extends UIView {
             ['dailyBtn', this.dailyBtn],
             ['settingsBtn', this.settingsBtn],
         ]);
-        const info = data as { coins?: number; best?: number } | undefined;
+        const info = data as { coins?: number; best?: number; dailyDone?: boolean } | undefined;
         this.setCoins(info?.coins ?? 0);
         this.setBest(info?.best ?? 0);
+        const dailyStatus = this.dailyBtn?.node.getChildByName("ModeDetail")?.getComponent(Label);
+        setLabel(dailyStatus, info?.dailyDone ? "今日已完成" : "今日待挑战");
         popArt(this.logo?.node, 0, 0.9);
         [this.endlessBtn, this.levelsBtn, this.dailyBtn].forEach((btn, i) => {
             const title = btn?.label?.node;
@@ -212,7 +214,7 @@ export class HomeView extends UIView {
     }
 
     setBest(best: number): void {
-        setLabel(this.bestLabel, `最高 ${fmt(best)}`);
+        setLabel(this.bestLabel, `无尽最高 ${fmt(best)}`);
     }
 
     setHint(text: string): void {

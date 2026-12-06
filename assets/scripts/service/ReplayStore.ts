@@ -3,7 +3,7 @@ import { storage, StorageKey } from './StorageService';
 import { trimReplay, replayBytes, isReplayData, type ReplayData } from '../core/InputRecorder';
 import { TUNING } from '../config/GameTuning';
 import { Logger } from '../utils/Logger';
-import { dateKey, dayOfYearFromDate, monthDayFromDayOfYear } from '../core/DailyPuzzle';
+import { dateFromKey, dateKey, dayOfYearFromDate, monthDayFromDayOfYear } from '../core/DailyPuzzle';
 
 export interface ReplayIndexEntry {
     id: string;
@@ -18,6 +18,13 @@ interface YearProgress {
 }
 
 interface DailySave {
+    dates: Record<string, number>;
+    qualified: string[];
+    lastHintDate: string;
+    latestEligibleStart: string;
+}
+
+interface LegacyDailySave extends YearProgress {
     lastDoneDate: string;
     streak: number;
     lastHintDate: string;
@@ -75,56 +82,94 @@ class ReplayStoreImpl {
     }
 
     private _daily(date: Date): DailySave {
-        const raw = storage.getJson<Partial<DailySave & YearProgress> | null>(StorageKey.Daily, null);
+        const raw = storage.getJson<Partial<DailySave & LegacyDailySave> | null>(StorageKey.Daily, null);
         const data: DailySave = {
-            years: raw?.years && typeof raw.years === 'object' ? raw.years : {},
-            lastDoneDate: typeof raw?.lastDoneDate === 'string' ? raw.lastDoneDate : '',
+            dates: raw?.dates ?? {},
+            qualified: Array.isArray(raw?.qualified) ? raw.qualified : [],
             lastHintDate: typeof raw?.lastHintDate === 'string' ? raw.lastHintDate : '',
-            streak: Number.isInteger(raw?.streak) ? Math.max(0, raw!.streak!) : 0,
+            latestEligibleStart: typeof raw?.latestEligibleStart === 'string' ? raw.latestEligibleStart : '',
         };
-        if (raw && !raw.years) {
-            // Legacy records contained puzzle numbers, but no year or individual play dates.
-            const progress = readYear(raw);
-            const last = Number(raw.lastDoneDate);
-            const year = date.getFullYear() - (last > dayOfYearFromDate(date) ? 1 : 0);
-            data.years[year] = progress;
-            data.streak = 0;
-            data.lastDoneDate = '';
-            if (progress.done.indexOf(last) >= 0) {
-                const { month, day } = monthDayFromDayOfYear(last);
-                data.lastDoneDate = dateKey(new Date(year, month - 1, day));
-                for (let d = last; progress.done.indexOf(d) >= 0; d--) data.streak++;
+        if (!raw || raw.dates) return data;
+
+        const last = Number(raw.lastDoneDate);
+        const year = date.getFullYear() - (last > dayOfYearFromDate(date) ? 1 : 0);
+        const years = raw.years ?? { [year]: readYear(raw) };
+        for (const key of Object.keys(years)) {
+            const progress = readYear(years[key]);
+            for (const id of progress.done) {
+                const { month, day } = monthDayFromDayOfYear(id);
+                data.dates[dateKey(new Date(Number(key), month - 1, day))] = progress.bestMoves?.[id] ?? 0;
             }
-            storage.setJson(StorageKey.Daily, data);
         }
+        if (raw.years && raw.lastDoneDate && dateFromKey(raw.lastDoneDate)) {
+            let key = raw.lastDoneDate;
+            for (let i = 0; i < (raw.streak ?? 0) && i < 3660; i++) {
+                data.qualified.push(key);
+                key = yesterday(dateFromKey(key)!);
+            }
+        } else if (readYear(raw).done.indexOf(last) >= 0) {
+            for (let id = last; readYear(raw).done.indexOf(id) >= 0; id--) {
+                const { month, day } = monthDayFromDayOfYear(id);
+                data.qualified.push(dateKey(new Date(year, month - 1, day)));
+            }
+        }
+        storage.setJson(StorageKey.Daily, data);
         return data;
     }
 
-    markDailyDone(day: number, moves: number, date = new Date(), puzzleYear = date.getFullYear()): void {
-        const data = this._daily(date);
-        const progress = readYear(data.years[puzzleYear]);
-        if (progress.done.indexOf(day) < 0) progress.done.push(day);
-        progress.bestMoves[day] = Math.min(progress.bestMoves[day] ?? moves, moves);
-        data.years[puzzleYear] = progress;
-        const today = dateKey(date);
-        if (puzzleYear === date.getFullYear() && day === dayOfYearFromDate(date) && today > data.lastDoneDate) {
-            data.streak = data.lastDoneDate === yesterday(date) ? data.streak + 1 : 1;
-            data.lastDoneDate = today;
+    beginDailyDate(key: string, started: Date): boolean {
+        if (key !== dateKey(started)) return false;
+        const data = this._daily(started);
+        const latest = data.qualified.reduce((date, item) => item > date ? item : date, data.latestEligibleStart);
+        if (key < latest) return false;
+        if (key !== data.latestEligibleStart) {
+            data.latestEligibleStart = key;
+            storage.setJson(StorageKey.Daily, data);
         }
+        return true;
+    }
+
+    markDailyDateDone(key: string, moves: number, qualified: boolean, started = new Date()): void {
+        if (!dateFromKey(key) || !Number.isSafeInteger(moves) || moves < 1 || key > dateKey(started)) return;
+        const data = this._daily(started);
+        data.dates[key] = Math.min(data.dates[key] || moves, moves);
+        if (qualified && key === dateKey(started) && data.qualified.indexOf(key) < 0) data.qualified.push(key);
         storage.setJson(StorageKey.Daily, data);
     }
 
+    markDailyDone(day: number, moves: number, date = new Date(), puzzleYear = date.getFullYear()): void {
+        const sameDay = puzzleYear === date.getFullYear() && day === dayOfYearFromDate(date);
+        const { month, day: dayOfMonth } = monthDayFromDayOfYear(day);
+        this.markDailyDateDone(sameDay ? dateKey(date) : dateKey(new Date(puzzleYear, month - 1, dayOfMonth)), moves, sameDay, date);
+    }
+
+    dailyStatus(key: string, date = new Date()): { done: boolean; moves: number } {
+        const moves = this._daily(date).dates[key];
+        return { done: moves !== undefined, moves: moves ?? 0 };
+    }
+
     dailyDone(date = new Date()): number[] {
-        return readYear(this._daily(date).years[date.getFullYear()]).done;
+        return Object.keys(this._daily(date).dates).filter(key => key.startsWith(date.getFullYear() + '-'))
+            .map(key => dateFromKey(key)).filter(item => item !== null).map(dayOfYearFromDate)
+            .filter((day, index, items) => items.indexOf(day) === index);
     }
 
     streak(date = new Date()): number {
-        const data = this._daily(date);
-        return data.lastDoneDate >= yesterday(date) ? data.streak : 0;
+        const qualified = new Set(this._daily(date).qualified);
+        let key = dateKey(date);
+        if (!qualified.has(key)) key = yesterday(date);
+        let streak = 0;
+        while (qualified.has(key)) {
+            streak++;
+            key = yesterday(dateFromKey(key)!);
+        }
+        return streak;
     }
 
     bestMoves(day: number, date = new Date()): number {
-        return readYear(this._daily(date).years[date.getFullYear()]).bestMoves[day] ?? 0;
+        const { month, day: dayOfMonth } = monthDayFromDayOfYear(day);
+        const key = day === dayOfYearFromDate(date) ? dateKey(date) : dateKey(new Date(date.getFullYear(), month - 1, dayOfMonth));
+        return this.dailyStatus(key, date).moves;
     }
 
     canUseHint(date = new Date()): boolean {

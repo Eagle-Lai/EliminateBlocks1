@@ -5,6 +5,12 @@ import { Logger } from '../utils/Logger';
 
 const VERSION = 1;
 
+interface Wallet {
+    balance: number;
+    freeHintUsed: boolean;
+    lastHintDate: string;
+}
+
 class StorageServiceImpl {
     private _memory = new Map<string, string>();
     private _pending = new Set<string>();
@@ -21,7 +27,8 @@ class StorageServiceImpl {
         const raw = this.getString(key, '');
         if (!raw.trim()) return fallback;
         // Early builds wrote earned coins with setJson and spent them with set.
-        const value = raw.startsWith('{') ? this.getJson<unknown>(key, fallback) : Number(raw);
+        const data = raw.startsWith('{') ? this.getJson<unknown>(key, fallback) : Number(raw);
+        const value = key === StorageKey.Coins && data && typeof data === 'object' ? (data as Wallet).balance : data;
         return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
     }
 
@@ -124,7 +131,32 @@ class StorageServiceImpl {
         return best;
     }
 
+    wallet(): Wallet {
+        const raw = this.getJson<Partial<Wallet> | number>(StorageKey.Coins, 0);
+        return {
+            balance: Math.max(0, this.getNumber(StorageKey.Coins)),
+            freeHintUsed: typeof raw === 'object' && raw?.freeHintUsed === true,
+            lastHintDate: typeof raw === 'object' ? raw?.lastHintDate ?? '' : '',
+        };
+    }
 
+    changeCoins(amount: number): number {
+        const wallet = this.wallet();
+        const old = wallet.balance;
+        wallet.balance = Math.max(0, wallet.balance + amount);
+        this.setJson(StorageKey.Coins, wallet);
+        return wallet.balance - old;
+    }
+
+    useDailyHint(day: string, price: number, free: boolean): boolean {
+        const wallet = this.wallet();
+        if (wallet.lastHintDate >= day || wallet.balance < price || (free && wallet.freeHintUsed)) return false;
+        wallet.balance -= price;
+        wallet.freeHintUsed ||= free;
+        wallet.lastHintDate = day;
+        this.setJson(StorageKey.Coins, wallet);
+        return true;
+    }
 }
 
 export const storage = new StorageServiceImpl();
@@ -134,6 +166,7 @@ export const StorageKey = {
     EndlessBest: 'tm.rank.endless.best',
     LevelBest: 'tm.level.best',
     DailyBest: 'tm.daily.best',
+    FirstClear: 'tm.firstClear',
     BestScore: 'tm.best',
     BestLevel: 'tm.best.level',
     Muted: 'tm.muted',

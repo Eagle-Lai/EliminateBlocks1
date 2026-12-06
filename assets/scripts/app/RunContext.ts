@@ -17,6 +17,7 @@ export class RunContext {
     readonly token = new CancelToken();
     readonly rng: Rng;
     readonly startedAt = new Date();
+    dailyStreakEligible = false;
     shadowBest = -1;
     rowsCleared = 0;
     maxChain = 0;
@@ -41,6 +42,7 @@ export class RunContext {
     adRevives = 0;
     revivedAtLock: number | null = null;
     rewardAdShown = false;
+    resultRewardClaimed = false;
     stoneCleared = 0;
     rows = 0;
     specialsCreated = 0;

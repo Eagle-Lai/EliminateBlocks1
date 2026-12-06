@@ -153,6 +153,9 @@ export const TUNING = {
         hintMs: 3000,
         maxCachedMonths: 2,
     },
+    economy: {
+        firstSuccessfulDailyHintFree: true,
+    },
     modes: {
         endlessHasMutations: false,
         endlessHasSpecials: false,

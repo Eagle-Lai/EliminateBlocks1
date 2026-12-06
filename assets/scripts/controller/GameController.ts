@@ -55,6 +55,7 @@ import { endlessConfig, starsFor, type RunConfig } from '../app/GameMode';
 import { nav } from '../app/Navigator';
 import { RunBootstrapper } from './RunBootstrapper';
 import { metric } from '../service/LocalMetrics';
+import { dateKey } from '../core/DailyPuzzle';
 import { TouchTutorial } from '../view/TouchTutorial';
 import { BoardInput } from './BoardInput';
 import { ResolvePresenter } from './ResolvePresenter';
@@ -71,6 +72,7 @@ export interface GameBootOptions {
     frames: (SpriteFrame | null)[];
     config: RunConfig;
     best: number;
+    firstClearTarget?: RunConfig;
 }
 
 @ccclass('GameController')
@@ -80,6 +82,8 @@ export class GameController extends Component {
     private _view!: GameScreenView;
     private _config!: RunConfig;
     private _best = 0;
+    private _firstClearTarget?: RunConfig;
+    private _practiceMs = 0;
     private _pool!: BurstPool;
     private _presenter!: ResolvePresenter;
     private _sugarBurst!: SugarBurst;
@@ -119,6 +123,8 @@ export class GameController extends Component {
         this._view = opts.view;
         this._config = opts.config;
         this._best = opts.best;
+        this._firstClearTarget = opts.firstClearTarget;
+        this._practiceMs = 0;
 
         this._model = new BoardModel(TUNING.board.cols, TUNING.board.rows);
         this._pool = new BurstPool(this._view.fxLayer ?? this._view.node);
@@ -191,18 +197,26 @@ export class GameController extends Component {
         if (this._run) this._run.cancel();
         this._resumeRevive = null;
         this._tutorial?.close();
-        this._tutorialRequested = !storage.getBool(StorageKey.TouchTutorialSeen);
+        this._tutorialRequested = false;
         this._fsm.force('ready');
         this._input?.cancel();
         this._clearHints();
         this._pauseRequested = false;
+        const previous = this._config;
         this._config = config;
-        platform.ads.prepare('interstitial');
-        if (config.mode === 'endless') platform.ads.prepare('revive');
-        if (config.mode === 'level') platform.ads.prepare('bonus');
+        if (previous && previous !== config && this._layout) {
+            this._view.applyLayout?.(config.basicRules ? { ...this._layout, boardCenterX: 0 } : this._layout);
+            if (this._view.bg) this._setBackground();
+        }
+        if (!config.firstClearPractice) {
+            platform.ads.prepare('interstitial');
+            if (config.mode === 'endless') platform.ads.prepare('revive');
+            else platform.ads.prepare('bonus');
+        }
         this._locking = false;
         const boot = RunBootstrapper.create(config);
         const run = this._run = boot.run;
+        if (config.dailyDate) run.dailyStreakEligible = replayStore.beginDailyDate(config.dailyDate, run.startedAt);
         if (config.shadow) {
             const saved = storage.getJson<ShadowState | null>(StorageKey.Shadow, null);
             if (saved && Array.isArray(saved.samples) && Number.isFinite(saved.bestScore)) {
@@ -240,7 +254,9 @@ export class GameController extends Component {
         this._setTitle(run);
         this._view.hud?.setBasicLayout(!!config.basicRules);
         this._view.sugarRail?.setSugarVisible(config.sugar, !!config.hint);
+        this._view.sugarRail?.setHintPrice(this._hintPrice(run).cost);
         this._view.hud?.showRunGoal(run);
+        this._view.hud?.setPractice(!!config.firstClearPractice, () => this._finishFirstClear(false));
         this._view.pad?.setEnabled(false);
         this._view.sugarRail?.setUndoEnabled(false);
         if (this._view.shadowBar) this._view.shadowBar.node.active = config.shadow;
@@ -267,6 +283,7 @@ export class GameController extends Component {
         if (run.cancelled) return;
         audio.play('start');
         this._nextTurn();
+        metric(config.firstClearPractice ? 'first_clear_ready' : 'round_ready', { mode: this._firstClearTarget?.mode ?? config.mode, run: run.runId, date: config.dailyDate ?? '' });
     }
 
     private _nextTurn(retryPiece?: PieceModel): void {
@@ -436,6 +453,10 @@ export class GameController extends Component {
         const run = this._run;
         if (!run) return;
         const clamped = Math.min(dt * 1000, TUNING.input.frameClampMs);
+        if (run.config.firstClearPractice) {
+            this._practiceMs += clamped;
+            if (!this._input?.softDropping) return;
+        }
         this._dropAcc += clamped;
         this._elapsed += clamped;
         const interval = this._input?.softDropping ? Math.min(this._interval, TUNING.input.softDropMs) : this._interval;
@@ -542,7 +563,7 @@ export class GameController extends Component {
 
     private _setTitle(run: RunContext): void {
         const cfg = run.config;
-        const title = cfg.basicRules && cfg.levelId === 1 && run.lockCount === 0 ? '第 1 关 · 对准落点后直落' : cfg.title;
+        const title = cfg.firstClearPractice ? '首消练习 · 对准落点后直落' : cfg.basicRules && cfg.levelId === 1 && run.lockCount === 0 ? '第 1 关 · 对准落点后直落' : cfg.title;
         this._view.hud?.setTitle(title);
     }
 
@@ -569,6 +590,14 @@ export class GameController extends Component {
         this._presenter.prepare(run.config.specials, anchor, piece.color);
         const first = await this._presenter.run(run);
         run.token.throwIfCancelled();
+        if (run.config.firstClearPractice) {
+            if (first.removedCells > 0) this._finishFirstClear(true);
+            else {
+                this._view.banner?.show('试试按原落点直落', 'level');
+                await this.startRun(run.config);
+            }
+            return;
+        }
         let removed = first.removedCells;
         let chainSum = first.chainSum;
         const lockBonus = run.config.sugar && wasFull ? TUNING.sugar.lockBonus : 0;
@@ -651,7 +680,7 @@ export class GameController extends Component {
         if (run.cancelled) return;
         const startSugarBefore = run.mods.startSugar;
         if (chosen === null) {
-            storage.set(StorageKey.Coins, storage.getNumber(StorageKey.Coins) + run.talents.skip());
+            metric('coins', { reason: 'talent_skip', amount: storage.changeCoins(run.talents.skip()) });
             audio.play('talent_skip');
         } else if (run.talents.pick(chosen)) {
             audio.play('talent_pick');
@@ -682,7 +711,9 @@ export class GameController extends Component {
         try {
             if (run.config.mode === 'level' && run.config.levelId) baseCoins = this._saveLevel(run.config.levelId, stars ?? 1);
             if (run.config.mode === 'daily' && run.config.dailyId) {
-                replayStore.markDailyDone(run.config.dailyId, run.lockCount, new Date(),
+                if (run.config.dailyDate) replayStore.markDailyDateDone(run.config.dailyDate, run.lockCount,
+                    run.dailyStreakEligible, run.startedAt);
+                else replayStore.markDailyDone(run.config.dailyId, run.lockCount, run.startedAt,
                     run.config.dailyYear ?? run.startedAt.getFullYear());
             }
             this._saveRun(run);
@@ -695,13 +726,17 @@ export class GameController extends Component {
         if (!dialog) { nav.toHome(); return; }
         const level = run.config.mode === 'level' ? levelById(run.config.levelId!) : null;
         const next = level && levelById(level.id + 1);
-        this._showResult(dialog, run, baseCoins, {
+        const difference = level && stars && stars < 3 ?
+            (stars === 1 ? level.star2 : level.star3) - this._score.score : 0;
+        const bonusCoins = run.config.mode === 'daily' ? WECHAT_ADS.bonus.dailyClearCoins :
+            Math.floor(baseCoins * WECHAT_ADS.bonus.multiplier) || WECHAT_ADS.bonus.failureCoins;
+        this._showResult(dialog, run, bonusCoins, {
             tag: run.config.mode === 'daily' ? '每日挑战' : '关卡结算',
             title: stars === 3 ? '完美通关' : '通关成功',
             score: String(this._score.score),
             subtitle: (run.config.mode === 'daily' ? `消除 ${run.goal!.cleared} 格 · 用了 ${run.lockCount} 步` :
                 run.config.basicRules ? `消除 ${run.goal!.cleared} 格` :
-                `等级 ${this._level.level} · 消除 ${run.rowsCleared} 行 · 步数 ${run.lockCount}`) + (saved ? '' : ' · 记录保存失败'),
+                `等级 ${this._level.level} · 消除 ${run.rowsCleared} 行 · 步数 ${run.lockCount}`) + (difference > 0 ? '\n距下一星还差 ' + difference + ' 分' : '') + (saved ? '' : ' · 记录保存失败'),
             stars,
             buttons: [
                 {
@@ -722,20 +757,28 @@ export class GameController extends Component {
                         }
                     },
                 },
-                { text: '返回首页', kind: 'secondary', onClick: () => { UIManager.instance?.close('dialog'); nav.toHome(); } },
+                {
+                    text: level ? '返回选关' : '返回首页', kind: 'secondary',
+                    onClick: () => {
+                        UIManager.instance?.close('dialog');
+                        if (level) nav.toChapter(level.chapter);
+                        else nav.toHome();
+                    },
+                },
+                ...(level && difference > 0 ? [{ text: '再试一次', onClick: () => nav.startLevel(level.id) }] : []),
             ],
         });
     }
 
-    private _showResult(dialog: DialogView, run: RunContext, baseCoins: number, opts: DialogOptions): void {
+    private _showResult(dialog: DialogView, run: RunContext, bonusCoins: number, opts: DialogOptions): void {
         let busy = false;
-        let claimed = false;
         const current = () => this._run === run && isValid(this, true);
         const leave = async (action: () => void) => {
             if (busy || !current()) return;
             busy = true;
             dialog.setActionsEnabled(false);
             await platform.ads.leaveResult(run.rewardAdShown);
+            metric('result_action', { run: run.runId, mode: run.config.mode, label: opts.buttons.find(button => button.onClick === action)?.text ?? '' });
             if (!current()) return;
             try { await action(); }
             catch (err) { Logger.warn('GameController', '结算页跳转失败', err); }
@@ -745,42 +788,73 @@ export class GameController extends Component {
                 dialog.restoreNavigation();
             }
         };
-        const extra = Math.floor(baseCoins * WECHAT_ADS.bonus.multiplier);
         const claim = async () => {
-            if (claimed || busy || !current()) return;
+            if (run.resultRewardClaimed || busy || !current()) return;
+            if (!platform.ads.ready('bonus')) {
+                platform.ads.prepare('bonus');
+                void UIManager.instance?.toast('视频暂不可用，请重试');
+                return;
+            }
             busy = true;
             dialog.setActionsEnabled(false);
             const result = await platform.ads.present('bonus');
             if (!current()) return;
             run.rewardAdShown ||= result.shown;
             if (result.ended) {
-                claimed = true;
-                storage.set(StorageKey.Coins, storage.getNumber(StorageKey.Coins) + extra);
+                metric('coins', { reason: run.goal?.done ? 'rewarded_win' : 'rewarded_failure',
+                    amount: storage.changeCoins(bonusCoins), mode: run.config.mode });
+                run.resultRewardClaimed = true;
             }
             busy = false;
+            if (UIManager.instance?.get('dialog') !== dialog) return;
+            if (result.ended) dialog.setRewardClaimed();
             dialog.setActionsEnabled(true);
-            void UIManager.instance?.toast(claimed ? `已额外领取 ${extra} 金币` : '未获得额外金币');
+            void UIManager.instance?.toast(result.ended ? `已额外领取 ${bonusCoins} 金币` :
+                result.shown ? '完整观看后可领取金币' : '视频暂不可用，请重试');
         };
         dialog.show({ ...opts,
             buttons: opts.buttons.map(button => ({ ...button, onClick: () => void leave(button.onClick) })),
-            reward: extra > 0 && platform.ads.ready('bonus')
-                ? { text: `看视频额外领 ${extra} 金币`, onClick: () => void claim() } : undefined,
+            reward: bonusCoins > 0 ? { text: `看视频领 ${bonusCoins} 金币`, onClick: () => void claim() } : undefined,
         });
+        if (run.resultRewardClaimed) dialog.setRewardClaimed();
     }
 
     private _saveLevel(id: number, stars: number): number {
         const data = storage.levelProgress();
-        data.stars[id] = Math.max(data.stars[id] ?? 0, stars);
+        const previous = data.stars[id] ?? 0;
+        data.stars[id] = Math.max(previous, stars);
         data.unlocked = Math.max(data.unlocked, Math.min(LEVELS.length, id + 1));
         storage.setJson(StorageKey.LevelStars, data);
         const reward = stars * 5;
-        if (reward > 0) storage.set(StorageKey.Coins, storage.getNumber(StorageKey.Coins) + reward);
+        if (reward > 0) {
+            storage.changeCoins(reward);
+            const upgrade = previous ? Math.max(0, stars - previous) * 5 : 0;
+            if (reward > upgrade) metric('coins', { reason: previous ? 'level_repeat' : 'level_base', amount: reward - upgrade });
+            if (upgrade) metric('coins', { reason: 'level_star_upgrade', amount: upgrade });
+        }
         return reward;
     }
 
     private _renderBest(): void {
         this._view.hud?.setBest(this._best, this._config.mode === 'endless' ? '无尽最高' :
             this._config.mode === 'daily' ? '每日最高' : '关卡最高');
+    }
+
+    private _finishFirstClear(completed: boolean): void {
+        const target = this._firstClearTarget;
+        const run = this._run;
+        if (!target || !run?.config.firstClearPractice || run.cancelled) return;
+        this._firstClearTarget = undefined;
+        run.cancel();
+        this._fsm.force('ready');
+        this._view.pad?.setEnabled(false);
+        this._view.hud?.setPractice(false);
+        storage.set(StorageKey.FirstClear, completed ? 'completed' : 'skipped');
+        metric('first_clear_result', { mode: target.mode, completed, ms: Math.round(this._practiceMs) });
+        if (completed) {
+            void UIManager.instance?.toast('把不同落块的同色格接成一条线');
+            this.scheduleOnce(() => { if (this._run === run) void this.startRun(target); }, 0.85);
+        } else void this.startRun(target);
     }
 
     private _saveRun(run: RunContext): void {
@@ -798,6 +872,8 @@ export class GameController extends Component {
             }
             this._renderBest();
         }
+        metric('round_result', { mode: run.config.mode, run: run.runId, score: this._score.score,
+            win: run.goal?.done ?? false, locks: run.lockCount, revived: run.adRevives > 0 });
         if (run.config.shadow && this._score.score > run.shadowBest) {
             run.shadow.sample(this._elapsed, this._score.score);
             storage.setJson(StorageKey.Shadow, run.shadow.toState(this._score.score, run.config.seed, record?.id ?? ''));
@@ -807,6 +883,10 @@ export class GameController extends Component {
     private _fail(reason: string, topOut = false, retryPiece?: PieceModel): void {
         const run = this._run;
         if (!run || run.cancelled || this._fsm.isOver) return;
+        if (run.config.firstClearPractice && this._firstClearTarget) {
+            void this.startRun(run.config);
+            return;
+        }
         this._fsm.force('over');
         this._input?.cancel();
         this._piece = null;
@@ -901,7 +981,7 @@ export class GameController extends Component {
         const dialog = await UIManager.instance?.open<DialogView>('dialog');
         if (this._run !== run) return;
         if (!dialog) { nav.toHome(); return; }
-        this._showResult(dialog, run, 0, {
+        this._showResult(dialog, run, run.config.mode === 'endless' ? 0 : WECHAT_ADS.bonus.failureCoins, {
             leaderboard: run.config.mode === 'endless' ? {
                 text: '全服排行', onClick: () => nav.openLeaderboard(() => void this._showFailureResult(run, reason)),
             } : undefined,
@@ -961,13 +1041,22 @@ export class GameController extends Component {
         }
     }
 
+    private _hintPrice(run: RunContext): { cost: number; free: boolean } {
+        const free = TUNING.economy.firstSuccessfulDailyHintFree && !storage.wallet().freeHintUsed;
+        return { cost: free ? 0 : Math.max(0, TUNING.daily.hintsCost - run.mods.hintDiscount), free };
+    }
+
     private async tryHint(): Promise<void> {
         const run = this._run;
         const hint = run?.config.hint;
         const piece = this._piece;
-        if (!run || !hint || !piece || run.lockCount !== 0 || !this._fsm.canAcceptInput()) return;
+        if (!run || !hint || !piece || run.lockCount !== 0 || !this._fsm.canAcceptInput()) {
+            void UIManager.instance?.toast('提示仅可用于第一步');
+            return;
+        }
         if (!Number.isInteger(hint.rotation) || hint.rotation < 0 || hint.rotation >= 4) return;
-        if (!replayStore.canUseHint()) {
+        const day = dateKey(new Date());
+        if (!replayStore.canUseHint() || storage.wallet().lastHintDate >= day) {
             void UIManager.instance?.toast('今天的提示已使用');
             return;
         }
@@ -978,7 +1067,10 @@ export class GameController extends Component {
         const prefab = assets.getPrefab('prefabs/game/Highlight');
         const layer = this._view.fxLayer;
         if (!prefab || !layer || hint.shape !== piece.shapeIndex ||
-            !legalPose(this._model, cells, hint.x, startY, run.mutation)) return;
+            !legalPose(this._model, cells, hint.x, startY, run.mutation)) {
+            void UIManager.instance?.toast('提示当前不可用');
+            return;
+        }
         const y = dropYForPose(this._model, cells, hint.x, startY, run.mutation);
         const preview = piece.clone();
         const valid = (cells: PieceModel['cells'], x: number, y: number) => legalPose(this._model, cells, x, y, run.mutation);
@@ -995,7 +1087,7 @@ export class GameController extends Component {
             void UIManager.instance?.toast('当前落块已错过首步提示位置');
             return;
         }
-        const cost = Math.max(0, TUNING.daily.hintsCost - run.mods.hintDiscount);
+        const { cost, free } = this._hintPrice(run);
         const coins = storage.getNumber(StorageKey.Coins, 0);
         if (coins < cost) {
             void UIManager.instance?.toast('金币不足（还差 ' + (cost - coins) + '）');
@@ -1014,10 +1106,16 @@ export class GameController extends Component {
             highlight?.flash(TUNING.daily.hintMs);
         }
         this.scheduleOnce(() => { if (!run.cancelled) this._clearHints(); }, TUNING.daily.hintMs / 1000 + 0.2);
-        storage.set(StorageKey.Coins, coins - cost);
-        replayStore.markHintUsed();
+        if (!storage.useDailyHint(day, cost, free)) {
+            this._clearHints();
+            void UIManager.instance?.toast('提示已使用或金币不足');
+            return;
+        }
+        metric('daily_hint', { result: 'shown', free, cost, date: run.config.dailyDate ?? day });
+        if (cost) metric('coins', { reason: 'daily_hint', amount: -cost });
+        this._view.sugarRail?.setHintPrice(this._hintPrice(run).cost);
         audio.play('ui_hint');
-        void UIManager.instance?.toast('提示已使用（-' + cost + ' 金币）');
+        void UIManager.instance?.toast(cost ? '提示已使用（-' + cost + ' 金币）' : '已使用免费提示');
     }
 
     private _captureRun(run: RunContext, piece: PieceModel) {
@@ -1049,7 +1147,7 @@ export class GameController extends Component {
         const before = this._undoRun;
         this._undoRun = null;
         const skipReward = run.talents.skipCoins - before.skippedCoins;
-        if (skipReward > 0) storage.set(StorageKey.Coins, Math.max(0, storage.getNumber(StorageKey.Coins) - skipReward));
+        if (skipReward > 0) metric('coins', { reason: 'undo_talent_skip', amount: storage.changeCoins(-skipReward) });
         run.talents.restore(before.talents);
         run.rng.setState(before.rng);
         this._source.restore(before.source);

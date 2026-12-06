@@ -28,6 +28,8 @@ import { assets } from '../service/AssetService';
 import { haptic } from '../service/HapticService';
 import { audio, CRITICAL_SFX } from '../service/AudioService';
 import { platform } from '../service/PlatformAdapter';
+import { replayStore } from '../service/ReplayStore';
+import { dateFromKey, dateKey, dayOfYearFromDate, monthDayFromDayOfYear } from '../core/DailyPuzzle';
 import { exposeLocalMetrics, metric } from '../service/LocalMetrics';
 import { storage, StorageKey } from '../service/StorageService';
 import { Logger } from '../utils/Logger';
@@ -42,7 +44,7 @@ import { DailyPanelView } from '../view/DailyPanelView';
 import { SettingsView } from '../view/SettingsView';
 import { GameController } from '../controller/GameController';
 import { nav, setNavigator } from './Navigator';
-import { endlessConfig, dailyConfig, levelConfig } from './GameMode';
+import { endlessConfig, dailyConfig, levelConfig, type RunConfig } from './GameMode';
 import { CHAPTERS, LEVELS } from '../config/LevelTable';
 import { puzzleForDay } from './DailyRepo';
 import { BOOT_PREFABS } from '../config/UIPrefabs';
@@ -316,12 +318,13 @@ export class GameEntry extends Component {
         const view = await manager.open<HomeView>('home', {
             coins: this._coins(),
             best: Math.max(0, storage.endlessBest()),
+            dailyDone: replayStore.dailyStatus(dateKey(new Date())).done,
         });
         if (route !== this._route) return;
         view?.bind({
             onEndless: () => nav.startEndless(),
             onLevels: () => nav.toChapter(),
-            onDaily: () => nav.toDaily(),
+            onDaily: () => { metric("daily_entry"); nav.toDaily(); },
             onSettings: () => nav.openSettings(),
             onLeaderboard: () => nav.openLeaderboard(),
         });
@@ -352,7 +355,7 @@ export class GameEntry extends Component {
         if (route !== this._route) return;
         if (view) this._placeAd('dailyPanel', view);
         view?.bind({
-            onPlay: (day, year) => void this._startDaily(day, year),
+            onPlay: date => void this._startDaily(dayOfYearFromDate(dateFromKey(date) ?? new Date()), date),
             onHint: () => void manager?.toast('开始挑战后，点棋盘右侧的灯泡查看提示'),
             onBack: () => nav.toHome(),
         });
@@ -433,8 +436,7 @@ export class GameEntry extends Component {
             view,
             layout: this._reserveGameAd(),
             frames: this._frames,
-            config: endlessConfig(Date.now()),
-            best: Math.max(0, storage.endlessBest()),
+            ...this._runOptions(endlessConfig(Date.now())),
         });
         this._placeAd('endless', view);
         audio.playBgm('ch1', 400);
@@ -457,14 +459,21 @@ export class GameEntry extends Component {
             view,
             layout: this._reserveGameAd(),
             frames: this._frames,
-            config: levelConfig(level),
-            best: storage.getNumber(StorageKey.LevelBest),
+            ...this._runOptions(levelConfig(level)),
         });
         this._placeAd('level', view);
         audio.playBgm(chapter.bgm, 400);
     }
 
-    private async _startDaily(day: number, puzzleYear = new Date().getFullYear()): Promise<void> {
+    private async _startDaily(day: number, selectedDate?: string): Promise<void> {
+        const now = new Date();
+        const { month, day: dayOfMonth } = monthDayFromDayOfYear(day);
+        const date = selectedDate ? dateFromKey(selectedDate) : dayOfYearFromDate(now) === day ? now :
+            new Date(now.getFullYear(), month - 1, dayOfMonth);
+        if (!date || dateKey(date) > dateKey(now) || dayOfYearFromDate(date) !== day) {
+            void UIManager.instance?.toast('该日期尚未开放');
+            return;
+        }
         const route = this._beginRoute();
         const puzzle = puzzleForDay(day);
         if (!puzzle) {
@@ -482,11 +491,17 @@ export class GameEntry extends Component {
             view,
             layout: this._reserveGameAd(),
             frames: this._frames,
-            config: dailyConfig(puzzle, puzzleYear),
-            best: storage.getNumber(StorageKey.DailyBest),
+            ...this._runOptions({ ...dailyConfig(puzzle, date.getFullYear()), dailyDate: dateKey(date) }),
         });
         this._placeAd('daily', view);
         audio.playBgm('home', 400);
+    }
+
+    private _runOptions(target: RunConfig): { config: RunConfig; best: number; firstClearTarget?: RunConfig } {
+        const key = target.mode === 'daily' ? StorageKey.DailyBest : StorageKey.LevelBest;
+        const best = target.mode === 'endless' ? Math.max(0, storage.endlessBest()) : storage.getNumber(key);
+        if (storage.getString(StorageKey.FirstClear) || storage.getBool(StorageKey.TouchTutorialSeen)) return { config: target, best };
+        return { config: { ...levelConfig(LEVELS[0]), firstClearPractice: true }, best, firstClearTarget: target };
     }
 
     private _reserveGameAd(): LayoutInfo {

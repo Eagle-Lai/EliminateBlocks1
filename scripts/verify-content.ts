@@ -87,6 +87,17 @@ for (const p of DAILY) {
     ok(p.solutionLength > 0 && p.solutionLength <= p.moveLimit, `day ${p.dayOfYear} 解长越界`);
 }
 
+const starWitnesses = JSON.parse(readFileSync('scripts/gen-content/level-star-witnesses.json', 'utf8'));
+ok(Object.keys(starWitnesses).length === LEVELS.length, '追星见证数量错误');
+for (const level of LEVELS) {
+    for (const rating of [2, 3]) {
+        const entry = starWitnesses[level.id]?.[rating];
+        ok(entry?.score >= (rating === 2 ? level.star2 : level.star3) &&
+            (rating === 3 || entry.score < level.star3) &&
+            entry.moves?.length > 0, '追星见证档位错误：' + level.id + ' / ' + rating);
+    }
+}
+
 for (const report of ['docs/level-report.md', 'docs/daily-report.md']) {
     ok(existsSync(report), `缺少报告 ${report}`);
 }

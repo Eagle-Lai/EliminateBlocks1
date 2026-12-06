@@ -34,6 +34,8 @@ export interface RunConfig {
     levelId?: number;
     dailyId?: number;
     dailyYear?: number;
+    dailyDate?: string;
+    firstClearPractice?: boolean;
     /** 异变 id 列表（空 = 无异变） */
     mutations: number[];
     mutationTier: MutationTier;

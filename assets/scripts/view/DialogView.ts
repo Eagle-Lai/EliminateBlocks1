@@ -43,10 +43,12 @@ export class DialogView extends UIView {
     @property(StarRowView) starRow: StarRowView | null = null;
     @property(UIButton) primaryBtn: UIButton | null = null;
     @property(UIButton) rewardBtn: UIButton | null = null;
+    @property(UIButton) retryBtn: UIButton | null = null;
     @property(UIButton) secondaryBtn: UIButton | null = null;
 
     private _openedAt = 0;
     private _counter = { value: 0 };
+    private _rewardClaimed = false;
 
     onOpen(): void {
         this.assertRefs([
@@ -60,6 +62,7 @@ export class DialogView extends UIView {
     show(opts: DialogOptions): void {
         this.node.active = true;
         this._openedAt = Date.now();
+        this._rewardClaimed = false;
         const compact = opts.score === undefined && opts.stars === undefined;
         const extraButton = opts.reward ?? opts.leaderboard;
         setSize(this.card, 600, compact ? 460 : extraButton ? 800 : 640);
@@ -68,7 +71,9 @@ export class DialogView extends UIView {
         setPos(this.tagLabel?.node ?? null, 0, (compact ? 151 : 224) + 31);
         setPos(this.subtitleLabel?.node ?? null, 0, compact ? 46 : 35);
         setPos(this.primaryBtn?.node ?? null, 0, compact ? -48 : -134);
-        setPos(this.secondaryBtn?.node ?? null, 0, compact ? -141 : -230);
+        const retry = opts.buttons[2] ?? null;
+        setPos(this.secondaryBtn?.node ?? null, retry ? 127 : 0, compact ? -141 : -230);
+        setPos(this.retryBtn?.node ?? null, -127, -230);
         setPos(this.rewardBtn?.node ?? null, 0, -326);
         setLabel(this.tagLabel, opts.tag ?? '');
         setActive(this.tagLabel?.node ?? null, !!opts.tag);
@@ -104,7 +109,9 @@ export class DialogView extends UIView {
         const secondary = opts.buttons[1] ?? null;
         this._bind(this.primaryBtn, primary, 'primary');
         this._bind(this.secondaryBtn, secondary, 'secondary');
-        this._bind(this.rewardBtn, extraButton ?? null, 'secondary');
+        this._bind(this.retryBtn, retry, 'secondary');
+        setSize(this.secondaryBtn?.node ?? null, retry ? 232 : 390, 76);
+        this._bind(this.rewardBtn, extraButton ?? null, 'secondary', !!opts.reward);
 
         if (this.card) {
             const op = this.card.getComponent(UIOpacity) || this.card.addComponent(UIOpacity);
@@ -131,10 +138,19 @@ export class DialogView extends UIView {
     }
 
     setActionsEnabled(enabled: boolean): void {
-        for (const btn of [this.primaryBtn, this.secondaryBtn, this.rewardBtn]) btn?.setInteractable(enabled);
+        this.primaryBtn?.setInteractable(enabled);
+        this.secondaryBtn?.setInteractable(enabled);
+        this.retryBtn?.setInteractable(enabled);
+        this.rewardBtn?.setInteractable(enabled && !this._rewardClaimed);
     }
 
-    private _bind(btn: UIButton | null, data: DialogButton | null, kind: 'primary' | 'secondary'): void {
+    setRewardClaimed(): void {
+        this._rewardClaimed = true;
+        this.rewardBtn?.setText('金币已领取');
+        this.rewardBtn?.setInteractable(false);
+    }
+
+    private _bind(btn: UIButton | null, data: DialogButton | null, kind: 'primary' | 'secondary', keepVisible = false): void {
         if (!btn) return;
         setActive(btn.node, !!data);
         if (!data) return;
@@ -143,7 +159,7 @@ export class DialogView extends UIView {
         btn.setInteractable(true);
         btn.onClick = () => {
             if (Date.now() - this._openedAt < 260) return;
-            btn.node.active = false;
+            if (!keepVisible) btn.node.active = false;
             data.onClick();
         };
     }

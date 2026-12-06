@@ -80,6 +80,21 @@ records.markDailyDone(59, 4, leap28);
 records.markDailyDone(59, 3, new Date(2028, 1, 29));
 records.markDailyDone(60, 4, new Date(2028, 2, 1));
 assert.equal(records.streak(new Date(2028, 2, 1)), 3);
+assert.equal(records.dailyStatus('2028-02-28', leap28).moves, 4);
+assert.equal(records.dailyStatus('2028-02-29', leap28).moves, 3);
+assert.equal(records.streak(leap28), 1);
+storage.setJson(StorageKey.Daily, { years: { 2028: { done: [59], bestMoves: { 59: 7 } } } });
+assert.equal(records.dailyStatus('2028-02-28', leap28).moves, 7);
+assert.equal(records.dailyStatus('2028-02-29', leap28).done, false);
+records.markDailyDateDone('2028-02-29', 5, true, new Date(2028, 1, 29, 23, 59));
+records.markDailyDateDone('2028-02-28', 3, false, new Date(2028, 2, 1));
+assert.equal(records.dailyStatus('2028-02-28', leap28).moves, 3);
+assert.equal(records.dailyStatus('2028-02-29', leap28).moves, 5);
+const march = new Date(2028, 2, 1, 23, 59);
+assert.equal(records.beginDailyDate('2028-03-01', march), true);
+assert.equal(records.beginDailyDate('2028-02-29', new Date(2028, 1, 29)), false);
+assert.equal(records.beginDailyDate('2028-02-28', march), false);
+
 storage.set(StorageKey.BestScore, 99999);
 assert.equal(storage.endlessBest(), -1);
 storage.setJson(StorageKey.Shadow, { bestScore: 333 });
@@ -87,6 +102,16 @@ assert.equal(storage.endlessBest(), 333);
 storage.setJson(StorageKey.Shadow, { bestScore: 444 });
 assert.equal(storage.endlessBest(), 333);
 assert.equal(storage.getNumber(StorageKey.BestScore), 99999);
+assert.equal(storage.wallet().freeHintUsed, false);
+assert.equal(storage.useDailyHint('2026-12-06', 0, true), true);
+assert.equal(storage.getNumber(StorageKey.Coins), 10);
+assert.equal(storage.useDailyHint('2026-12-06', 0, true), false);
+assert.equal(storage.useDailyHint('2026-12-07', 30, false), false);
+assert.equal(storage.changeCoins(20), 20);
+assert.equal(storage.useDailyHint('2026-12-07', 30, false), true);
+assert.equal(storage.getNumber(StorageKey.Coins), 0);
+assert.equal(storage.wallet().freeHintUsed, true);
+assert.equal(storage.useDailyHint('2026-12-06', 0, false), false);
 
 function replay(id, score) {
     return { id, score, seed: 1, version: 1, createdAt: score, mode: 'endless', initialBoard: [], actions: [], snapshots: [] };
