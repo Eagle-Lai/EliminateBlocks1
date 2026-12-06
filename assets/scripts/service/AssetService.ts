@@ -12,6 +12,7 @@ class AssetServiceImpl {
     private _clips = new Map<string, AudioClip>();
     private _prefabs = new Map<string, Prefab>();
     private _bundles = new Map<string, AssetManager.Bundle>();
+    private _bundleRequests = new Map<string, Promise<AssetManager.Bundle | null>>();
 
     getFrame(path: string): SpriteFrame | null {
         return this._frames.get(path) ?? null;
@@ -68,6 +69,18 @@ class AssetServiceImpl {
     async loadBundle(name: string): Promise<AssetManager.Bundle | null> {
         const cached = this._bundles.get(name);
         if (cached) return cached;
+        const pending = this._bundleRequests.get(name);
+        if (pending) return pending;
+        const task = this._fetchBundle(name);
+        this._bundleRequests.set(name, task);
+        try {
+            return await task;
+        } finally {
+            this._bundleRequests.delete(name);
+        }
+    }
+
+    private async _fetchBundle(name: string): Promise<AssetManager.Bundle | null> {
         for (let attempt = 0; attempt < 3; attempt++) {
             const bundle = await new Promise<AssetManager.Bundle | null>((resolve) => {
                 assetManager.loadBundle(name, (err, b) => resolve(err ? null : b));

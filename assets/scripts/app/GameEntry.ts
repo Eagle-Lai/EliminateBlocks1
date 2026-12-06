@@ -25,8 +25,9 @@ import { TUNING } from '../config/GameTuning';
 import { THEME } from '../config/ThemeConfig';
 import { LayoutAdapter, type LayoutInfo } from '../ui/LayoutAdapter';
 import { assets } from '../service/AssetService';
-import { audio } from '../service/AudioService';
+import { audio, CRITICAL_SFX } from '../service/AudioService';
 import { platform } from '../service/PlatformAdapter';
+import { exposeLocalMetrics, metric } from '../service/LocalMetrics';
 import { storage, StorageKey } from '../service/StorageService';
 import { Logger } from '../utils/Logger';
 import { UIManager } from '../ui/UIManager';
@@ -44,7 +45,7 @@ import { endlessConfig, dailyConfig, levelConfig } from './GameMode';
 import { CHAPTERS, LEVELS } from '../config/LevelTable';
 import { puzzleForDay } from './DailyRepo';
 import { BOOT_PREFABS } from '../config/UIPrefabs';
-import { ART, PRELOAD_FRAMES, SFX_PATHS } from '../config/AssetKeys';
+import { ART, PRELOAD_FRAMES } from '../config/AssetKeys';
 
 const { ccclass, disallowMultiple, property } = _decorator;
 
@@ -55,6 +56,7 @@ export class GameEntry extends Component {
 
     private _layout: LayoutInfo | null = null;
     private _booted = false;
+    private readonly _bootAt = Date.now();
     private _frames: (SpriteFrame | null)[] = [];
     private _route = 0;
     private _adScreen: NativePage | 'otherGame' | 'dailyPanel' | null = null;
@@ -151,19 +153,20 @@ export class GameEntry extends Component {
             return;
         }
 
+        exposeLocalMetrics();
         audio.init(this.node);
         audio.unlock();
         const muted = storage.getBool(StorageKey.Muted, false);
         audio.setMuted(muted);
 
         const boot = await manager.open<BootView>('boot');
-        const total = PRELOAD_FRAMES.length + Object.keys(SFX_PATHS).length + BOOT_PREFABS.length + 1;
+        const total = PRELOAD_FRAMES.length + CRITICAL_SFX.length + BOOT_PREFABS.length + 1;
         let finished = 0;
         const advance = () => boot?.setProgress(++finished / total);
 
         await Promise.all([
             assets.preloadFrames(PRELOAD_FRAMES, advance),
-            audio.preload(advance),
+            audio.preload(CRITICAL_SFX, advance),
         ]);
         boot?.setProgress(finished / total, '布置棋盘…');
         await assets.preloadPrefabs(BOOT_PREFABS, advance);
@@ -174,6 +177,8 @@ export class GameEntry extends Component {
 
         this._registerNavigator();
         await this._openHome();
+        metric("home_ready", { ms: Date.now() - this._bootAt });
+        this.scheduleOnce(() => void audio.preload(), 0.4);
         // 本地预览直接进入样关，仍经过正式启动、结算与存档。
         if (sys.isBrowser && typeof location !== 'undefined' && typeof URLSearchParams === 'function' &&
             ['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) >= 0) {

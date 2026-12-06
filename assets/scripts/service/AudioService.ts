@@ -5,7 +5,13 @@
 import { AudioClip, AudioSource, Game, Node, game, tween } from 'cc';
 import { assets } from './AssetService';
 import { BGM_PATHS, SFX_PATHS, USE_BUNDLES, type BgmKey, type SfxKey } from '../config/AssetKeys';
+import { metric } from './LocalMetrics';
 import { Logger } from '../utils/Logger';
+
+export const CRITICAL_SFX: readonly SfxKey[] = [
+    'ui_click', 'ui_back', 'ui_close', 'ui_toggle', 'start', 'move', 'rotate', 'lock', 'hard_drop',
+    'pop_low', 'pop_mid', 'pop_high', 'row', 'over', 'ui_star', 'daily_done',
+];
 
 class AudioServiceImpl {
     private _sfx: AudioSource | null = null;
@@ -22,6 +28,8 @@ class AudioServiceImpl {
     private _adVisible = false;
     private _hidden = false;
     private _clips = new Map<SfxKey, AudioClip>();
+    private _requests = new Map<SfxKey, Promise<AudioClip | null>>();
+    private _played = new Set<SfxKey>();
 
     init(root: Node): void {
         const sfxNode = new Node('SfxHost');
@@ -45,18 +53,31 @@ class AudioServiceImpl {
         game.on(Game.EVENT_SHOW, this.resumeBgm, this);
     }
 
-    async preload(onLoaded?: () => void): Promise<void> {
-        const keys = Object.keys(SFX_PATHS) as SfxKey[];
-        if (USE_BUNDLES) {
-            const bundle = await assets.loadBundle('audio-sfx');
-            await Promise.all(keys.map(async key => {
-                const clip = bundle && await assets.loadClipFromBundle('audio-sfx', key);
+    async preload(keys: readonly SfxKey[] = Object.keys(SFX_PATHS) as SfxKey[], onLoaded?: () => void): Promise<void> {
+        await Promise.all(keys.map(async key => {
+            await this._load(key);
+            onLoaded?.();
+        }));
+    }
+
+    private _load(key: SfxKey): Promise<AudioClip | null> {
+        const cached = this._clips.get(key);
+        if (cached) return Promise.resolve(cached);
+        const current = this._requests.get(key);
+        if (current) return current;
+        const task = (USE_BUNDLES ? assets.loadClipFromBundle('audio-sfx', key) : assets.loadClip(SFX_PATHS[key]))
+            .then(clip => {
                 if (clip) this._clips.set(key, clip);
-                onLoaded?.();
-            }));
-            return;
-        }
-        await assets.preloadClips(keys.map((k) => SFX_PATHS[k]), onLoaded);
+                return clip;
+            }).catch(error => {
+                Logger.warn('AudioService', '加载失败', key, error);
+                return null;
+            }).then(clip => {
+                this._requests.delete(key);
+                return clip;
+            });
+        this._requests.set(key, task);
+        return task;
     }
 
     setMuted(muted: boolean): void {
@@ -85,9 +106,13 @@ class AudioServiceImpl {
     play(key: SfxKey, volumeScale = 1): void {
         if (this._hidden || this._adVisible || this._muted || !this._unlocked || !this._sfx) return;
         const clip: AudioClip | null = this._clips.get(key) ?? assets.getClip(SFX_PATHS[key]);
-        if (!clip) return;
+        if (!clip) { void this._load(key); return; }
         try {
             this._sfx.playOneShot(clip, volumeScale);
+            if (!this._played.has(key)) {
+                this._played.add(key);
+                metric('audio_first_play', { key });
+            }
         } catch (err) {
             Logger.warn('AudioService', '播放失败', err);
         }
