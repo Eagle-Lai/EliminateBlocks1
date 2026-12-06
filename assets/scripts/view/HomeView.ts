@@ -19,6 +19,7 @@ export interface HomeHandlers {
     onLevels: () => void;
     onDaily: () => void;
     onSettings: () => void;
+    onWeekly: () => void;
     onLeaderboard: () => void;
 }
 
@@ -33,6 +34,7 @@ export class HomeView extends UIView {
     @property(UIButton) levelsBtn: UIButton | null = null;
     @property(UIButton) dailyBtn: UIButton | null = null;
     @property(UIButton) settingsBtn: UIButton | null = null;
+    @property(UIButton) weeklyBtn: UIButton | null = null;
     @property(UIButton) leaderboardBtn: UIButton | null = null;
     @property(Label) coinLabel: Label | null = null;
     @property(Label) bestLabel: Label | null = null;
@@ -205,6 +207,7 @@ export class HomeView extends UIView {
         if (this.endlessBtn) this.endlessBtn.onClick = handlers.onEndless;
         if (this.levelsBtn) this.levelsBtn.onClick = handlers.onLevels;
         if (this.dailyBtn) this.dailyBtn.onClick = handlers.onDaily;
+        if (this.weeklyBtn) this.weeklyBtn.onClick = handlers.onWeekly;
         if (this.leaderboardBtn) this.leaderboardBtn.onClick = handlers.onLeaderboard;
         if (this.settingsBtn) this.settingsBtn.onClick = handlers.onSettings;
     }

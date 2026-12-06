@@ -2,6 +2,9 @@
  * 平台隔离层：所有微信 API 只出现在这里，业务层不感知平台差异。
  * 非微信环境（浏览器预览 / 编辑器）全部走空实现，保证同一套代码可跑。
  */
+import { WEEKLY_PUBLIC_BOARD } from '../config/Experiments';
+import { WEEKLY, weeklyWindow } from '../core/WeeklyChallenge';
+import { acknowledgeWeekly, weeklyBest } from './WeeklyResults';
 import { metric } from './LocalMetrics';
 import { EndlessLeaderboard, type LeaderboardRequest } from './EndlessLeaderboard';
 import { CloudAdConfig, type AdConfigCloud } from './CloudAdConfig';
@@ -137,9 +140,45 @@ class PlatformAdapterImpl {
             });
     };
 
+    get weeklyAvailable(): boolean { return WEEKLY_PUBLIC_BOARD && this.leaderboardAvailable; }
+
+    private weeklyUpload: Promise<void> | null = null;
+
+    syncWeekly(): Promise<void> {
+        if (this.weeklyUpload) return this.weeklyUpload;
+        if (!this.weeklyAvailable || !weeklyWindow(Date.now()) || !weeklyBest().pending) return Promise.resolve();
+        this.weeklyUpload = this.uploadWeekly().catch(error => {
+            metric('weekly_verify', { accepted: false });
+            Logger.warn('Weekly', '周挑战成绩待同步', error);
+        }).then(() => { this.weeklyUpload = null; });
+        return this.weeklyUpload;
+    }
+
+    private async uploadWeekly(): Promise<void> {
+        let pending = weeklyBest().pending;
+        while (pending && weeklyWindow(Date.now())) {
+            await this.initCloud();
+            const { result } = await this._wx.cloud.callFunction({
+                name: 'weeklyChallenge', data: { action: 'submit', ...pending.replay },
+            });
+            if (result?.accepted !== true || result.score !== pending.score) throw Error('Weekly verification mismatch');
+            acknowledgeWeekly(result.score);
+            metric('weekly_verify', { accepted: true });
+            pending = weeklyBest().pending;
+        }
+    }
+
+    async weeklyPage() {
+        await this.initCloud();
+        const { result } = await this._wx.cloud.callFunction({ name: 'weeklyChallenge',
+            data: { action: 'list', challenge: WEEKLY.id, version: WEEKLY.version } });
+        if (!Array.isArray(result?.top) || result.top.length > 5 || result.me === undefined) throw Error('Invalid weekly board');
+        return result;
+    }
+
     watchLeaderboardNetwork(): () => void {
         const wx = this._wx;
-        const listener = (state: { isConnected: boolean }) => { if (state.isConnected) this.syncLeaderboard(); };
+        const listener = (state: { isConnected: boolean }) => { if (state.isConnected) { this.syncLeaderboard(); void this.syncWeekly(); } };
         wx?.onNetworkStatusChange?.(listener);
         return () => wx?.offNetworkStatusChange?.(listener);
     }

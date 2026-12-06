@@ -54,6 +54,8 @@ import { RunContext } from '../app/RunContext';
 import { endlessConfig, starsFor, type RunConfig } from '../app/GameMode';
 import { nav } from '../app/Navigator';
 import { RunBootstrapper } from './RunBootstrapper';
+import { WEEKLY, weeklyWindow, type WeeklyAction } from '../core/WeeklyChallenge';
+import { recordWeekly } from '../service/WeeklyResults';
 import { metric } from '../service/LocalMetrics';
 import { dateKey } from '../core/DailyPuzzle';
 import { TouchTutorial } from '../view/TouchTutorial';
@@ -208,7 +210,7 @@ export class GameController extends Component {
             this._view.applyLayout?.(config.basicRules ? { ...this._layout, boardCenterX: 0 } : this._layout);
             if (this._view.bg) this._setBackground();
         }
-        if (!config.firstClearPractice) {
+        if (!config.firstClearPractice && config.mode !== 'weekly') {
             platform.ads.prepare('interstitial');
             if (config.mode === 'endless') platform.ads.prepare('revive');
             else platform.ads.prepare('bonus');
@@ -401,6 +403,9 @@ export class GameController extends Component {
         this._view.piece?.sync(piece, ghostY, dir, mirrorX, mirrorColor, slide);
     }
 
+    private _recordWeeklyAction(run: RunContext, action: WeeklyAction): void {
+        if (run.config.mode === 'weekly' && run.weeklyActions.length <= WEEKLY.maxActions) run.weeklyActions += action;
+    }
 
     private tryMove(dx: number, dy: number): boolean {
         const piece = this._piece;
@@ -409,6 +414,7 @@ export class GameController extends Component {
         if (!legalPose(this._model, piece.cells, piece.x + dx, piece.y + dy, run.mutation)) return false;
         piece.x += dx;
         piece.y += dy;
+        this._recordWeeklyAction(run, dx < 0 ? 'L' : dx > 0 ? 'R' : 'D');
         this.syncPiece(dx === 0 && dy !== 0);
         const now = Date.now();
         if (now - this._lastMoveSoundAt > 55) {
@@ -424,6 +430,7 @@ export class GameController extends Component {
         if (!piece || !run || !this._fsm.canAcceptInput()) return;
         if (tryRotate(piece, this._model, run.mutation?.dir ?? 1, (cells, x, y) => legalPose(this._model, cells, x, y, run.mutation))) {
             this.syncPiece();
+            this._recordWeeklyAction(run, 'T');
             this._view.piece?.playRotate();
             audio.play('rotate');
         }
@@ -490,6 +497,7 @@ export class GameController extends Component {
         const dir = run.mutation?.dir ?? 1;
         if (legalPose(this._model, piece.cells, piece.x, piece.y + dir, run.mutation)) {
             piece.y += dir;
+            this._recordWeeklyAction(run, 'D');
             this.syncPiece(true);
         } else {
             void this.lock();
@@ -501,6 +509,7 @@ export class GameController extends Component {
         const piece = this._piece;
         if (!run || !piece || this._fsm.state !== 'playing' || this._locking) return;
         this._locking = true;
+        this._recordWeeklyAction(run, '!');
         const dir = run.mutation?.dir ?? 1;
         this._clearHints();
         this._view.sugarRail?.setHintVisible(false);
@@ -648,7 +657,7 @@ export class GameController extends Component {
         } else if (run.goal?.done) {
             await this._complete(run);
         } else if (run.movesLeft <= 0) {
-            this._fail('步数用尽');
+            this._fail(run.config.mode === 'weekly' ? '挑战完成' : '步数用尽');
         } else if (this._nextPiece && run.shieldsUsed >= run.mods.shieldCharges &&
             !legalPose(this._model, this._nextPiece.cells, this._nextPiece.x,
                 mutation?.dir === -1 ? this._model.rows - 1 : 0, mutation)) {
@@ -777,7 +786,7 @@ export class GameController extends Component {
             if (busy || !current()) return;
             busy = true;
             dialog.setActionsEnabled(false);
-            await platform.ads.leaveResult(run.rewardAdShown);
+            if (run.config.mode !== 'weekly') await platform.ads.leaveResult(run.rewardAdShown);
             metric('result_action', { run: run.runId, mode: run.config.mode, label: opts.buttons.find(button => button.onClick === action)?.text ?? '' });
             if (!current()) return;
             try { await action(); }
@@ -836,7 +845,7 @@ export class GameController extends Component {
     }
 
     private _renderBest(): void {
-        this._view.hud?.setBest(this._best, this._config.mode === 'endless' ? '无尽最高' :
+        this._view.hud?.setBest(this._best, this._config.mode === 'weekly' ? '挑战最佳' : this._config.mode === 'endless' ? '无尽最高' :
             this._config.mode === 'daily' ? '每日最高' : '关卡最高');
     }
 
@@ -858,6 +867,13 @@ export class GameController extends Component {
     }
 
     private _saveRun(run: RunContext): void {
+        if (run.config.mode === 'weekly') {
+            const best = recordWeekly(this._score.score, run.weeklyActions, weeklyWindow(run.startedAt.getTime()));
+            this._best = best.best;
+            metric('weekly_result', { score: this._score.score, locks: run.lockCount, attempt: best.attempts });
+            void platform.syncWeekly();
+            return;
+        }
         if (run.config.mode === 'endless') {
             platform.leaderboard.record(this._score.score);
             platform.syncLeaderboard();
@@ -962,7 +978,7 @@ export class GameController extends Component {
 
     private _finishFailure(run: RunContext, reason: string): void {
         if (this._run !== run || run.cancelled) return;
-        platform.ads.finishRound();
+        if (run.config.mode !== 'weekly') platform.ads.finishRound();
         run.cancel();
         this._piece = null;
         this._view.piece?.setVisible(false);
@@ -981,6 +997,22 @@ export class GameController extends Component {
         const dialog = await UIManager.instance?.open<DialogView>('dialog');
         if (this._run !== run) return;
         if (!dialog) { nav.toHome(); return; }
+        if (run.config.mode === 'weekly') {
+            this._showResult(dialog, run, 0, {
+                tag: '周挑战 · 特殊方块',
+                title: reason,
+                score: String(this._score.score),
+                subtitle: '本地最佳 ' + this._best + ' 分 · 已落 ' + run.lockCount + ' 块\n' + WEEKLY.ruleText,
+                leaderboard: platform.weeklyAvailable ? {
+                    text: '本周排行', onClick: () => nav.openWeeklyLeaderboard(() => void this._showFailureResult(run, reason)),
+                } : undefined,
+                buttons: [
+                    { text: '再试一次', onClick: () => { UIManager.instance?.close('dialog'); this.restartRun(); } },
+                    { text: '返回首页', onClick: () => { UIManager.instance?.close('dialog'); nav.toHome(); } },
+                ],
+            });
+            return;
+        }
         this._showResult(dialog, run, run.config.mode === 'endless' ? 0 : WECHAT_ADS.bonus.failureCoins, {
             leaderboard: run.config.mode === 'endless' ? {
                 text: '全服排行', onClick: () => nav.openLeaderboard(() => void this._showFailureResult(run, reason)),

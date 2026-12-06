@@ -5,6 +5,7 @@
     "version": "3.8.8"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "puppeteer-core": "^25.18.1",
     "tsx": "^4.23.15",
     "typescript": "^5.5.4"
@@ -32,6 +33,7 @@
     "verify:font": "python scripts/verify-font.py",
     "verify:package": "node scripts/verify-package.cjs",
     "verify:all": "node scripts/verify-all.cjs",
+    "build:weekly-rules": "node scripts/build-weekly-rules.cjs",
     "shot:screens": "node scripts/shot-screens.cjs",
     "smoke:ui": "node scripts/smoke-ui.cjs",
     "smoke:modes": "node scripts/smoke-modes.cjs",

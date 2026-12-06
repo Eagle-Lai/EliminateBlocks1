@@ -38,6 +38,7 @@ export class RunContext {
     burstsUsed = 0;
     undoUsed = 0;
     lastLockAt = 0;
+    weeklyActions = '';
     shieldsUsed = 0;
     adRevives = 0;
     revivedAtLock: number | null = null;

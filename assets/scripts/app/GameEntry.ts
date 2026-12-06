@@ -37,6 +37,9 @@ import { UIManager } from '../ui/UIManager';
 import { UIView } from '../ui/UIView';
 import { GameScreenView } from '../view/GameScreenView';
 import { BootView } from '../view/BootView';
+import { DialogView } from '../view/DialogView';
+import { WEEKLY, weeklyWindow } from '../core/WeeklyChallenge';
+import { weeklyBest } from '../service/WeeklyResults';
 import { LeaderboardView } from '../view/LeaderboardView';
 import { HomeView } from '../view/HomeView';
 import { ChapterMapView } from '../view/ChapterMapView';
@@ -44,7 +47,7 @@ import { DailyPanelView } from '../view/DailyPanelView';
 import { SettingsView } from '../view/SettingsView';
 import { GameController } from '../controller/GameController';
 import { nav, setNavigator } from './Navigator';
-import { endlessConfig, dailyConfig, levelConfig, type RunConfig } from './GameMode';
+import { endlessConfig, dailyConfig, levelConfig, weeklyConfig, type RunConfig } from './GameMode';
 import { CHAPTERS, LEVELS } from '../config/LevelTable';
 import { puzzleForDay } from './DailyRepo';
 import { BOOT_PREFABS } from '../config/UIPrefabs';
@@ -201,6 +204,7 @@ export class GameEntry extends Component {
             startDaily: (day: number) => void this._startDaily(day),
             startEndless: () => void this._startEndless(),
             openSettings: () => void this._openSettings(),
+            openWeeklyLeaderboard: back => void this._openLeaderboard(back, true),
             openLeaderboard: back => void this._openLeaderboard(back),
         });
     }
@@ -221,6 +225,7 @@ export class GameEntry extends Component {
     private _showApp(): void {
         this._hidden = false;
         platform.syncLeaderboard();
+        void platform.syncWeekly();
         this._refreshAdConfig();
         this._onResize();
     }
@@ -327,6 +332,7 @@ export class GameEntry extends Component {
             onDaily: () => { metric("daily_entry"); nav.toDaily(); },
             onSettings: () => nav.openSettings(),
             onLeaderboard: () => nav.openLeaderboard(),
+            onWeekly: () => void this._openWeekly(),
         });
         if (view) this._placeAd('home', view);
         audio.playBgm('home', 500);
@@ -361,7 +367,7 @@ export class GameEntry extends Component {
         });
     }
 
-    private async _openLeaderboard(back?: () => void): Promise<void> {
+    private async _openLeaderboard(back?: () => void, weekly = false): Promise<void> {
         const manager = UIManager.instance;
         const route = this._route;
         const onBack = () => {
@@ -369,7 +375,7 @@ export class GameEntry extends Component {
             manager?.close('leaderboard');
             back?.();
         };
-        const view = await manager?.open<LeaderboardView>('leaderboard', { onBack });
+        const view = await manager?.open<LeaderboardView>('leaderboard', { onBack, weekly });
         if (!view && route === this._route && !manager?.get('leaderboard')) onBack();
     }
 
@@ -495,6 +501,39 @@ export class GameEntry extends Component {
         });
         this._placeAd('daily', view);
         audio.playBgm('home', 400);
+    }
+
+    private async _openWeekly(): Promise<void> {
+        const route = this._route;
+        const manager = UIManager.instance;
+        const dialog = await manager?.open<DialogView>('dialog');
+        if (!dialog || route !== this._route) return;
+        metric('weekly_entry', { challenge: WEEKLY.id });
+        const open = weeklyWindow(Date.now());
+        dialog.show({
+            tag: '周挑战',
+            title: open ? '特殊方块挑战' : Date.now() < WEEKLY.opens ? '本期尚未开放' : '本期已结束',
+            subtitle: WEEKLY.ruleText + '\n固定 ' + WEEKLY.pieces + ' 块 · 本地最佳 ' + weeklyBest().best + ' 分',
+            buttons: [
+                { text: open ? '开始挑战' : '离线练习', onClick: () => void this._startWeekly() },
+                { text: '返回', onClick: () => manager?.close('dialog') },
+            ],
+        });
+    }
+
+    private async _startWeekly(): Promise<void> {
+        const route = this._beginRoute();
+        if (!(await this._loadBundleSafe('ch1', route)) || route !== this._route) return;
+        const view = await this._openGameScreen(route);
+        if (!view || route !== this._route || !this._layout) return;
+        this._adView?.releaseNativeAd();
+        this._adView = null;
+        this._adScreen = null;
+        this._gameAdReserve = 0;
+        view.node.getComponent(GameController)?.boot({
+            view, layout: this._layout, frames: this._frames, config: weeklyConfig(), best: weeklyBest().best,
+        });
+        audio.playBgm('ch1', 400);
     }
 
     private _runOptions(target: RunConfig): { config: RunConfig; best: number; firstClearTarget?: RunConfig } {

@@ -7,10 +7,11 @@ import type { TrackedGoal } from '../core/GoalTracker';
 import type { PieceSpec } from '../core/PieceSource';
 import type { MutationTier } from '../config/MutationTable';
 import { TUNING } from '../config/GameTuning';
+import { WEEKLY, weeklyBoard, weeklyQueue } from '../core/WeeklyChallenge';
 
 import { selectThreshold, type PieceThreshold } from '../core/ProgressivePieces';
 
-export type GameModeKind = 'endless' | 'level' | 'daily';
+export type GameModeKind = 'endless' | 'level' | 'daily' | 'weekly';
 
 export interface LevelLike {
     threshold?: PieceThreshold;
@@ -76,6 +77,16 @@ export interface LevelResult {
     stars: number;
     goalDone: boolean;
     levelId: number;
+}
+
+export function weeklyConfig(): RunConfig {
+    return {
+        mode: 'weekly', seed: WEEKLY.seed, mutations: [], mutationTier: 'light',
+        specials: true, sugar: false, talents: false, shadow: false,
+        initialBoard: weeklyBoard(), pieceQueue: weeklyQueue(), moveLimit: WEEKLY.pieces,
+        colorCount: TUNING.board.colorCount, minGroupSize: TUNING.rules.minGroupSize,
+        title: '本周挑战 · 特殊方块',
+    };
 }
 
 export function endlessConfig(seed: number): RunConfig {

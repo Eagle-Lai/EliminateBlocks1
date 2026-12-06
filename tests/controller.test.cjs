@@ -925,6 +925,48 @@ async function main() {
         }
     }
     console.log('360 条二星／三星见证已通过正式控制器重放');
+    const { weeklyConfig } = require('../assets/scripts/app/GameMode.ts');
+    const weekly = require('../assets/scripts/core/WeeklyChallenge.ts');
+    const cloudWeekly = require('../build-templates/wechatgame/cloudfunctions/weeklyChallenge/leaderboard.js');
+    const { memoryDatabase } = require('./leaderboard.test.cjs');
+    const db = memoryDatabase();
+    const identity = { APPID: 'test-app', OPENID: 'test-player' };
+    let replay;
+    for (const style of [0, 1, 2, 3]) {
+        const game = await start(weeklyConfig());
+        for (let index = 0; !game._fsm.isOver && index < weekly.WEEKLY.pieces; index++) {
+            const poses = placementsFor(game._model, game._piece);
+            assert.ok(poses.length);
+            const choice = index === 0 && style === 0
+                ? poses.find(pose => pose.x === 3 && pose.rotation === 0)
+                : poses[(index * 11 + style * 5) % poses.length];
+            await place(game, choice.rotation, choice.x);
+            if (index === 0 && style === 0) assert.ok(game._model.grid.flat().some(block => block?.special));
+        }
+        assert.equal(game._fsm.state, 'over');
+        const payload = { challenge: weekly.WEEKLY.id, version: weekly.WEEKLY.version, actions: game._run.weeklyActions };
+        const verified = weekly.replayWeekly(payload);
+        assert.equal(verified.score, game._score.score);
+        assert.equal(verified.locks, game._run.lockCount);
+        assert.equal(verified.board, game._model.dump());
+        assert.equal(game._run.adRevives, 0);
+        assert.equal(dialogs.at(-1).buttons[0].text, '再试一次');
+        if (!replay) replay = { ...payload, score: verified.score };
+    }
+    const submit = { ...replay, action: 'submit', score: 100000000 };
+    const time = weekly.WEEKLY.opens;
+    const scores = await Promise.all([submit, submit, submit].map(payload => cloudWeekly.invokeWeekly(db, identity, payload, time)));
+    assert.deepEqual(scores, Array(3).fill({ accepted: true, score: replay.score }));
+    const list = await cloudWeekly.invokeWeekly(db, identity, { ...replay, action: 'list' }, time);
+    assert.equal(list.me.score, replay.score);
+    assert.equal(list.me.rank, 1);
+    assert.equal((await cloudWeekly.invokeWeekly(db, { ...identity, APPID: 'other' }, { ...replay, action: 'list' }, time)).me, null);
+    await assert.rejects(cloudWeekly.invokeWeekly(db, identity, submit, weekly.WEEKLY.closes), /closed/);
+    await assert.rejects(cloudWeekly.invokeWeekly(db, identity, { ...submit, version: 0 }, time), /version/);
+    await assert.rejects(cloudWeekly.invokeWeekly(db, identity, { ...submit, actions: 'LLLLLLLLL!' }, time), /movement/);
+    await assert.rejects(cloudWeekly.invokeWeekly(db, identity, { ...submit, actions: '!' }, time), /Incomplete/);
+    assert.throws(() => weekly.replayWeekly({ ...replay, actions: replay.actions + '!' }), /after round/);
+    console.log('固定种子周挑战：正式控制器与本地云函数复算一致，窗口、版本、非法动作、重复写入和身份隔离通过');
     const hintAssets = presentation['../service/AssetService'].assets;
     const previousPrefab = hintAssets.getPrefab;
     const now = new Date(2028, 0, 1, 12);

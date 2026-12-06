@@ -5,6 +5,7 @@ import { UIButton } from '../ui/UIButton';
 import { platform } from '../service/PlatformAdapter';
 import type { LeaderboardPage } from '../service/EndlessLeaderboard';
 import { Logger } from '../utils/Logger';
+import { weeklyBest } from '../service/WeeklyResults';
 import { metric } from '../service/LocalMetrics';
 import { popArt } from './UIMotion';
 
@@ -18,39 +19,45 @@ export class LeaderboardView extends UIView {
     @property(UIButton) backBtn: UIButton | null = null;
     @property(UIButton) retryBtn: UIButton | null = null;
     private request = 0;
+    @property(Label) title: Label | null = null;
+    private weekly = false;
     private stopSync?: () => void;
     private page: LeaderboardPage | null = null;
 
-    onOpen(data: { onBack: () => void }): void {
+    onOpen(data: { onBack: () => void; weekly?: boolean }): void {
+        this.weekly = !!data.weekly;
+        const title = this.title ?? this.node.getChildByName('Card')?.getChildByName('Title')?.getComponent(Label);
+        if (title) title.string = this.weekly ? '本周排行' : '无尽全服排行';
         this.backBtn!.onClick = data.onBack;
         this.retryBtn!.onClick = () => void this.load();
         popArt(this.node.getChildByName('Card'), 0, 0.91);
         this.stopSync?.();
         this.page = null;
-        this.stopSync = platform.leaderboard.onSynced(() => void this.load(true));
+        this.stopSync = this.weekly ? undefined : platform.leaderboard.onSynced(() => void this.load(true));
         void this.load();
-        platform.syncLeaderboard();
+        if (this.weekly) void platform.syncWeekly().then(() => { if (this.weekly && this.node.activeInHierarchy) void this.load(true); });
+        else platform.syncLeaderboard();
     }
 
     private async load(refresh = false): Promise<void> {
         const request = ++this.request;
         this.retryBtn!.setInteractable(false);
-        const available = platform.leaderboardAvailable;
+        const available = this.weekly ? platform.weeklyAvailable : platform.leaderboardAvailable;
         this.retryBtn!.node.active = available;
         this.backBtn!.node.setPosition(available ? 116 : 0, -322);
         if (!refresh) this.render(null, available ? '正在读取排名…' : '请在微信小游戏中查看');
         if (!available) return;
         try {
-            const page = await platform.leaderboard.list();
+            const page = await (this.weekly ? platform.weeklyPage() : platform.leaderboard.list());
             if (request === this.request) {
                 this.page = page;
-                this.render(page, '完成一局无尽模式后上榜');
-                metric('leaderboard_read', { success: true });
+                this.render(page, this.weekly ? '完成本周挑战后上榜' : '完成一局无尽模式后上榜');
+                metric(this.weekly ? 'weekly_list' : 'leaderboard_read', { success: true });
             }
         } catch (error) {
             if (request !== this.request) return;
             Logger.warn('Leaderboard', '读取失败', error);
-            metric('leaderboard_read', { success: false });
+            metric(this.weekly ? 'weekly_list' : 'leaderboard_read', { success: false });
             this.render(this.page, '暂时无法读取，请重试', true);
         } finally {
             if (request === this.request) this.retryBtn!.setInteractable(true);
@@ -70,8 +77,9 @@ export class LeaderboardView extends UIView {
         const rank = page?.me
             ? '第 ' + page.me.rank.toLocaleString('en-US') + ' 名    ·    ' + page.me.score.toLocaleString('en-US') + ' 分'
             : status;
-        const pending = platform.leaderboardAvailable && platform.leaderboard.pending;
-        const syncText = pending ? '\n成绩待同步 · 本地最高 ' + platform.leaderboard.best : '';
+        const local = this.weekly ? weeklyBest() : null;
+        const pending = local ? !!local.pending : platform.leaderboardAvailable && platform.leaderboard.pending;
+        const syncText = pending ? '\n成绩待同步 · 本地最高 ' + (local?.best ?? platform.leaderboard.best) : '';
         this.mine!.string = rank + (failed && page?.me ? '\n暂时无法刷新，请重试' : '') + syncText;
     }
 

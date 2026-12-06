@@ -7,6 +7,7 @@ export interface NavigatorHandlers {
     startDaily: (dayOfYear: number) => void;
     startEndless: () => void;
     openSettings: () => void;
+    openWeeklyLeaderboard: (back?: () => void) => void;
     openLeaderboard: (back?: () => void) => void;
 }
 
@@ -22,6 +23,7 @@ export const nav: NavigatorHandlers = {
     startDaily: noop,
     startEndless: noop,
     openSettings: noop,
+    openWeeklyLeaderboard: noop,
     openLeaderboard: noop,
 };
 
