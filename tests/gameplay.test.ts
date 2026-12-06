@@ -603,12 +603,12 @@ async function main(): Promise<void> {
     await test('日期键补零', () => {
         assert.equal(dateKey(new Date(2027, 0, 5)), '2027-01-05');
     });
-    await test('升级后的落速与最快档', () => {
+    await test('多次升级仍使用开局落速', () => {
         const level = new LevelService();
         level.tryLevelUp(1500);
-        assert.equal(level.dropIntervalMs, 820);
+        assert.equal(level.dropIntervalMs, 850);
         level.tryLevelUp(1000000);
-        assert.equal(level.dropIntervalMs, 450);
+        assert.equal(level.dropIntervalMs, 850);
     });
     await test('六不变量：10×16 / 5 色 / 7 形状 / 阈值 3 / 下落 850', () => {
         assert.equal(TUNING.board.cols, 10);

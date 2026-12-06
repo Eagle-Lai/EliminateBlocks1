@@ -93,6 +93,6 @@ report.push('', `固定题包共 ${fixed} 张，含 ${custom} 张变化牌，其
     `- 无尽模式的种子 221 落块门槛为 ${endlessConfig(221).threshold!.locks} 块。见证在第 ${endless[0].unlockHand} 手达标，第 ${endless[0].previewHand} 手后预览变化，第 ${endless[0].variationHand} 手操作。普通开局使用新种子。`,
     `- 第 5 关首落后在下一块卡片上看到五格双色牌，第 3 手操作。正式机器人第 ${levels[4].steps} 手完成 18 格目标。`,
     `- 每日第 332 题（11 月 28 日）固定 6 步。见证第 ${daily[331].unlockHand} 手达标，第 ${daily[331].previewHand} 手后预览，第 ${daily[331].variationHand} 手操作变化牌，第 ${daily[331].steps} 手完成双目标。`,
-    '', '本报告按落块数模拟。无尽基础落速从 850 毫秒起；实际对局累计有效操作 35 秒、85 秒后，下落间隔上限分别是 420、250 毫秒。三分钟模拟见 npm run benchmark:endless:time。关卡目标和每日用步比例在 0%、25%、50%、75% 对应 850、820、790、760 毫秒。',
-    '', '真人手感待测。重点观察初见双色的辨色、旋转后色序预判、450 毫秒档移宽牌到边缘的时间，以及架桥和残段下落后的连锁是否容易预判。', '');
+    '', '本报告按落块数模拟。三种模式的基础自动下落间隔均为 850 毫秒。无尽依次每 10、8、6 块升一行五色普通块。三分钟模拟见 npm run benchmark:endless:time。',
+    '', '真人手感待测。重点观察初见双色的辨色、旋转后色序预判、宽牌移到边缘的操作时间，以及架桥和残段下落后的连锁是否容易预判。', '');
 writeFileSync('docs/progressive-pieces-report.md',report.join('\n'));

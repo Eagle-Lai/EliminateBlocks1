@@ -4,14 +4,12 @@
  * 与运行时共享 Simulator，因此"求解通过"等于"游戏内可复现"。
  */
 import type { BoardModel } from './BoardModel';
-import type { Cell } from '../config/PieceShapeTable';
 import type { RunConfig } from '../app/GameMode';
 import type { TrackedGoal } from './GoalTracker';
-import { QueuePieceSource, type PieceSpec } from './PieceSource';
-import { collides, legalPose, dropYForPose } from './CollisionService';
-import { tryRotate } from './Rotator';
+import type { PieceSpec } from './PieceSource';
+import { placementsFor, type Placement } from './PiecePlacement';
 import { TUNING } from '../config/GameTuning';
-import { applyBurst, dropY, lastLockCell, simulateLock, simulateSettle, type SimLockResult } from './Simulator';
+import { applyBurst, lastLockCell, simulateLock, simulateSettle, type SimLockResult } from './Simulator';
 import { MutationRuntime } from './MutationRuntime';
 import { PieceFactory } from './PieceFactory';
 import { SugarEnergy } from './SugarEnergy';
@@ -20,15 +18,9 @@ import { settleFragments } from './GravityResolver';
 import type { MutationTier } from '../config/MutationTable';
 import { drawStage, progressStage, visiblyDifferent } from './ProgressivePieces';
 import { endlessRiseEvents } from './EndlessPressure';
-import { PieceModel } from './PieceModel';
 import { Rng } from '../utils/Rng';
 
-export interface Placement {
-    rotation: number;
-    x: number;
-    y: number;
-    cells: Cell[];
-}
+export { placementsFor, type Placement } from './PiecePlacement';
 
 export interface SolveAction {
     shape: number;
@@ -55,47 +47,6 @@ export interface SolveOptions {
     minSteps?: number;
     dir?: 1 | -1;
     minGroupSize?: number;
-}
-
-/** 枚举在出生位置旋转、水平移动、硬降可达的落点。 */
-export function placementsFor(
-    board: BoardModel,
-    shapeIndex: number | PieceSpec | PieceModel,
-    dir: 1 | -1 = 1,
-    allowRotate = true,
-    mutation: MutationRuntime | null = null,
-    initialX?: number,
-): Placement[] {
-    // Each offered placement can be played by rotating at spawn, then walking
-    // horizontally and hard-dropping. Never teleport past blocked columns.
-    const piece = shapeIndex instanceof PieceModel ? shapeIndex.clone() : QueuePieceSource.build(
-        typeof shapeIndex === 'number' ? { shape: shapeIndex, color: 0, x: initialX } : shapeIndex, board.cols, 1, board.rows);
-    piece.y = dir === 1 ? 0 : board.rows - 1;
-    const valid = (cells: readonly Cell[], x: number, y: number) => mutation
-        ? legalPose(board, cells, x, y, mutation) : !collides(board, cells, x, y, dir);
-    if (!valid(piece.cells, piece.x, piece.y)) return [];
-    const seen = new Set<string>();
-    const out: Placement[] = [];
-    const rotCount = allowRotate ? 4 : 1;
-    for (let rotation = 0; rotation < rotCount; rotation++) {
-        if (rotation > 0 && !tryRotate(piece, board, dir, valid)) break;
-        const cells = piece.cells;
-        let left = piece.x;
-        let right = piece.x;
-        while (valid(cells, left - 1, piece.y)) left--;
-        while (valid(cells, right + 1, piece.y)) right++;
-        for (let x = left; x <= right; x++) {
-            const y = mutation ? dropYForPose(board, cells, x, piece.y, mutation) : dropY(board, cells, x, piece.y, dir);
-            if (cells.some(p => !board.inBounds(y + dir * p.r, x + p.c))) continue;
-            const indices = cells.map(p => (y + dir * p.r) * board.cols + x + p.c);
-            const anchorIndex = indices[indices.length - 1];
-            const key = anchorIndex + ':' + indices.map((n,i) => n * TUNING.board.colorCount + (cells[i].color ?? piece.color)).sort((a,b) => a-b).join(',');
-            if (seen.has(key)) continue;
-            seen.add(key);
-            out.push({ rotation, x, y, cells });
-        }
-    }
-    return out;
 }
 
 export function goalDelta(
@@ -272,7 +223,10 @@ export class GreedyBot {
         const mutation = this.opts.mutationId ? new MutationRuntime(this.opts.mutationId, this.opts.tier ?? 'standard', rng) : null;
         const board = initial.clone();
         const dir = mutation?.dir ?? this.opts.dir ?? 1;
-        const source = new PieceFactory(rng, board.cols, mutation?.colorCount || colorCount, this.opts.prefix, board.rows, this.opts.config?.mode);
+        const config = this.opts.config;
+        const source = new PieceFactory(rng, board.cols, mutation?.colorCount || colorCount, this.opts.prefix, board.rows, config?.mode);
+        const drawContext = config?.mode === 'endless' && !mutation && dir === 1
+            ? { board, minGroupSize: config.minGroupSize } : undefined;
         const sugar = new SugarEnergy();
         const talents = new TalentService();
         const actions: BotAction[] = [];
@@ -280,12 +234,11 @@ export class GreedyBot {
         let goalValue = 0;
         let score = 0;
         let steps = 0;
-        let nextPiece = source.next();
+        let nextPiece = source.next(-1, steps, drawContext);
         let cleared = 0;
         let unlockHand: number | null = null;
         let previewHand: number | null = null;
         let variationHand: number | null = null;
-        const config = this.opts.config;
         const stage = () => {
             if (!config?.threshold) return -1;
             const ratio = Math.min(goalValue / goal.target, goal.type === 'dual' ? score / goal.scoreTarget! : 1);
@@ -307,7 +260,7 @@ export class GreedyBot {
         for (let i = 0; i < locks; i++) {
             const piece = nextPiece;
             // The preview is drawn before the mutation and talent RNG for this lock.
-            nextPiece = source.next(stage(), steps);
+            nextPiece = source.next(stage(), steps, drawContext);
             const mirrorColor = mutation?.params.independentColor ? rng.int(colorCount) : piece.color;
             const placements = placementsFor(board, piece, dir, true, mutation, piece.x);
             if (!placements.length) return finish(true);

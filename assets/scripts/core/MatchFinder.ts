@@ -2,7 +2,7 @@
  * 横、竖分别判定连续同色线段。每条线独立满足长度和来源条件才标记。
  * 将已标记的同色格分组，供特殊块生成和天赋统计使用。
  */
-import type { BoardModel, BlockData, BlockKind } from './BoardModel';
+import { blockColor, type BoardModel, type BlockData, type BlockKind } from './BoardModel';
 import type { Cell } from '../config/PieceShapeTable';
 
 export interface GroupInfo {
@@ -38,8 +38,8 @@ export function findGroups(
         const limit = dr === 0 ? cols : rows;
         for (let i = 0; i <= limit; i++, r += dr, c += dc) {
             const block = i < limit ? board.grid[r][c] : null;
-            const blocked = block?.kind && skipKinds && skipKinds.indexOf(block.kind) >= 0;
-            const type = block && !blocked ? block.type : -1;
+            const blocked = block?.stoneColor === undefined && block?.kind && skipKinds && skipKinds.indexOf(block.kind) >= 0;
+            const type = blocked ? -1 : blockColor(block);
             if (type !== color) {
                 if (length >= minGroupSize && (multiplePieces || !requireTwoPieces)) {
                     const end = r * cols + c;
@@ -72,6 +72,7 @@ export function findGroups(
                 const cr = (key / cols) | 0;
                 const cc = key % cols;
                 const block = board.get(cr, cc) as BlockData;
+                const color = blockColor(block);
                 cells.push({ r: cr, c: cc });
                 pids.add(block.pid);
 
@@ -81,8 +82,7 @@ export function findGroups(
                     if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
                     const nkey = nr * cols + nc;
                     if (!matched[nkey]) continue;
-                    const nb = board.get(nr, nc);
-                    if (!nb || nb.type !== block.type) continue;
+                    if (blockColor(board.get(nr, nc)) !== color) continue;
                     matched[nkey] = 0;
                     stack.push(nkey);
                 }

@@ -14,7 +14,7 @@ import { ReplayPlayer } from '../assets/scripts/core/ReplayPlayer';
 import { endlessConfig } from '../assets/scripts/app/GameMode';
 import { Rng } from '../assets/scripts/utils/Rng';
 import { TUNING } from '../assets/scripts/config/GameTuning';
-import { endlessFrostRow, endlessRiseEvents, nextEndlessRise } from '../assets/scripts/core/EndlessPressure';
+import { endlessRiseRow, endlessRiseEvents, endlessRisePreview, nextEndlessRise } from '../assets/scripts/core/EndlessPressure';
 import { settleFragments } from '../assets/scripts/core/GravityResolver';
 
 function custom(triples: number[][]): PieceSpec {
@@ -27,33 +27,56 @@ const thresholds = new Set(Array.from({length: 500}, (_,i) => selectThreshold(i,
 assert.deepEqual([...thresholds].sort((a,b) => a-b), [8,9,10,11,12]);
 const config = endlessConfig(89);
 assert.deepEqual([...new Set(Array.from({ length: 500 }, (_, i) => endlessConfig(i).threshold!.locks))].sort((a,b) => a-b), [8,9,10]);
-const rises = [11,17,23,29,33,37,41,45,49,53,57,61,64,67];
-for (let lock = 1; lock <= 67; lock++) {
+const rises = [16,26,36,46,54,62,70,78,86,92,98,104];
+for (let lock = 1; lock <= 104; lock++) {
     const rise = nextEndlessRise(lock, null);
     assert.equal(rise.lock, rises.find(n => n >= lock));
-    const row = endlessFrostRow(11, 10, rise);
-    assert.equal(row.filter(b => b === null).length, rise.lock <= 29 ? 3 : 2);
+    const row = endlessRiseRow(11, 10, rise);
+    const blocks = row.filter(Boolean);
+    assert.equal(10 - blocks.length, rise.lock < 86 ? 3 : 2);
+    assert.deepEqual(new Set(blocks.map(b => b!.type)), new Set([0,1,2,3,4]));
+    assert.ok(blocks.every(b => !b!.kind && !b!.anchored && b!.stoneColor === undefined));
+    assert.deepEqual(row, endlessRiseRow(11, 10, rise));
 }
-for (const revivedAt of [1,11,24,29,55,61,100]) {
+for (const revivedAt of [1,16,24,36,55,61,100]) {
     assert.ok(nextEndlessRise(revivedAt + 1, revivedAt).lock >= revivedAt + 7);
 }
-assert.deepEqual(nextEndlessRise(11, null, 34999), { lock: 11, gaps: 3, anchored: false });
-assert.deepEqual(nextEndlessRise(1, null, 35000), { lock: 11, gaps: 3, anchored: true });
-assert.equal(nextEndlessRise(12, null, 84999).lock, 14);
-assert.equal(nextEndlessRise(12, null, 85000).lock, 12);
-assert.equal(nextEndlessRise(31, 30, 120000).lock, 37);
+assert.equal(nextEndlessRise(31, 30).lock, 46);
+for (const revive of [null, 22, 49, 82]) {
+    const rng = new Rng(19);
+    const before = rng.getState();
+    for (let locks = 0; locks < 110; locks++) {
+        const rise = nextEndlessRise(locks + 1, revive);
+        const preview = endlessRisePreview(19, 10, locks, revive);
+        const remaining = rise.lock - locks;
+        if (remaining > TUNING.endlessPressure.previewLocks) assert.equal(preview, null);
+        else {
+            const board = new BoardModel(10, 16);
+            endlessRiseEvents(board, 19, rise.lock, revive);
+            const gaps = board.grid[15].flatMap((block, col) => block ? [] : [col]);
+            assert.deepEqual(preview, { remaining, gaps });
+        }
+    }
+    assert.equal(rng.getState(), before);
+}
 
-const frost = new BoardModel(10, 16);
-endlessRiseEvents(frost, 11, 88, null);
-const earlyStones = frost.grid[15].filter(Boolean);
-assert.equal(earlyStones.length, 8);
-assert.ok(earlyStones.every(b => !b!.anchored));
-assert.deepEqual(endlessRiseEvents(frost, 11, 90, null), []);
-endlessRiseEvents(frost, 11, 91, null);
-assert.deepEqual(frost.grid[14].filter(Boolean), earlyStones);
-const newStones = frost.grid[15].filter(Boolean);
-assert.equal(newStones.length, 8);
-assert.ok(newStones.every(b => b!.anchored && b!.kind === 'stone'));
+const riseBoard = new BoardModel(10, 16);
+endlessRiseEvents(riseBoard, 11, 78, null);
+const earlyBlocks = riseBoard.grid[15].filter(Boolean);
+assert.equal(earlyBlocks.length, 7);
+assert.deepEqual(endlessRiseEvents(riseBoard, 11, 85, null), []);
+endlessRiseEvents(riseBoard, 11, 86, null);
+assert.deepEqual(riseBoard.grid[14].filter(Boolean), earlyBlocks);
+const newBlocks = riseBoard.grid[15].filter(Boolean);
+assert.equal(newBlocks.length, 8);
+assert.equal(new Set([...newBlocks, ...earlyBlocks].map(b => b!.pid)).size, 15);
+const riseGravity = new BoardModel(3, 4);
+riseGravity.set(2, 0, newBlocks[0]);
+riseGravity.set(2, 1, newBlocks[1]);
+riseGravity.set(3, 0, { type: 0, pid: 1 });
+settleFragments(riseGravity);
+assert.equal(riseGravity.get(2, 0), newBlocks[0]);
+assert.equal(riseGravity.get(3, 1), newBlocks[1]);
 
 const floating = BoardModel.fromPattern(['0...', '....', 'FS..', '....', '....']);
 settleFragments(floating);
@@ -90,6 +113,24 @@ for (const mode of ['endless', 'level'] as const) {
         }
     }
 }
+
+// A row with frost can still score. Candidate checks leave the original board and RNG intact.
+const rowAssistBoard = BoardModel.fromPattern([...Array(15).fill('..........'), 'FF..FFFFFF']);
+const rowAssistSnapshot = rowAssistBoard.clone();
+const baseRng = new Rng(7);
+const assistRng = new Rng(7);
+const baseDraw = new PieceFactory(baseRng, 10, 5, [], 16, 'endless');
+const assistDraw = new PieceFactory(assistRng, 10, 5, [], 16, 'endless');
+baseDraw.restore(2);
+assistDraw.restore(2);
+const canClearRow = (piece: ReturnType<PieceFactory['next']>) => placementsFor(rowAssistBoard, piece).some(({ cells, x, y }) =>
+    simulateLock(rowAssistBoard.clone(), cells, x, y, piece.color, piece.pid).rows > 0);
+assert.equal(canClearRow(baseDraw.next(-1, 1)), false);
+const rowAssistPiece = assistDraw.next(-1, 1, { board: rowAssistBoard, minGroupSize: 3 });
+assert.ok(canClearRow(rowAssistPiece));
+assert.equal(rowAssistPiece.pid, 3);
+assert.equal(assistRng.getState(), baseRng.getState());
+assert.deepEqual(rowAssistBoard.grid, rowAssistSnapshot.grid);
 
 const bar = custom([[0,0,0],[0,1,1]]);
 const square = custom([[0,0,0],[0,1,1],[1,0,2],[1,1,3]]);
@@ -186,23 +227,29 @@ for (let i = 0; i < 500; i++) {
 }
 
 const trace = new InputRecorder(712,'endless',board.dump().split('\n'),'progressive-test',threshold);
-// Test an ordinary stone becoming fixed at the same coordinates in consecutive frames.
+// Preserve old gray stone frames and record color-only changes at the same coordinates.
 board.set(4, 1, { type: -1, pid: -1, kind: 'stone' });
+board.set(4, 2, { type: -1, pid: -1, kind: 'stone', stoneColor: 0 });
 for (let i = 0; i < 100; i++) {
     const cells = square.cells!.map(p => ({ ...p }));
     trace.recordLock({ ...square, cells, x:0, y:8, rotation:0 });
     cells[0].color = 4;
     for (const p of square.cells!) board.set(8+p.r,p.c,{type:p.color,pid:i+1});
     if (i === 1) board.set(4, 1, { type: -1, pid: -1, kind: 'stone', anchored: true });
+    if (i === 2) board.set(4, 1, { type: -1, pid: -1, kind: 'stone', anchored: true, stoneColor: 3 });
     trace.recordFrame(board,0);
 }
 const data = trace.finalize(0);
 assert.equal(ReplayPlayer.renderAt(data, 1).board.get(4, 1)?.anchored, undefined);
 assert.equal(ReplayPlayer.renderAt(data, 2).board.get(4, 1)?.anchored, true);
+assert.equal(ReplayPlayer.renderAt(data, 2).board.get(4, 1)?.stoneColor, undefined);
+assert.equal(ReplayPlayer.renderAt(data, 3).board.get(4, 1)?.stoneColor, 3);
+assert.equal(ReplayPlayer.renderAt(data, 3).board.get(4, 2)?.stoneColor, 0);
 assert.ok(isReplayData(data) && ReplayPlayer.verify(data));
 const trimmed = trimReplay(data,4000);
 assert.ok(trimmed.partial && replayBytes(trimmed)<=4000 && isReplayData(trimmed) && ReplayPlayer.verify(trimmed));
 assert.equal(ReplayPlayer.simulate(trimmed).locks,100);
 assert.equal(ReplayPlayer.simulate(trimmed).dump,board.dump());
+assert.deepEqual(ReplayPlayer.renderAt(trimmed, trimmed.actions.length).board.grid, board.grid);
 assert.equal(isReplayData({...data, actions:[{...data.actions[0],cells:[{r:0,c:0,color:6}]}],frames:[data.frames![0]]}), false);
 console.log('渐进骨牌通过：门槛、四向轮廓、逐格旋转、带色落点、空洞与满行、固定队列、截短回放');

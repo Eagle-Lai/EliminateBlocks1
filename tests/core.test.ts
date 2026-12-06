@@ -185,13 +185,13 @@ async function main(): Promise<void> {
         assert.deepEqual(level.tryLevelUp(4500), [2, 3, 4]);
     });
 
-    await test('下落间隔曲线与下限', () => {
+    await test('升级时基础落速固定', () => {
         const level = new LevelService();
         assert.equal(level.dropIntervalMs, 850);
         level.tryLevelUp(1500);
-        assert.equal(level.dropIntervalMs, 820);
+        assert.equal(level.dropIntervalMs, 850);
         level.tryLevelUp(1000000);
-        assert.equal(level.dropIntervalMs, 450);
+        assert.equal(level.dropIntervalMs, 850);
     });
 
     await test('等级进度 0..1', () => {

@@ -11,10 +11,6 @@ export const TUNING = {
     },
     speed: {
         startMs: 850,
-        endlessMs: [850, 820, 790, 760, 730],
-        stepMs: 20,
-        minMs: 450,
-        shortMs: [850, 820, 790, 760],
     },
     progressive: {
         endless: { score: 500, minLocks: 8, maxLocks: 12 },
@@ -22,20 +18,25 @@ export const TUNING = {
         standard: { score: 300, minLocks: 3, maxLocks: 5 },
         chance: [0.20, 0.25, 0.30, 0.35],
         endlessChance: [0.30, 0.35, 0.40, 0.45],
+        endlessChanceTiers: [
+            { firstLock: 11, chance: 0.40 },
+            { firstLock: 31, chance: 0.50 },
+            { firstLock: 61, chance: 0.60 },
+        ],
         // Index zero denotes one cell or one color. The last color bucket means 3+.
         sizes: [[3, 28, 32, 30, 5, 2], [3, 26, 31, 28, 8, 4]],
         colors: [[45, 50, 5], [35, 55, 10]],
     },
+    endlessDrawAssist: {
+        chance: 0.60,
+        extraCandidates: 4,
+    },
     endlessPressure: {
-        anchoredFromLock: 91,
-        timed: [
-            { activeMs: 35000, every: 3, dropMs: 420 },
-            { activeMs: 85000, every: 1, dropMs: 250 },
-        ],
+        previewLocks: 4,
         tiers: [
-            { firstLock: 11, firstRise: 11, every: 6, gaps: 3, chance: 0.40 },
-            { firstLock: 31, firstRise: 33, every: 4, gaps: 2, chance: 0.50 },
-            { firstLock: 61, firstRise: 61, every: 3, gaps: 2, chance: 0.60 },
+            { firstRise: 16, every: 10, gaps: 3 },
+            { firstRise: 46, every: 8, gaps: 3 },
+            { firstRise: 86, every: 6, gaps: 2 },
         ],
         reviveGraceLocks: 6,
     },

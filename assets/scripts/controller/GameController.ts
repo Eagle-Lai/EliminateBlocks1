@@ -20,7 +20,7 @@ import {
 import { CHAPTERS, LEVELS, levelById } from '../config/LevelTable';
 import { TUNING } from '../config/GameTuning';
 import { drawStage, progressStage } from '../core/ProgressivePieces';
-import { endlessFrostRow, endlessRiseEvents, endlessTimeTier, nextEndlessRise } from '../core/EndlessPressure';
+import { endlessRiseEvents, endlessRisePreview } from '../core/EndlessPressure';
 import { rotateCellsClockwise } from '../config/PieceShapeTable';
 import { THEME } from '../config/ThemeConfig';
 import { ART } from '../config/AssetKeys';
@@ -54,6 +54,7 @@ import { RunContext } from '../app/RunContext';
 import { endlessConfig, starsFor, type RunConfig } from '../app/GameMode';
 import { nav } from '../app/Navigator';
 import { RunBootstrapper } from './RunBootstrapper';
+import { metric } from '../service/LocalMetrics';
 import { TouchTutorial } from '../view/TouchTutorial';
 import { BoardInput } from './BoardInput';
 import { ResolvePresenter } from './ResolvePresenter';
@@ -308,14 +309,14 @@ export class GameController extends Component {
         const run = this._run;
         if (!run || run.cancelled) return;
         const stage = progressStage(run.config, this._score.score, run.lockCount, run.goal?.ratio ?? 0);
+        const context = run.config.mode === 'endless' && !run.mutation
+            ? { board: this._model, minGroupSize: run.config.minGroupSize } : undefined;
         const draw = () => this._source.next(run.config.threshold
-            ? drawStage(run.config.threshold, this._score.score, run.lockCount, stage) : -1, run.lockCount);
+            ? drawStage(run.config.threshold, this._score.score, run.lockCount, stage) : -1, run.lockCount, context);
         const piece = retryPiece ?? this._nextPiece ?? draw();
         if (!retryPiece) {
             this._nextPiece = null;
-            const timeCap = run.config.mode === 'endless' ? endlessTimeTier(run.turnStartMs)?.dropMs : undefined;
-            this._interval = (run.config.mode === 'endless' ? Math.min(this._level.dropIntervalMs, timeCap ?? Infinity) : TUNING.speed.shortMs[stage])
-                * run.mods.dropIntervalMul;
+            this._interval = this._level.dropIntervalMs * run.mods.dropIntervalMul;
         }
         if (!piece) {
             this._fail('步数用尽');
@@ -504,6 +505,11 @@ export class GameController extends Component {
             return;
         }
         run.lockCount++;
+        if (run.config.mode === 'endless' && [16, 30, 60].indexOf(run.lockCount) >= 0) {
+            const first = this._model.grid.findIndex(row => row.some(Boolean));
+            metric('endless_landmark', { run: run.runId, locks: run.lockCount,
+                height: first < 0 ? 0 : this._model.rows - first, revived: run.adRevives > 0 });
+        }
         run.recorder?.recordLock({ shape: piece.shapeIndex, color: piece.color, cells: piece.shapeIndex === -1 ? piece.cells.map(p => ({ ...p, color: p.color! })) : undefined,
             rotation: piece.rotation, x: piece.x, y: piece.y });
 
@@ -543,18 +549,13 @@ export class GameController extends Component {
     private _refreshProgress(run: RunContext): void {
         if (run.config.basicRules && run.config.levelId === 1) this._setTitle(run);
         run.goal?.syncScore(this._score.score);
-        if (run.config.mode === 'endless' && run.lockCount + 1 >= TUNING.endlessPressure.tiers[0].firstLock) {
-            const rise = nextEndlessRise(run.lockCount + 1, run.revivedAtLock, run.turnStartMs);
-            const row = endlessFrostRow(run.config.seed, this._model.cols, rise);
-            const gaps: number[] = [];
-            row.forEach((block, col) => { if (!block) gaps.push(col + 1); });
-            const remaining = rise.lock - run.lockCount;
-            const heading = rise.anchored
-                ? `${remaining} 块后升固定霜石` : `再落 ${remaining} 块升行`;
-            this._view.hud?.setGoal(true, heading, `缺口列 ${gaps.join('、')}`);
-        } else {
-            this._view.hud?.showRunGoal(run);
-        }
+        const preview = run.config.mode === 'endless' && !run.mutation
+            ? endlessRisePreview(run.config.seed, this._model.cols, run.lockCount, run.revivedAtLock) : null;
+        this._view.board?.showRiseGaps?.(preview?.gaps ?? []);
+        if (preview) {
+            this._view.hud?.setGoal(true, '再落 ' + preview.remaining + ' 块升行',
+                '缺口列 ' + preview.gaps.map(col => col + 1).join('、'));
+        } else this._view.hud?.showRunGoal(run);
         this._view.hud?.setScore(this._score.score);
         this._view.hud?.setProgress(this._level.progress(this._score.score));
         this._view.sugarRail?.setValue(run.sugar.value);
@@ -576,7 +577,7 @@ export class GameController extends Component {
         let pushedOut = false;
         if (!run.goal?.done && (mutation || run.config.mode === 'endless')) {
             const events = mutation ? mutation.onLock(this._model, run.lockCount, piece.color)
-                : endlessRiseEvents(this._model, run.config.seed, run.lockCount, run.revivedAtLock, run.turnStartMs);
+                : endlessRiseEvents(this._model, run.config.seed, run.lockCount, run.revivedAtLock);
             for (const event of events) {
                 if (event.type === 'frostRain' && event.pushedOut > 0) {
                     pushedOut = true;
@@ -587,7 +588,7 @@ export class GameController extends Component {
                 if (event.type === 'fog') continue;
                 if (event.type === 'frostRain') {
                     audio.play('frost_insert');
-                    this._view.banner?.show('霜降插行', 'row');
+                    this._view.banner?.show(mutation ? '霜降插行' : '底部升行', 'row');
                 }
                 if (event.type === 'magnet' && event.shifted) audio.play('magnet_shift', 0.7);
                 if (event.type === 'brittle') audio.play('brittle_break', 0.8);
@@ -611,11 +612,10 @@ export class GameController extends Component {
         }
         this._level.tryLevelUp(this._score.score);
         this._view.hud?.setLevel(this._level.level);
-        run.turnStartMs = this._elapsed;
         this._refreshProgress(run);
         run.recorder?.recordFrame(this._model, this._score.score);
         if (pushedOut) {
-            this._fail('被霜降挤出', run.config.mode === 'endless');
+            this._fail(mutation ? '被霜降挤出' : '被升行挤出', run.config.mode === 'endless');
         } else if (run.goal?.done) {
             await this._complete(run);
         } else if (run.movesLeft <= 0) {
@@ -1025,7 +1025,7 @@ export class GameController extends Component {
             piece: piece.clone(), next: this._nextPiece?.clone(), source: this._source.capture(),
             rng: run.rng.getState(), goal: run.goal?.snapshot(), recorder: run.recorder?.capture(),
             talents: run.talents.capture(), mutation: run.mutation?.capture(), pieces: run.pieces,
-            interval: this._interval, turnStartMs: run.turnStartMs, mirrorColor: this._mirrorColor, shields: run.shieldsUsed, stones: run.stoneCleared,
+            interval: this._interval, mirrorColor: this._mirrorColor, shields: run.shieldsUsed, stones: run.stoneCleared,
             skippedCoins: run.talents.skipCoins, bursts: run.burstsUsed,
         };
     }
@@ -1061,7 +1061,6 @@ export class GameController extends Component {
         run.burstsUsed = before.bursts;
         run.pieces = before.pieces;
         this._interval = before.interval;
-        run.turnStartMs = before.turnStartMs;
         this._mirrorColor = before.mirrorColor;
         this._piece = before.piece;
         this._nextPiece = before.next ?? null;

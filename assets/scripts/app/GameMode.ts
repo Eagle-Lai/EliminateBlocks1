@@ -80,7 +80,7 @@ export function endlessConfig(seed: number): RunConfig {
     const threshold = selectThreshold(seed, TUNING.progressive.endless);
     return {
         mode: 'endless',
-        threshold: { ...threshold, locks: Math.min(threshold.locks, TUNING.endlessPressure.tiers[0].firstLock - 1) },
+        threshold: { ...threshold, locks: Math.min(threshold.locks, TUNING.progressive.endlessChanceTiers[0].firstLock - 1) },
         seed,
         mutations: [],
         mutationTier: 'light',

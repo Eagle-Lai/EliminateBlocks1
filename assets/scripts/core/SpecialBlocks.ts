@@ -4,7 +4,7 @@
  * 生成位置：最后一个落点格（不在组内时取组内离它最近的格）。
  */
 import { TUNING } from '../config/GameTuning';
-import type { BlockData, BoardModel, SpecialKind } from './BoardModel';
+import { blockColor, type BlockData, type BoardModel, type SpecialKind } from './BoardModel';
 import type { Cell } from '../config/PieceShapeTable';
 import type { GroupInfo } from './MatchFinder';
 import { groupLineAxis } from './MatchFinder';
@@ -77,7 +77,7 @@ export function planSpecials(
         used.add(key);
         const block = board.get(cell.r, cell.c);
         if (!block) continue;
-        out.push({ cell, special, type: block.type, pid: block.pid });
+        out.push({ cell, special, type: blockColor(block), pid: block.pid });
     }
     return out;
 }

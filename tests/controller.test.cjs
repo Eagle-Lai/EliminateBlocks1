@@ -39,8 +39,10 @@ const { dailyConfig, levelConfig, endlessConfig } = require('../assets/scripts/a
 const { platform } = require('../assets/scripts/service/PlatformAdapter.ts');
 const { LayoutAdapter } = require('../assets/scripts/ui/LayoutAdapter.ts');
 const { LEVELS } = require('../assets/scripts/config/LevelTable.ts');
+const { endlessRiseRow, nextEndlessRise } = require('../assets/scripts/core/EndlessPressure.ts');
 const { findGroups } = require('../assets/scripts/core/MatchFinder.ts');
-const { writePiece } = require('../assets/scripts/core/Simulator.ts');
+const { placementsFor } = require('../assets/scripts/core/PiecePlacement.ts');
+const { simulateLock, writePiece } = require('../assets/scripts/core/Simulator.ts');
 const { dropYForPose } = require('../assets/scripts/core/CollisionService.ts');
 const { ReplayPlayer } = require('../assets/scripts/core/ReplayPlayer.ts');
 const { replayStore } = require('../assets/scripts/service/ReplayStore.ts');
@@ -79,23 +81,61 @@ async function place(game, rotation, col) {
 }
 
 async function main() {
-    // An active-time boundary takes effect on the next hand; a paused frame contributes no time.
-    const timed = await start(endlessConfig(221));
-    timed._run.lockCount = 10;
-    timed._elapsed = 34990;
+    // The rise schedule and regular cell behavior depend on placement count at any active time.
+    const timed = await start({ ...endlessConfig(221),
+        piecePrefix: [{ shape: 0, color: 0 }, { shape: 0, color: 1 }, { shape: 0, color: 2 }] });
+    timed._run.lockCount = 15;
+    timed._elapsed = 119990;
     timed._fsm.force('paused');
     timed.update(10);
-    assert.equal(timed._elapsed, 34990);
+    assert.equal(timed._elapsed, 119990);
     timed._fsm.force('playing');
     timed.update(0.05);
     await place(timed, 0, 0);
-    assert.equal(timed._model.grid.at(-1).filter(b => b?.anchored).length, 0);
-    assert.equal(timed._interval, 420);
-    timed._elapsed = 85000;
+    assert.deepEqual(timed._model.grid.at(-1), endlessRiseRow(221, 10, nextEndlessRise(16, null)));
+    assert.equal(timed._interval, 850);
+    timed._model.reset();
+    timed._run.lockCount = 24;
+    timed._level.setLevel(15);
     await place(timed, 0, 5);
-    assert.equal(timed._interval, 250);
+    assert.equal(timed._interval, 850);
+    assert.equal(timed._model.grid.at(-1).filter(b => b?.pid < 0).length, 0);
     await place(timed, 0, 0);
-    assert.ok(timed._model.grid.at(-1).some(b => b?.anchored));
+    assert.deepEqual(timed._model.grid.at(-1), endlessRiseRow(221, 10, nextEndlessRise(26, null)));
+
+    // A newly risen ordinary block shares a match with a vertical I piece.
+    const seed = 221;
+    const riseRow = endlessRiseRow(seed, 10, nextEndlessRise(86, null));
+    const riseCol = riseRow.findIndex(Boolean);
+    const riseColor = riseRow[riseCol].type;
+    const mixed = await start({ ...endlessConfig(seed),
+        piecePrefix: [{ shape: 1, color: (riseColor + 1) % 5 }, { shape: 0, color: riseColor }] });
+    mixed._run.lockCount = 85;
+    await place(mixed, 0, 8);
+    assert.deepEqual(mixed._model.get(15, riseCol), riseRow[riseCol]);
+    const { cells, x, y } = placementsFor(mixed._model, mixed._piece).find(p => p.rotation === 1 && p.x === riseCol);
+    const expected = simulateLock(mixed._model.clone(), cells, x, y, riseColor, mixed._piece.pid, { specials: false });
+    assert.equal(expected.groups, 1);
+    assert.equal(expected.gain, 100);
+    await place(mixed, 1, riseCol);
+    assert.equal(mixed._score.score, expected.gain);
+    assert.equal(mixed._model.get(15, riseCol), null);
+    const nextCol = riseRow.findIndex((block, col) => col > riseCol && block);
+    assert.deepEqual(mixed._model.get(15, nextCol), riseRow[nextCol]);
+
+    // The first successful lock gives the next new preview a scoring opportunity.
+    const assisted = await start({ ...endlessConfig(4),
+        piecePrefix: [{ shape: 1, color: 2 }, { shape: 1, color: 1 }] });
+    await place(assisted, 0, 0);
+    const assistedPreview = assisted._nextPiece.clone();
+    await place(assisted, 0, 8);
+    assert.deepEqual(assisted._piece, assistedPreview);
+    const scoringLanding = placementsFor(assisted._model, assisted._piece).find(({ cells, x, y }) =>
+        simulateLock(assisted._model.clone(), cells, x, y, assistedPreview.color, assistedPreview.pid).gain > 0);
+    assert.ok(scoringLanding, '盘面辅助预览应有可得分的落点');
+    const scoreBeforeAssist = assisted._score.score;
+    await place(assisted, scoringLanding.rotation, scoringLanding.x);
+    assert.ok(assisted._score.score > scoreBeforeAssist);
 
     // Capsule clearance applies to the title and card row independently of the left controls.
     assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 0, bottom: 0, capsuleBottom: 0 });
@@ -115,9 +155,6 @@ async function main() {
         entry._layout = LayoutAdapter.compute(750, 1688, insets.top, insets.bottom, titleOffset);
         assert.equal(entry._layout.headerCenterY, base.headerCenterY);
         assert.equal(entry._layout.cardsCenterY, base.cardsCenterY - titleOffset);
-        entry._gameAdReserve = 220;
-        assert.equal(entry._gameLayout().titleOffset, titleOffset);
-        assert.ok(entry._gameLayout().boardH < entry._layout.boardH);
         assert.deepEqual(platform.getSafeInsets(750, 1334), { top: 0, bottom: 0, capsuleBottom: 0 });
 
         // Older base libraries can return an empty rectangle or throw from the capsule API.
@@ -146,7 +183,7 @@ async function main() {
     assert.deepEqual(scoring._piece, promisedSecond);
     assert.equal(scoring._nextPiece.cells.length, 1);
 
-    // Same daily queue at two different scores. The per-turn interval depends on the hand number.
+    // The daily queue and automatic drop interval stay fixed as the score and hand number rise.
     const { puzzleForDay: fixedDay } = require('../assets/scripts/app/DailyRepo.ts');
     const fixed = fixedDay(332);
     const fixedMoves = require('../scripts/gen-content/daily-solutions.json')[332].moves;
@@ -156,7 +193,7 @@ async function main() {
     for (let i = 0; i < fixedMoves.length; i++) {
         assert.deepEqual(fast._piece,slow._piece);
         assert.deepEqual(fast._nextPiece,slow._nextPiece);
-        assert.equal(fast._interval, [850,850,820,790][i]);
+        assert.equal(fast._interval, 850);
         assert.equal(slow._interval,fast._interval);
         await place(slow,...fixedMoves[i]);
         await place(fast,...fixedMoves[i]);
@@ -461,9 +498,13 @@ async function main() {
         // The HUD promises the actual holes, and a rise can offer the same one-use revive.
         await game.startRun(endlessConfig(221));
         const pressureRun = game._run;
-        pressureRun.lockCount = 9;
         let warning;
         game._view.hud.setGoal = (_visible, heading, detail) => { warning = [heading, detail]; };
+        game._view.hud.showRunGoal = () => { warning = undefined; };
+        pressureRun.lockCount = 12;
+        game._refreshProgress(pressureRun);
+        assert.equal(warning[0], '再落 4 块升行');
+        pressureRun.lockCount = 14;
         await place(game, 0, 0);
         assert.equal(warning[0], '再落 1 块升行');
         const promisedHoles = warning[1];
@@ -473,30 +514,30 @@ async function main() {
         const holes = game._model.grid.at(-1).flatMap((b, i) => b ? [] : [i + 1]);
         assert.equal(holes.length, 3);
         assert.equal(promisedHoles, '缺口列 ' + holes.join('、'));
-        assert.equal(dialogs.at(-1).title, '被霜降挤出');
+        assert.equal(dialogs.at(-1).title, '被升行挤出');
         assert.equal(game._fsm.isOver, true);
         dialogs.at(-1).buttons[0].onClick();
         finishAd({ shown: true, ended: true });
         await tick();
         assert.equal(pressureRun.adRevives, 1);
         assert.equal(game._piece, preview);
-        assert.equal(warning[0], '再落 7 块升行');
-        for (let lock = 12; lock <= 18; lock++) {
+        assert.equal(warning, undefined);
+        for (let lock = 17; lock <= 26; lock++) {
             // Isolate the timer from unrelated clears and spawn collisions.
             game._model.grid.forEach(row => row.fill(null));
             await place(game, 0, 0);
-            const stones = game._model.grid.at(-1).filter(b => b?.kind === 'stone').length;
-            assert.equal(stones, lock === 18 ? 7 : 0);
+            const risen = game._model.grid.at(-1).some(b => b?.pid < 0);
+            assert.equal(risen, lock === 26);
         }
 
         await game.startRun(endlessConfig(221));
-        game._run.lockCount = 89;
+        game._run.lockCount = 84;
         await place(game, 0, 0);
-        assert.equal(warning[0], '1 块后升固定霜石');
+        assert.equal(warning[0], '再落 1 块升行');
         game._model.set(0, 9, { type: 1, pid: 900 });
         await place(game, 0, 0);
-        assert.equal(dialogs.at(-1).title, '被霜降挤出');
-        assert.equal(game._model.grid.at(-1).filter(b => b?.anchored).length, 8);
+        assert.equal(dialogs.at(-1).title, '被升行挤出');
+        assert.deepEqual(game._model.grid.at(-1), endlessRiseRow(221, 10, nextEndlessRise(86, null)));
         const occupied = game._model.blockCount();
         dialogs.at(-1).buttons[0].onClick();
         finishAd({ shown: true, ended: true });
@@ -504,8 +545,8 @@ async function main() {
         assert.ok(game._fsm.canAcceptInput());
         assert.equal(game._run.adRevives, 1);
         assert.equal(game._model.blockCount(), Math.floor(occupied / 2));
-        assert.ok(game._model.grid.at(-1).some(b => b?.anchored));
-        assert.equal(warning[0], '7 块后升固定霜石');
+        assert.ok(game._model.grid.at(-1).some(b => b?.pid < 0));
+        assert.equal(warning, undefined);
     } finally {
         platform.leaderboard.record = recordBest;
         ads.present = originalPresent;

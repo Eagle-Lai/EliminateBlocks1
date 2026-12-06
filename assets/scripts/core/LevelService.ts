@@ -1,5 +1,5 @@
 /**
- * 等级与难度曲线。
+ * 等级与升级进度。
  * 升级：score >= level * 1500；修正了原型「一次结算只能升 1 级」的缺陷，改为可连续升级。
  */
 import { TUNING } from '../config/GameTuning';
@@ -32,12 +32,9 @@ export class LevelService {
         return gained;
     }
 
-    /** 当前等级对应的下落间隔（毫秒） */
+    /** 基础自动下落间隔（毫秒） */
     get dropIntervalMs(): number {
-        const stages = TUNING.speed.endlessMs;
-        const g = this._level - 1;
-        const ms = stages[Math.min(g, stages.length - 1)] - Math.max(0, g - stages.length + 1) * TUNING.speed.stepMs;
-        return Math.max(TUNING.speed.minMs, ms);
+        return TUNING.speed.startMs;
     }
 
     /** 当前等级的进度（0..1），用于进度条 */

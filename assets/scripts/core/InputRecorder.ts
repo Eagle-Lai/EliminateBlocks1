@@ -2,7 +2,7 @@
  * 输入记录器：语义动作日志（落点 / 糖爆 / 天赋）+ 每 4 锁快照。
  * 单条 ≤30KB；最近 10 局 FIFO（由 ReplayStore 负责）。
  */
-import { BoardModel } from './BoardModel';
+import { BoardModel, type BlockData } from './BoardModel';
 import { QueuePieceSource, type PieceSpec } from './PieceSource';
 import type { PieceThreshold } from './ProgressivePieces';
 import { SPECIAL_ORDER } from '../config/SpecialBlockTable';
@@ -48,7 +48,7 @@ export interface ReplayData {
     createdAt: number;
 }
 
-// [一维坐标] 表示清空，非空格保存颜色、来源骨牌、特殊种类和生成顺序。
+// [一维坐标] 表示清空。霜石的第四项为可选颜色，普通块的第四项为特殊种类。
 type ChangedCell = [number, number?, number?, number?, number?];
 export interface ReplayFrame {
     score: number;
@@ -56,9 +56,12 @@ export interface ReplayFrame {
 }
 
 export function replayChecksum(board: BoardModel, score: number, locks: number): string {
-    const cells = board.grid.map(row => row.map(block => block
-        ? [block.type, block.pid, block.anchored ? 'anchoredStone' : block.kind ?? 'normal', block.special ?? '', block.specialOrder ?? 0]
-        : null));
+    const cells = board.grid.map(row => row.map(block => {
+        if (!block) return null;
+        const values = [block.type, block.pid, block.anchored ? 'anchoredStone' : block.kind ?? 'normal', block.special ?? '', block.specialOrder ?? 0];
+        if (block.stoneColor !== undefined) values.push(block.stoneColor);
+        return values;
+    }));
     const text = JSON.stringify([board.cols, board.rows, score, locks, cells]);
     let hash = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
@@ -72,12 +75,15 @@ function diffBoard(previous: BoardModel, current: BoardModel, score: number): Re
             const before = previous.get(r, c);
             const block = current.get(r, c);
             if (before?.pid === block?.pid && before?.type === block?.type && before?.special === block?.special
-                && before?.kind === block?.kind && before?.anchored === block?.anchored && before?.specialOrder === block?.specialOrder) continue;
+                && before?.kind === block?.kind && before?.anchored === block?.anchored
+                && before?.stoneColor === block?.stoneColor && before?.specialOrder === block?.specialOrder) continue;
             const change: ChangedCell = [r * current.cols + c];
             if (block) {
                 const type = block.anchored ? -3 : block.kind === 'brittle' ? -2 : block.type;
                 change.push(type, block.pid);
-                if (block.special) {
+                if (block.kind === 'stone' && block.stoneColor !== undefined) {
+                    change.push(block.stoneColor);
+                } else if (block.special) {
                     change.push(SPECIAL_ORDER.indexOf(block.special));
                     if (block.specialOrder !== undefined) change.push(block.specialOrder);
                 }
@@ -90,14 +96,18 @@ function diffBoard(previous: BoardModel, current: BoardModel, score: number): Re
 
 export function applyReplayFrame(board: BoardModel, frame: ReplayFrame): void {
     for (const change of frame.cells) {
-        const [index, type, pid, special, order] = change;
+        const [index, type, pid, detail, order] = change;
         const r = Math.floor(index / board.cols);
         const c = index % board.cols;
         if (type === undefined) board.set(r, c, null);
-        else if (type === -3) board.set(r, c, { pid, type: -1, kind: 'stone', anchored: true });
-        else if (type < 0) board.set(r, c, { pid, type: -1, kind: type === -2 ? 'brittle' : 'stone' });
-        else if (special !== undefined) {
-            const block = { pid, type, special: SPECIAL_ORDER[special] };
+        else if (type === -3 || type === -1) {
+            const block: BlockData = { pid, type: -1, kind: 'stone' };
+            if (type === -3) block.anchored = true;
+            if (detail !== undefined) block.stoneColor = detail;
+            board.set(r, c, block);
+        } else if (type === -2) board.set(r, c, { pid, type: -1, kind: 'brittle' });
+        else if (detail !== undefined) {
+            const block = { pid, type, special: SPECIAL_ORDER[detail] };
             board.set(r, c, order === undefined ? block : { ...block, specialOrder: order });
         }
         else board.set(r, c, { pid, type });
@@ -150,6 +160,7 @@ export function isReplayData(value: unknown): value is ReplayData {
         if (cell.length === 1) return true;
         if (!integer(cell[1], -3, 4) || !Number.isSafeInteger(cell[2])) return false;
         if (cell.length === 3) return true;
+        if (cell[1] === -3 || cell[1] === -1) return cell.length === 4 && integer(cell[3], 0, 4);
         if (cell[1] < 0 || !integer(cell[3], 0, SPECIAL_ORDER.length - 1)) return false;
         return cell.length === 4 || (cell.length === 5 && integer(cell[4], 0));
     };

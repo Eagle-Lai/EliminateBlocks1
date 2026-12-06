@@ -16,14 +16,16 @@ export type MutationEvent =
     | { type: 'backflowFlush' }
     | { type: 'fog'; rows: number };
 
-export function buildFrostRow(cols: number, gaps: number, rng: Rng): (BlockData | null)[] {
-    const row: (BlockData | null)[] = [];
-    for (let c = 0; c < cols; c++) row.push({ type: -1, pid: -1, kind: 'stone' });
+export function riseGapColumns(cols: number, gaps: number, rng: Rng): ReadonlySet<number> {
     const holes = Math.max(1, Math.min(cols - 1, gaps));
     const used = new Set<number>();
     for (let attempt = 0; used.size < holes && attempt < 200; attempt++) used.add(rng.int(cols));
-    for (const c of used) row[c] = null;
-    return row;
+    return used;
+}
+
+export function buildFrostRow(cols: number, gaps: number, rng: Rng): (BlockData | null)[] {
+    const holes = riseGapColumns(cols, gaps, rng);
+    return Array.from({ length: cols }, (_, col) => holes.has(col) ? null : { type: -1, pid: -1, kind: 'stone' });
 }
 
 export function insertFrostRow(board: BoardModel, row: readonly (BlockData | null)[]): MutationEvent {

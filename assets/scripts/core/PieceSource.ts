@@ -1,8 +1,8 @@
 /**
- * 出牌源：无尽用随机（PieceFactory），关卡/残局用固定队列。
- * 面试题式的关键点：同一种子 → 同一序列，回放与每日挑战才能复现。
+ * 出牌源：无尽根据盘面辅助抽牌，关卡有固定前缀，每日残局使用固定队列。
  */
 import { SHAPES, shapeWidth, type Cell } from '../config/PieceShapeTable';
+import type { BoardModel } from './BoardModel';
 import { PieceModel } from './PieceModel';
 import { TUNING } from '../config/GameTuning';
 import type { Rng } from '../utils/Rng';
@@ -16,9 +16,14 @@ export interface PieceSpec {
     x?: number;
 }
 
+export interface PieceDrawContext {
+    board: BoardModel;
+    minGroupSize: number;
+}
+
 export interface PieceSource {
     /** 取下一块；耗尽返回 null（残局步数用尽） */
-    next(stage?: number, completedLocks?: number): PieceModel | null;
+    next(stage?: number, completedLocks?: number, context?: PieceDrawContext): PieceModel | null;
     /** 剩余数量；Infinity 表示无限 */
     readonly remaining: number;
     reset(): void;

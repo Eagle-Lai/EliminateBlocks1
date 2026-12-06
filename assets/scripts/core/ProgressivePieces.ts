@@ -32,6 +32,14 @@ export function drawStage(threshold: PieceThreshold, score: number, locks: numbe
     return score >= threshold.score || locks >= threshold.locks ? stage : -1;
 }
 
+export function endlessVariationChance(lock: number): number | undefined {
+    const tiers = TUNING.progressive.endlessChanceTiers;
+    for (let i = tiers.length - 1; i >= 0; i--) {
+        if (lock >= tiers[i].firstLock) return tiers[i].chance;
+    }
+    return undefined;
+}
+
 function weighted(rng: Rng, weights: readonly number[]): number {
     let ticket = rng.next() * weights.reduce((sum, n) => sum + n, 0);
     for (let i = 0; i < weights.length; i++) {
