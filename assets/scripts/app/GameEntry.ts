@@ -313,7 +313,7 @@ export class GameEntry extends Component {
         manager.closeLayer('scene');
         const view = await manager.open<HomeView>('home', {
             coins: this._coins(),
-            best: storage.getNumber(StorageKey.BestScore, 0),
+            best: Math.max(0, storage.endlessBest()),
         });
         if (route !== this._route) return;
         view?.bind({
@@ -432,7 +432,7 @@ export class GameEntry extends Component {
             layout: this._reserveGameAd(),
             frames: this._frames,
             config: endlessConfig(Date.now()),
-            best: storage.getNumber(StorageKey.BestScore, 0),
+            best: Math.max(0, storage.endlessBest()),
         });
         this._placeAd('endless', view);
         audio.playBgm('ch1', 400);
@@ -456,7 +456,7 @@ export class GameEntry extends Component {
             layout: this._reserveGameAd(),
             frames: this._frames,
             config: levelConfig(level),
-            best: storage.getNumber(StorageKey.BestScore, 0),
+            best: storage.getNumber(StorageKey.LevelBest),
         });
         this._placeAd('level', view);
         audio.playBgm(chapter.bgm, 400);
@@ -481,7 +481,7 @@ export class GameEntry extends Component {
             layout: this._reserveGameAd(),
             frames: this._frames,
             config: dailyConfig(puzzle, puzzleYear),
-            best: storage.getNumber(StorageKey.BestScore, 0),
+            best: storage.getNumber(StorageKey.DailyBest),
         });
         this._placeAd('daily', view);
         audio.playBgm('home', 400);

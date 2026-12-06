@@ -89,7 +89,18 @@ async function main() {
     await reopened.sync();
     assert.deepEqual(sent, [30, 75]);
     assert.equal(ack, 75);
+    const separate = new EndlessLeaderboard(store, async request => {
+        if (request.action === 'submit') return { accepted: false };
+        return result;
+    });
+    separate.record(100);
+    await Promise.all([assert.rejects(separate.sync()), assert.deepEqual(await separate.list(), result)]);
+    assert.equal(separate.pending, true);
+    const timeout = new EndlessLeaderboard(store, async () => { throw new Error('timeout'); });
+    await assert.rejects(timeout.list(), /timeout/);
+    assert.equal(timeout.pending, true);
     console.log('全服排行通过：空榜、八个玩家、同分边界、跨应用隔离、个人名次、并发最高分、断网补传');
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { memoryDatabase };

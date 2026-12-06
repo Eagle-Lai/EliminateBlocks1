@@ -5,6 +5,7 @@ import { UIButton } from '../ui/UIButton';
 import { platform } from '../service/PlatformAdapter';
 import type { LeaderboardPage } from '../service/EndlessLeaderboard';
 import { Logger } from '../utils/Logger';
+import { metric } from '../service/LocalMetrics';
 import { popArt } from './UIMotion';
 
 const { ccclass, property } = _decorator;
@@ -17,34 +18,46 @@ export class LeaderboardView extends UIView {
     @property(UIButton) backBtn: UIButton | null = null;
     @property(UIButton) retryBtn: UIButton | null = null;
     private request = 0;
+    private stopSync?: () => void;
+    private page: LeaderboardPage | null = null;
 
     onOpen(data: { onBack: () => void }): void {
         this.backBtn!.onClick = data.onBack;
         this.retryBtn!.onClick = () => void this.load();
         popArt(this.node.getChildByName('Card'), 0, 0.91);
+        this.stopSync?.();
+        this.page = null;
+        this.stopSync = platform.leaderboard.onSynced(() => void this.load(true));
         void this.load();
+        platform.syncLeaderboard();
     }
 
-    private async load(): Promise<void> {
+    private async load(refresh = false): Promise<void> {
         const request = ++this.request;
         this.retryBtn!.setInteractable(false);
-        this.retryBtn!.node.active = platform.leaderboardAvailable;
-        this.backBtn!.node.setPosition(platform.leaderboardAvailable ? 116 : 0, -322);
-        this.render(null, platform.leaderboardAvailable ? '正在读取排名…' : '请在微信小游戏中查看');
-        if (!platform.leaderboardAvailable) return;
+        const available = platform.leaderboardAvailable;
+        this.retryBtn!.node.active = available;
+        this.backBtn!.node.setPosition(available ? 116 : 0, -322);
+        if (!refresh) this.render(null, available ? '正在读取排名…' : '请在微信小游戏中查看');
+        if (!available) return;
         try {
             const page = await platform.leaderboard.list();
-            if (request === this.request) this.render(page, '完成一局无尽模式后上榜');
+            if (request === this.request) {
+                this.page = page;
+                this.render(page, '完成一局无尽模式后上榜');
+                metric('leaderboard_read', { success: true });
+            }
         } catch (error) {
             if (request !== this.request) return;
             Logger.warn('Leaderboard', '读取失败', error);
-            this.render(null, '暂时无法读取，请重试');
+            metric('leaderboard_read', { success: false });
+            this.render(this.page, '暂时无法读取，请重试', true);
         } finally {
             if (request === this.request) this.retryBtn!.setInteractable(true);
         }
     }
 
-    private render(page: LeaderboardPage | null, status: string): void {
+    private render(page: LeaderboardPage | null, status: string, failed = false): void {
         this.names.forEach((label, index) => {
             const row = page?.top[index];
             label.string = row ? (row.isMe ? row.name + '（我）' : row.name) : page ? '虚位以待' : '—';
@@ -54,10 +67,13 @@ export class LeaderboardView extends UIView {
             this.scores[index].color = color;
             if (row) popArt(label.node.parent, index * 0.04, 0.93);
         });
-        this.mine!.string = page?.me
+        const rank = page?.me
             ? '第 ' + page.me.rank.toLocaleString('en-US') + ' 名    ·    ' + page.me.score.toLocaleString('en-US') + ' 分'
             : status;
+        const pending = platform.leaderboardAvailable && platform.leaderboard.pending;
+        const syncText = pending ? '\n成绩待同步 · 本地最高 ' + platform.leaderboard.best : '';
+        this.mine!.string = rank + (failed && page?.me ? '\n暂时无法刷新，请重试' : '') + syncText;
     }
 
-    onClose(): void { ++this.request; }
+    onClose(): void { ++this.request; this.stopSync?.(); this.stopSync = undefined; }
 }

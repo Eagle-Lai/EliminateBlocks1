@@ -80,6 +80,13 @@ records.markDailyDone(59, 4, leap28);
 records.markDailyDone(59, 3, new Date(2028, 1, 29));
 records.markDailyDone(60, 4, new Date(2028, 2, 1));
 assert.equal(records.streak(new Date(2028, 2, 1)), 3);
+storage.set(StorageKey.BestScore, 99999);
+assert.equal(storage.endlessBest(), -1);
+storage.setJson(StorageKey.Shadow, { bestScore: 333 });
+assert.equal(storage.endlessBest(), 333);
+storage.setJson(StorageKey.Shadow, { bestScore: 444 });
+assert.equal(storage.endlessBest(), 333);
+assert.equal(storage.getNumber(StorageKey.BestScore), 99999);
 
 function replay(id, score) {
     return { id, score, seed: 1, version: 1, createdAt: score, mode: 'endless', initialBoard: [], actions: [], snapshots: [] };

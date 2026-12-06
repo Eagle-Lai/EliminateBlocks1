@@ -2,6 +2,7 @@
  * 平台隔离层：所有微信 API 只出现在这里，业务层不感知平台差异。
  * 非微信环境（浏览器预览 / 编辑器）全部走空实现，保证同一套代码可跑。
  */
+import { metric } from './LocalMetrics';
 import { EndlessLeaderboard, type LeaderboardRequest } from './EndlessLeaderboard';
 import { CloudAdConfig, type AdConfigCloud } from './CloudAdConfig';
 import { AD_CONFIG_CLOUD } from '../config/WechatAds';
@@ -117,14 +118,7 @@ class PlatformAdapterImpl {
 
     private readonly syncedKey = 'tm.rank.endless.synced.' + (AD_CONFIG_CLOUD.env || 'default');
     readonly leaderboard = new EndlessLeaderboard({
-        getBest: () => {
-            const best = storage.getNumber(StorageKey.EndlessBest, -1);
-            if (Number.isSafeInteger(best) && best >= 0) return best;
-            const legacy = storage.getJson<{ bestScore: number } | null>(StorageKey.Shadow, null)?.bestScore;
-            if (typeof legacy !== 'number' || !Number.isSafeInteger(legacy) || legacy < 0) return -1;
-            storage.set(StorageKey.EndlessBest, legacy);
-            return legacy;
-        },
+        getBest: () => storage.endlessBest(),
         saveBest: score => storage.set(StorageKey.EndlessBest, score),
         getSynced: () => storage.getNumber(this.syncedKey, -1),
         saveSynced: score => storage.set(this.syncedKey, score),
@@ -137,7 +131,10 @@ class PlatformAdapterImpl {
 
     syncLeaderboard = (): void => {
         if (this.leaderboardAvailable)
-            void this.leaderboard.sync().catch(err => Logger.warn('Leaderboard', '成绩待同步', err));
+            void this.leaderboard.sync().catch(err => {
+                metric('leaderboard_sync', { success: false });
+                Logger.warn('Leaderboard', '成绩待同步', err);
+            });
     };
 
     watchLeaderboardNetwork(): () => void {

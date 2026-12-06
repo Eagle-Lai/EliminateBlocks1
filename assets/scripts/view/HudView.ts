@@ -90,8 +90,8 @@ export class HudView extends UIView {
         }
     }
 
-    setBest(best: number): void {
-        setLabel(this.bestLabel, `最高 ${fmt(best)}`);
+    setBest(best: number, caption = '无尽最高'): void {
+        setLabel(this.bestLabel, `${caption} ${fmt(best)}`);
     }
 
     setLevel(level: number): void {

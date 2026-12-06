@@ -229,7 +229,7 @@ export class GameController extends Component {
         this._view.hud?.setScore(0);
         this._view.hud?.setLevel(1);
         this._view.hud?.setProgress(0);
-        this._view.hud?.setBest(this._best);
+        this._renderBest();
         this._setTitle(run);
         this._view.hud?.setBasicLayout(!!config.basicRules);
         this._view.sugarRail?.setSugarVisible(config.sugar, !!config.hint);
@@ -772,6 +772,11 @@ export class GameController extends Component {
         return reward;
     }
 
+    private _renderBest(): void {
+        this._view.hud?.setBest(this._best, this._config.mode === 'endless' ? '无尽最高' :
+            this._config.mode === 'daily' ? '每日最高' : '关卡最高');
+    }
+
     private _saveRun(run: RunContext): void {
         if (run.config.mode === 'endless') {
             platform.leaderboard.record(this._score.score);
@@ -782,8 +787,10 @@ export class GameController extends Component {
         if (record) replayStore.save(record);
         if (this._score.score > this._best) {
             this._best = this._score.score;
-            storage.set(StorageKey.BestScore, this._best);
-            this._view.hud?.setBest(this._best);
+            if (run.config.mode !== 'endless') {
+                storage.set(run.config.mode === 'daily' ? StorageKey.DailyBest : StorageKey.LevelBest, this._best);
+            }
+            this._renderBest();
         }
         if (run.config.shadow && this._score.score > run.shadowBest) {
             run.shadow.sample(this._elapsed, this._score.score);

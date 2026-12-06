@@ -111,6 +111,20 @@ class StorageServiceImpl {
         if (Number.isInteger(record?.unlocked)) unlocked = Math.max(unlocked, Math.min(LEVELS.length, record!.unlocked!));
         return { unlocked, stars };
     }
+
+    endlessBest(): number {
+        const own = this.getNumber(StorageKey.EndlessBest, -1);
+        if (Number.isSafeInteger(own) && own >= 0) return own;
+        const shadow = this.getJson<{ bestScore?: number } | null>(StorageKey.Shadow, null);
+        const index = this.getJson<{ mode: string; score: number }[]>(StorageKey.ReplayIndex, []);
+        const candidates = [shadow?.bestScore, ...(Array.isArray(index)
+            ? index.filter(item => item?.mode === 'endless').map(item => item.score) : [])];
+        const best = Math.max(-1, ...candidates.filter(score => Number.isSafeInteger(score) && score! >= 0));
+        if (best >= 0) this.set(StorageKey.EndlessBest, best);
+        return best;
+    }
+
+
 }
 
 export const storage = new StorageServiceImpl();
@@ -118,6 +132,8 @@ export const storage = new StorageServiceImpl();
 export const StorageKey = {
     TouchTutorialSeen: 'tm.touchTutorial.seen',
     EndlessBest: 'tm.rank.endless.best',
+    LevelBest: 'tm.level.best',
+    DailyBest: 'tm.daily.best',
     BestScore: 'tm.best',
     BestLevel: 'tm.best.level',
     Muted: 'tm.muted',
