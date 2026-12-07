@@ -125,6 +125,8 @@ docs/                              # 玩法规格与实现提示词
 npm run verify:release -- --web "D:\发布产物\web-mobile" --wechat "D:\发布产物\wechatgame" --report "D:\发布产物\release.json"
 ```
 
+用 Creator 构建 Web Mobile 和微信小游戏时，工程扩展 `release-provenance` 会在各自输出目录写入 `build-provenance.json`。清单记录 Git 提交、构建输入指纹（含未提交及未跟踪的源码和资源）、周挑战规则版本和平台运行文件校验值。构建期间输入发生变化时需要重新构建。发布校验会核对两端来源和各自的运行文件；缺少清单的历史包需要从原源码重新构建。
+
 命令使用指定的两份构建，记录工程门槛、总包参考预算、分包体积及 Web 截图。遇到硬检查失败时返回非零退出码，并写入已完成阶段的报告。Web 浏览器由命令启动，使用本机 Chrome 或 `CHROME_PATH` 指定的可执行文件。两端主包门槛为 3.9 MiB，微信单分包门槛为 4 MiB，10.5 MiB 总包预算用于观察变化。
 
 本次玩法、构建和重测记录见[项目优化验收](docs/project-optimization-acceptance.md)。维护周挑战共享规则后运行 `npm run build:weekly-rules`，将更新后的云函数代码和本地控制器一起验证。

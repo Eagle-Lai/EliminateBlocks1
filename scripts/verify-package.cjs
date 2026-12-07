@@ -12,9 +12,11 @@ const BUILD = argDir ? path.resolve(argDir) : (candidates[0] || path.join(ROOT, 
 const MAIN_LIMIT = 3.9 * 1024 * 1024;
 const TOTAL_BUDGET = 10.5 * 1024 * 1024;
 
-if (!['index.html', 'index.js', 'application.js', 'assets/main', 'src'].every(name => fs.existsSync(path.join(BUILD, name))) ||
-    fs.existsSync(path.join(BUILD, 'game.json'))) {
-    console.error('[verify-package] 无效的 Web Mobile 构建目录：' + BUILD);
+try {
+    require('../extensions/release-provenance/provenance').readRuntime(BUILD, 'web-mobile');
+    if (fs.existsSync(path.join(BUILD, 'game.json'))) throw Error('Web 目录混入微信入口');
+} catch (error) {
+    console.error('[verify-package] 无效的 Web Mobile 构建目录：' + BUILD, error.message);
     process.exit(1);
 }
 const size = (p) => {

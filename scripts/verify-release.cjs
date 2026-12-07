@@ -3,7 +3,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const { createHash } = require('node:crypto');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
+
+const { sourceSnapshot, readRuntime, readProvenance, assertSameSource } = require('../extensions/release-provenance/provenance');
 
 const repo = path.resolve(__dirname, '..');
 const types = {
@@ -34,19 +36,15 @@ async function artifact(root, platform) {
         const group = ['assets', 'subpackages', 'src'].includes(first) && second ? first + '/' + second : first;
         groups[group] = (groups[group] ?? 0) + file.bytes;
     }
-    const configFile = inventory.find(file => /^src\/settings(?:\.[\w-]+)?\.json$/.test(file.name));
+    const target = platform === 'web' ? 'web-mobile' : 'wechatgame';
+    const { settings, settingsFile, runtimeHash } = readRuntime(root, target);
+    const metadata = readProvenance(root, target, runtimeHash);
     const entry = platform === 'web' ? 'index.html' : 'game.js';
-    const entryContents = await fs.readFile(path.join(root, entry)).catch(() => null);
-    const config = configFile ? JSON.parse(await fs.readFile(path.join(root, configFile.name), 'utf8')) : {};
-    const metadata = await fs.readFile(path.join(root, 'build-provenance.json'), 'utf8').then(JSON.parse, () => ({}));
     return {
-        path: root, platform, entryModifiedAt: inventory.find(file => file.name === entry)?.modifiedAt ?? null,
-        entryHash: entryContents ? createHash('sha256').update(entryContents).digest('hex') : null,
-        builtAt: metadata.builtAt ?? null, git: metadata.git ?? null, dirty: metadata.dirty ?? null,
-        settingsFile: configFile?.name ?? null, buildId: metadata.buildId ?? config.assets?.bundleVers ?? null,
-        engine: metadata.engine ?? config.CocosEngine ?? null,
-        enginePlatform: config.engine?.platform ?? null,
-        debug: metadata.debug ?? config.engine?.debug ?? null,
+        path: root, entryModifiedAt: inventory.find(file => file.name === entry).modifiedAt,
+        entryHash: createHash('sha256').update(await fs.readFile(path.join(root, entry))).digest('hex'),
+        ...metadata, platform, settingsFile, buildId: runtimeHash,
+        engine: settings.CocosEngine, enginePlatform: settings.engine.platform, debug: settings.engine.debug,
         diskBytes: inventory.reduce((sum, file) => sum + file.bytes, 0),
         sourceMapBytes: inventory.filter(file => file.name.endsWith('.map')).reduce((sum, file) => sum + file.bytes, 0),
         groups,
@@ -87,7 +85,6 @@ async function verifyStage(report, name, script, args, env = process.env) {
 async function main(argv) {
     const options = {};
     const report = { checkedAt: new Date().toISOString(),
-        verifierGit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout?.trim() || null,
         limitsMiB: { webMain: 3.9, wechatMain: 3.9, wechatSubpackage: 4, totalReference: 10.5 },
         artifacts: {}, stages: [], screenshots: [] };
     let reportPath;
@@ -98,37 +95,46 @@ async function main(argv) {
                 throw new Error('Usage: verify:release -- --web <dir> --wechat <dir> --report <file>');
             options[key] = path.resolve(argv[i + 1]);
         }
+        reportPath = options['--report'];
+        if (!reportPath) throw new Error('Required argument: --report');
+        report.verifierSource = sourceSnapshot(repo);
+        report.verifierGit = report.verifierSource.git;
         for (const key of ['--web', '--wechat']) {
             const platform = key.slice(2);
             try {
                 if (!options[key]) throw new Error('Required artifact: ' + key);
                 report.artifacts[platform] = await artifact(options[key], platform);
+                const item = report.artifacts[platform];
+                item.sourceComparedToWorkspace = item.git === report.verifierGit &&
+                    item.sourceHash === report.verifierSource.sourceHash ? 'current' : 'historical';
             } catch (error) {
                 process.exitCode = 1;
                 report.stages.push({ name: platform + ' inventory', status: 1, output: String(error) });
             }
         }
-        reportPath = options['--report'];
-        if (!reportPath) throw new Error('Required argument: --report');
         if (options['--web']) await verifyStage(report, 'Web 包体', 'verify-package.cjs', [options['--web']]);
         if (options['--wechat']) await verifyStage(report, '微信包体', 'verify-wechat-package.cjs', [options['--wechat']]);
-        if (report.artifacts.web?.entryModifiedAt && report.artifacts.web.settingsFile) {
-            const screenshots = path.join(reportPath + '.screenshots', report.checkedAt.replace(/[:.]/g, '-'));
-            await fs.mkdir(screenshots, { recursive: true });
-            report.screenshotDirectory = screenshots;
-            const server = await serve(options['--web']);
-            try {
-                const url = 'http://127.0.0.1:' + server.address().port + '/';
-                await Promise.all([
-                    verifyStage(report, 'Web 六视口', 'smoke-release.cjs', [url, screenshots]),
-                    verifyStage(report, 'Web 模拟微信广告', 'smoke-native-ads.cjs', [url],
-                        { ...process.env, SHOT_OUT: path.join(screenshots, 'native-ads') }),
-                ]);
-                report.screenshots = (await files(screenshots)).filter(file => /\.png$/i.test(file.name))
-                    .map(file => path.join(screenshots, file.name));
-            } finally {
-                server.close();
-            }
+        const web = report.artifacts.web;
+        const wechat = report.artifacts.wechat;
+        if (!web || !wechat) throw Error('构建入口、运行配置或来源检查失败，发布验证未完成');
+        assertSameSource(web, wechat);
+        report.stages.push({ name: '双端构建来源', status: 0, output: web.sourceHash });
+        const screenshots = path.join(reportPath + '.screenshots', report.checkedAt.replace(/[:.]/g, '-'));
+        await fs.mkdir(screenshots, { recursive: true });
+        report.screenshotDirectory = screenshots;
+        const server = await serve(options['--web']);
+        try {
+            const url = 'http://127.0.0.1:' + server.address().port + '/';
+            const passed = await Promise.all([
+                verifyStage(report, 'Web 六视口', 'smoke-release.cjs', [url, screenshots]),
+                verifyStage(report, 'Web 模拟微信广告', 'smoke-native-ads.cjs', [url],
+                    { ...process.env, SHOT_OUT: path.join(screenshots, 'native-ads') }),
+            ]);
+            report.screenshots = (await files(screenshots)).filter(file => /\.png$/i.test(file.name))
+                .map(file => path.join(screenshots, file.name));
+            if (!passed.every(Boolean) || !report.screenshots.length) throw Error('浏览器发布检查未通过或没有生成截图');
+        } finally {
+            server.close();
         }
     } catch (error) {
         process.exitCode = 1;

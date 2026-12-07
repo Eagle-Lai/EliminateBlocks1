@@ -1,0 +1,7 @@
+{
+  "name": "release-provenance",
+  "title": "双端构建来源",
+  "version": "1.0.0",
+  "package_version": 2,
+  "contributions": { "builder": "./builder.js" }
+}
