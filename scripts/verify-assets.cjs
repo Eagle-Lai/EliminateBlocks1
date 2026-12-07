@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 require('tsx/cjs');
-const { SFX_PATHS } = require('../assets/scripts/config/AssetKeys.ts');
+const { BGM_PATHS, SFX_PATHS } = require('../assets/scripts/config/AssetKeys.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const errors = [];
@@ -34,17 +34,12 @@ for (const f of images) ok(fs.statSync(f).size > 0, `0 字节图片：${f}`);
 // 2) 以引擎实际使用的分包相对路径逐项核验。
 const sfxDir = path.join(ROOT, 'assets/bundles/audio-sfx');
 const sfxFiles = walk(sfxDir).filter((f) => f.endsWith('.wav'));
-const bgmFiles = [
-    ...walk(path.join(ROOT, 'assets/bundles/audio-bgm')),
-    ...walk(path.join(ROOT, 'assets/bundles/ch1')),
-    ...walk(path.join(ROOT, 'assets/bundles/ch2')),
-    ...walk(path.join(ROOT, 'assets/bundles/ch3')),
-    ...walk(path.join(ROOT, 'assets/bundles/ch4')),
-    ...walk(path.join(ROOT, 'assets/bundles/ch5')),
-    ...walk(path.join(ROOT, 'assets/bundles/ch6')),
-].filter((f) => f.endsWith('.mp3'));
+const tracks = Object.values(BGM_PATHS);
+const musicBundles = new Set(tracks.map(track => track.bundle));
+const bgmFiles = [...musicBundles].flatMap(bundle => walk(path.join(ROOT, 'assets/bundles', bundle)))
+    .filter(file => file.endsWith('.mp3'));
 ok(sfxFiles.length === Object.keys(SFX_PATHS).length, '音效文件数与清单不符');
-ok(bgmFiles.length === 8, `BGM ${bgmFiles.length} ≠ 8`);
+ok(bgmFiles.length === tracks.length, '配乐文件数与清单不符');
 
 // 3) 字体
 const font = path.join(ROOT, 'assets/resources/font/game_sc.ttf');
@@ -90,12 +85,15 @@ for (const key of Object.keys(SFX_PATHS)) {
     ok(sfxFiles.includes(file) && fs.statSync(file).size > 44, `音效缺失或为空：${key}`);
     ok(fs.existsSync(file + '.meta'), `缺音效 meta：${key}`);
 }
-const bgmKeys = ['home', 'result', 'ch1_musicbox', 'ch2_bells', 'ch3_waltz', 'ch4_pads', 'ch5_synth', 'ch6_ensemble'];
-for (const key of bgmKeys) ok(bgmFiles.some((f) => f.endsWith(key + '.mp3')), `缺 BGM：${key}`);
+for (const track of tracks) {
+    const file = path.join(ROOT, 'assets/bundles', track.bundle, track.path + '.mp3');
+    ok(bgmFiles.includes(file) && fs.statSync(file).size > 0, `缺 BGM：${file}`);
+    ok(fs.existsSync(file + '.meta'), `缺配乐 meta：${file}`);
+}
 
 if (errors.length > 0) {
     console.error('[verify-assets] 失败：');
     for (const e of errors.slice(0, 40)) console.error(' -', e);
     process.exit(1);
 }
-console.log(`[verify-assets] OK：${EXPECTED_IMAGES} 图 / ${sfxFiles.length} SFX / 8 BGM / 1 字体 / 38 Prefab / 引用 ${refCount} 个全部命中`);
+console.log(`[verify-assets] OK：${EXPECTED_IMAGES} 图 / ${sfxFiles.length} SFX / ${bgmFiles.length} BGM / 1 字体 / 38 Prefab / 引用 ${refCount} 个全部命中`);

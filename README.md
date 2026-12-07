@@ -41,10 +41,10 @@ assets/
 │   ├── service/                   # Asset / Audio / Storage / Haptic / Platform
 │   ├── fx/                        # 消除碎片池
 │   └── utils/                     # EventBus / Rng / CancelToken / Anim / Logger
-└── resources/
-    ├── art/bg/bg_main.jpg         # 750×1334 糖果背景（AI 生成）
-    ├── art/blocks/block_0..4.png  # 5 种方块（AI 生成 + 程序化抠图）
-    └── audio/sfx/*.wav            # 10 个短音效（程序化合成）
+├── resources/
+│   ├── art/bg/bg_main.jpg         # 750×1334 糖果背景（AI 生成）
+│   └── art/blocks/block_0..4.png  # 5 种方块（AI 生成 + 程序化抠图）
+└── bundles/                       # audio-sfx 存音效，audio-bgm、ch1..ch6 和 daily 存配乐
 tests/core.test.ts                 # 纯逻辑单测（Node 运行，不进引擎工程）
 docs/                              # 玩法规格与实现提示词
 ```
@@ -102,7 +102,7 @@ docs/                              # 玩法规格与实现提示词
 ## 5. 美术与音频
 
 - 背景与 5 个方块由图像生成模型产出，随后用 Python(PIL) 做了**边缘泛洪抠图**、尺寸归一（统一 90% 占位）和压缩：背景 750×1334 JPEG 43KB，方块 5×160² PNG 共约 125KB。
-- 音效由 Python 合成（正弦/噪声 + 指数包络），10 个 WAV 合计 136KB，无需外部素材版权。
+- 晴日游园的 10 首配乐和 58 个短音效由 Python 合成，总计约 2.15 MiB。无尽和每日残局各有专曲，九章按主题使用六套章节配乐。
 - 配色仍沿用原型的五色（草莓/蜜橙/青柠/汽水蓝/葡萄紫），并保留"颜色 + 形状"双通道，色盲可辨。
 
 ---
@@ -251,8 +251,9 @@ npm run gen:daily     # 365 题（beam search + 回放校验）
 npm run report:pieces # 固定种子抽样、三模式解锁手序与试玩样例 → docs/progressive-pieces-report.md
 npm run art:gen       # 100 张图（程序化，色板统一）
 npm run art:meta      # 9-slice / packable
-npm run audio:synth   # 58 个音效和 8 首 BGM，直接写入对应分包
-npm run audio:synth -- --sfx hard_drop chain_2 chain_3 shield   # 只生成新增的棋盘音效
+npm run audio:synth   # 晴日游园的 58 个音效和 10 首配乐，直接写入对应分包
+npm run audio:synth -- --sfx hard_drop chain_2 chain_3 shield   # 单独生成棋盘音效
+npm run audio:synth -- --bgm endless daily   # 单独生成无尽和每日残局配乐
 npm run typecheck
 npm run test          # 139 项（29 基线 + 82 玩法 + 28 内容）
 npm run verify:all
@@ -262,6 +263,7 @@ npm run shot:screens  # 5 关键屏 × 3 分辨率
 
 ### 文档
 
+- [配乐、音效与重新生成方法](scripts/audio/CUES.md)
 - 实施报告与缺口：`docs/implementation-report.md`
 - 180 关配置与正式种子逐关落块数、得分：`docs/level-plan.csv`、`docs/level-report.md`
 - 365 题报告：`docs/daily-report.md`

@@ -206,6 +206,10 @@ export class GameController extends Component {
         this._pauseRequested = false;
         const previous = this._config;
         this._config = config;
+        const target = (config.firstClearPractice ? this._firstClearTarget : undefined) ?? config;
+        const music = target.mode === 'level' ? CHAPTERS[(levelById(target.levelId ?? 1)?.chapter ?? 1) - 1].bgm
+            : target.mode === 'weekly' ? 'endless' : target.mode;
+        void audio.playBgm(music);
         if (previous && previous !== config && this._layout) {
             this._view.applyLayout?.(config.basicRules ? { ...this._layout, boardCenterX: 0 } : this._layout);
             if (this._view.bg) this._setBackground();
@@ -780,6 +784,7 @@ export class GameController extends Component {
     }
 
     private _showResult(dialog: DialogView, run: RunContext, bonusCoins: number, opts: DialogOptions): void {
+        void audio.playBgm('result', 550);
         let busy = false;
         const current = () => this._run === run && isValid(this, true);
         const leave = async (action: () => void) => {

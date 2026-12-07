@@ -160,10 +160,12 @@ export const SFX_PATHS = {
 
 export type SfxKey = keyof typeof SFX_PATHS;
 
-/** 8 首 BGM：章节曲在分包 ch*，首页/结算在 audio-bgm */
+/** 对局配乐随场景所在分包加载。 */
 export const BGM_PATHS = {
     home: { bundle: 'audio-bgm', path: 'home' },
     result: { bundle: 'audio-bgm', path: 'result' },
+    endless: { bundle: 'ch1', path: 'endless' },
+    daily: { bundle: 'daily', path: 'daily' },
     ch1: { bundle: 'ch1', path: 'ch1_musicbox' },
     ch2: { bundle: 'ch2', path: 'ch2_bells' },
     ch3: { bundle: 'ch3', path: 'ch3_waltz' },

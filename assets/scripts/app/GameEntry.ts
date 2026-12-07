@@ -351,6 +351,7 @@ export class GameEntry extends Component {
             onChapter: id => { this._lastChapter = id; },
         });
         if (view) this._placeAd('chapterMap', view);
+        void audio.playBgm('home');
     }
 
     private async _openDaily(): Promise<void> {
@@ -360,6 +361,7 @@ export class GameEntry extends Component {
         const view = await manager?.open<DailyPanelView>('dailyPanel');
         if (route !== this._route) return;
         if (view) this._placeAd('dailyPanel', view);
+        void audio.playBgm('home');
         view?.bind({
             onPlay: date => void this._startDaily(dayOfYearFromDate(dateFromKey(date) ?? new Date()), date),
             onHint: () => void manager?.toast('开始挑战后，点棋盘右侧的灯泡查看提示'),
@@ -445,7 +447,6 @@ export class GameEntry extends Component {
             ...this._runOptions(endlessConfig(Date.now())),
         });
         this._placeAd('endless', view);
-        audio.playBgm('ch1', 400);
     }
 
     private async _startLevel(id: number): Promise<void> {
@@ -468,7 +469,6 @@ export class GameEntry extends Component {
             ...this._runOptions(levelConfig(level)),
         });
         this._placeAd('level', view);
-        audio.playBgm(chapter.bgm, 400);
     }
 
     private async _startDaily(day: number, selectedDate?: string): Promise<void> {
@@ -500,7 +500,6 @@ export class GameEntry extends Component {
             ...this._runOptions({ ...dailyConfig(puzzle, date.getFullYear()), dailyDate: dateKey(date) }),
         });
         this._placeAd('daily', view);
-        audio.playBgm('home', 400);
     }
 
     private async _openWeekly(): Promise<void> {
