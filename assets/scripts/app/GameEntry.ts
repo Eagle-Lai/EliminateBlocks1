@@ -224,6 +224,7 @@ export class GameEntry extends Component {
 
     private _showApp(): void {
         this._hidden = false;
+        storage.flushPending();
         platform.syncLeaderboard();
         void platform.syncWeekly();
         this._refreshAdConfig();

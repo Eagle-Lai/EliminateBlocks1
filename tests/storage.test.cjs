@@ -11,7 +11,10 @@ const localStorage = {
         if (quotaExceeded) throw new Error('quota exceeded');
         disk.set(key, value);
     },
-    removeItem: key => disk.delete(key),
+    removeItem(key) {
+        if (quotaExceeded) throw new Error('storage unavailable');
+        disk.delete(key);
+    },
 };
 const load = Module._load;
 Module._load = function (name, ...args) {
@@ -31,6 +34,23 @@ assert.equal(storage.getNumber(StorageKey.Coins), 45);
 quotaExceeded = false;
 storage.set(StorageKey.Coins, 10);
 assert.equal(disk.get(StorageKey.Coins), '10');
+storage.set('obsolete', 'old');
+quotaExceeded = true;
+storage.set(StorageKey.EndlessBest, 240);
+storage.remove('obsolete');
+storage.set('latest', 'first');
+storage.set('latest', 'last');
+assert.equal(storage.getString('obsolete'), '');
+quotaExceeded = false;
+storage.set('unrelated', 'ok');
+assert.equal(disk.get(StorageKey.EndlessBest), '240');
+assert.equal(disk.get('latest'), 'last');
+assert.equal(disk.has('obsolete'), false);
+const restarted = new storage.constructor();
+assert.equal(restarted.endlessBest(), 240);
+assert.equal(restarted.getString('obsolete'), '');
+assert.equal(restarted.getString('latest'), 'last');
+disk.delete(StorageKey.EndlessBest);
 storage.setJson(StorageKey.LevelStars, { stars: { 2: 0, 3: 3 } });
 assert.deepEqual(storage.levelProgress(), { unlocked: 4, stars: { 2: 1, 3: 3 } });
 storage.setJson(StorageKey.LevelStars, { unlocked: 4 });

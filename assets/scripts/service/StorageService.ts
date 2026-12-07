@@ -48,13 +48,25 @@ class StorageServiceImpl {
         const raw = String(value);
         this._memory.set(key, raw);
         this._pending.add(key);
+        this.flushPending();
+    }
+
+    /** 保留失败的键；删除也排队，恢复后只提交该键的最新状态。 */
+    flushPending(): void {
+        if (!this._pending.size) return;
         const store = this._store;
         if (!store) return;
-        try {
-            store.setItem(key, raw);
-            this._pending.delete(key);
-        } catch (err) {
-            Logger.warn('Storage', '写入失败，已降级到内存', err);
+        // 先释放空间，再补写可能因配额不足而失败的记录。
+        const keys = Array.from(this._pending);
+        for (const key of keys.filter(k => !this._memory.has(k)).concat(keys.filter(k => this._memory.has(k)))) {
+            try {
+                const value = this._memory.get(key);
+                if (value === undefined) store.removeItem(key);
+                else store.setItem(key, value);
+                this._pending.delete(key);
+            } catch (err) {
+                Logger.warn('Storage', '存档待同步', key, err);
+            }
         }
     }
 
@@ -93,14 +105,7 @@ class StorageServiceImpl {
     remove(key: string): void {
         this._memory.delete(key);
         this._pending.add(key);
-        const store = this._store;
-        if (!store) return;
-        try {
-            store.removeItem(key);
-            this._pending.delete(key);
-        } catch {
-            /* 忽略 */
-        }
+        this.flushPending();
     }
 
     levelProgress(): { unlocked: number; stars: Record<number, number> } {
