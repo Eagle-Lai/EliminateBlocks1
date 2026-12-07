@@ -288,7 +288,7 @@ async function main() {
     assert.ok(assisted._score.score > scoreBeforeAssist);
 
     // Capsule clearance applies to the title and card row independently of the left controls.
-    assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 0, bottom: 0, capsuleBottom: 0 });
+    assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 0, bottom: 0, capsuleBottom: 0, windowScale: 1 });
     const windowInfo = { windowWidth: 375, windowHeight: 844, screenTop: 20, statusBarHeight: 44,
         safeArea: { top: 44, bottom: 830 } };
     globalThis.wx = {
@@ -297,7 +297,7 @@ async function main() {
     };
     try {
         const insets = platform.getSafeInsets(750, 1688);
-        assert.deepEqual(insets, { top: 48, bottom: 68, capsuleBottom: 144 });
+        assert.deepEqual(insets, { top: 48, bottom: 68, capsuleBottom: 144, windowScale: 0.5 });
         assert.equal(platform.getSafeInsets(750).top, insets.top);
         const titleOffset = insets.capsuleBottom - insets.top;
         const base = LayoutAdapter.compute(750, 1688, insets.top, insets.bottom);
@@ -305,15 +305,15 @@ async function main() {
         entry._layout = LayoutAdapter.compute(750, 1688, insets.top, insets.bottom, titleOffset);
         assert.equal(entry._layout.headerCenterY, base.headerCenterY);
         assert.equal(entry._layout.cardsCenterY, base.cardsCenterY - titleOffset);
-        assert.deepEqual(platform.getSafeInsets(750, 1334), { top: 0, bottom: 0, capsuleBottom: 0 });
+        assert.deepEqual(platform.getSafeInsets(750, 1334), { top: 0, bottom: 0, capsuleBottom: 0, windowScale: 0.5 });
 
         // Older base libraries can return an empty rectangle or throw from the capsule API.
         delete globalThis.wx.getWindowInfo;
         globalThis.wx.getSystemInfoSync = () => windowInfo;
         globalThis.wx.getMenuButtonBoundingClientRect = () => ({ top: 0, bottom: 0 });
-        assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 48, bottom: 68, capsuleBottom: 160 });
+        assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 48, bottom: 68, capsuleBottom: 160, windowScale: 0.5 });
         globalThis.wx.getMenuButtonBoundingClientRect = () => { throw new Error('unsupported'); };
-        assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 48, bottom: 68, capsuleBottom: 160 });
+        assert.deepEqual(platform.getSafeInsets(750, 1688), { top: 48, bottom: 68, capsuleBottom: 160, windowScale: 0.5 });
     } finally {
         delete globalThis.wx;
     }

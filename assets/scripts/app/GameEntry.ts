@@ -70,7 +70,8 @@ export class GameEntry extends Component {
     private _route = 0;
     private _adScreen: NativePage | null = null;
     private _adView: UIView | null = null;
-    private _gameAdReserve = 0;
+    private _hasGameAdSlot = false;
+    private _windowScale = 1;
     private _lastChapter = 1;
     private _hidden = false;
     private _stopRankNetwork?: () => void;
@@ -292,20 +293,21 @@ export class GameEntry extends Component {
             return { left: x - w * ui.anchorX, right: x + w * (1 - ui.anchorX),
                 top: y - h * (1 - ui.anchorY), bottom: y + h * ui.anchorY };
         };
-        if (screen === 'endless' || screen === 'level' || screen === 'daily') {
-            const game = view as GameScreenView;
-            const drop = game.pad?.dropBtn?.node;
-            const board = game.board?.frame?.node ?? game.boardHost;
+        const popup = UIManager.instance?.activePopup;
+        if (popup) {
+            if (!(popup instanceof DialogView) || !popup.isResult || !popup.card) return null;
+            // Reserve the fully expanded card while its entrance animation is playing.
+            const card = popup.card;
+            const height = card.getComponent(UITransform)!.height * popup.node.worldScale.y * scale;
+            const cardBottom = window.height / 2 - (card.worldPosition.y - center.y) * scale + height / 2;
+            return bottom >= cardBottom + gap ? { left, top: bottom } : null;
+        }
+        if (view instanceof GameScreenView) {
+            const drop = view.pad?.dropBtn?.node;
+            const board = view.board?.frame?.node ?? view.boardHost;
             if (!drop || !board) return null;
             const btn = bounds(drop);
             const field = bounds(board);
-            const sideLeft = Math.max(safe.left, (window.width - layout.width * scale) / 2) + gap;
-            const sideRight = Math.min(safe.right, btn.left - gap);
-            const top = Math.max(field.bottom + gap, safe.top);
-            if (size.width <= sideRight - sideLeft && size.height <= safe.bottom - top) {
-                return { left: (sideLeft + sideRight - size.width) / 2,
-                    top: Math.max(top, Math.min(bottom, (btn.top + btn.bottom - size.height) / 2)) };
-            }
             if (bottom >= Math.max(field.bottom, btn.bottom) + gap) return { left, top: bottom };
             metric('native_ad_layout', { screen, result: 'creative_does_not_fit', width: size.width, height: size.height });
             return null;
@@ -313,21 +315,18 @@ export class GameEntry extends Component {
         let control: Node | undefined;
         if (screen === 'home') {
             control = (view as HomeView).hintLabel?.node;
-            control?.setPosition(0, -448, 0);
         } else if (screen === 'chapterMap') {
             const map = view as ChapterMapView;
-            const back = map.backBtn?.node;
-            back?.setPosition(back.position.x, 578, 0);
-            control = map.levelGrid;
+            control = map.backBtn?.node;
         } else {
-            control = (view as DailyPanelView).backBtn?.node;
+            control = (view as DailyPanelView).hintBtn?.node;
         }
         if (!control) return null;
         const mid = window.height / 2;
         const depth = (bounds(control).bottom - mid) / view.node.scale.y;
         if (!(depth > 0)) return null;
         const fit = Math.min(1, (bottom - gap - mid) / depth);
-        if (fit <= 0) return null;
+        if (fit < 0.78) { view.node.setScale(1, 1, 1); return null; }
         if (view.node.scale.y !== fit) view.node.setScale(fit, fit, 1);
         return { left, top: bottom };
     }
@@ -338,8 +337,9 @@ export class GameEntry extends Component {
 
     private _gameLayout(): LayoutInfo {
         const base = this._layout!;
-        return this._gameAdReserve ? LayoutAdapter.compute(base.width, base.height, base.safeTop,
-            base.safeBottom + this._gameAdReserve, base.titleOffset) : base;
+        if (!this._hasGameAdSlot) return base;
+        const reserve = Math.ceil(WECHAT_ADS.gameNativeHeight / this._windowScale);
+        return LayoutAdapter.compute(base.width, base.height, base.safeTop, base.safeBottom + reserve, base.titleOffset);
     }
 
     private async _openHome(): Promise<boolean> {
@@ -559,14 +559,12 @@ export class GameEntry extends Component {
         if (!(await this._loadBundleSafe('ch1', route)) || route !== this._route) return;
         const view = await this._openGameScreen(route);
         if (!view || route !== this._route || !this._layout) return;
-        this._adView?.releaseNativeAd();
-        this._adView = null;
-        this._adScreen = null;
-        this._gameAdReserve = 0;
-        view.node.getComponent(GameController)?.boot({
-            view, layout: this._layout, frames: this._frames, config: weeklyConfig(), best: weeklyBest().best,
+        const controller = view.node.getComponent(GameController);
+        if (!controller) return;
+        controller.boot({
+            view, layout: this._reserveGameAd(), frames: this._frames, config: weeklyConfig(), best: weeklyBest().best,
         });
-        audio.playBgm('ch1', 400);
+        this._placeAd('weekly', view);
     }
 
     private _runOptions(target: RunConfig): { config: RunConfig; best: number; firstClearTarget?: RunConfig } {
@@ -583,7 +581,7 @@ export class GameEntry extends Component {
     }
 
     private _reserveGameAd(): LayoutInfo {
-        this._gameAdReserve = platform.ads.canPlaceGameNative ? WECHAT_ADS.gameNativeReserve : 0;
+        this._hasGameAdSlot = platform.ads.canPlaceGameNative;
         return this._gameLayout();
     }
 
@@ -602,7 +600,8 @@ export class GameEntry extends Component {
         const previous = this._layout;
         const resolutionChanged = portrait !== this._portraitCanvas || previous?.height !== height;
         const layoutChanged = resolutionChanged || previous?.safeTop !== insets.top ||
-            previous?.safeBottom !== insets.bottom || previous?.titleOffset !== titleOffset;
+            previous?.safeBottom !== insets.bottom || previous?.titleOffset !== titleOffset || insets.windowScale !== this._windowScale;
+        this._windowScale = insets.windowScale;
         this._portraitCanvas = portrait;
         if (layoutChanged) this._layout = LayoutAdapter.compute(width, height, insets.top, insets.bottom, titleOffset);
         if (resolutionChanged) view.setDesignResolutionSize(width, height, portrait ? GameEntry._portraitPolicy() : GameEntry._fillPolicy());

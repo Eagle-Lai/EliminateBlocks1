@@ -14,12 +14,13 @@ const videoId = 'adunit-355a38c00bc73d58';
 
 export const WECHAT_ADS = {
     enabled: true,
-    gameNativeReserve: 128,
+    // Height in WeChat window pixels. The 300-wide native template measures 104.4 high.
+    gameNativeHeight: 112,
     home: { enabled: true, adUnitId: nativeId },
     chapterMap: { enabled: true, adUnitId: nativeId },
     interstitial: { enabled: true, adUnitId: 'adunit-a522681def3db571', rounds: 3, cooldownMs: 180_000 },
     revive: { enabled: true, adUnitId: videoId, maxPerRun: 1 },
     bonus: { enabled: true, adUnitId: videoId, multiplier: 1, dailyClearCoins: 10, failureCoins: 5 },
 };
-export type NativePage = 'home' | 'chapterMap' | 'dailyPanel' | 'endless' | 'level' | 'daily';
+export type NativePage = 'home' | 'chapterMap' | 'dailyPanel' | 'endless' | 'level' | 'daily' | 'weekly';
 export type RewardPlacement = 'revive' | 'bonus';

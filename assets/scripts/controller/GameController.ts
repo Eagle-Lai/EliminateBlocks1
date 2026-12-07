@@ -214,10 +214,10 @@ export class GameController extends Component {
             this._view.applyLayout?.(config.basicRules ? { ...this._layout, boardCenterX: 0 } : this._layout);
             if (this._view.bg) this._setBackground();
         }
-        if (!config.firstClearPractice && config.mode !== 'weekly') {
+        if (!config.firstClearPractice) {
             platform.ads.prepare('interstitial');
             if (config.mode === 'endless') platform.ads.prepare('revive');
-            else platform.ads.prepare('bonus');
+            else if (config.mode === 'level' || config.mode === 'daily') platform.ads.prepare('bonus');
         }
         this._locking = false;
         const boot = RunBootstrapper.create(config);
@@ -796,7 +796,9 @@ export class GameController extends Component {
             if (busy || !current()) return;
             busy = true;
             dialog.setActionsEnabled(false);
-            if (run.config.mode !== 'weekly') await platform.ads.leaveResult(run.rewardAdShown);
+            try {
+                await platform.ads.leaveResult(run.rewardAdShown);
+            } catch (err) { Logger.warn('GameController', '插屏暂不可用', err); }
             metric('result_action', { run: run.runId, mode: run.config.mode, label: opts.buttons.find(button => button.onClick === action)?.text ?? '' });
             if (!current()) return;
             try { await action(); }
@@ -990,7 +992,7 @@ export class GameController extends Component {
 
     private _finishFailure(run: RunContext, reason: string): void {
         if (this._run !== run || run.cancelled) return;
-        if (run.config.mode !== 'weekly') platform.ads.finishRound();
+        platform.ads.finishRound();
         run.cancel();
         this._piece = null;
         this._view.piece?.setVisible(false);

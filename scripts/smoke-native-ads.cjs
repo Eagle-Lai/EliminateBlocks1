@@ -6,6 +6,7 @@ const puppeteer = require('puppeteer-core');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const url = process.argv[2] || 'http://127.0.0.1:8176/';
 const out = process.env.SHOT_OUT;
+const dailySolution = require('./gen-content/daily-solutions.json')['332'].moves;
 const ids = JSON.parse(fs.readFileSync('docs/wechat-ad-config.json')).adUnits;
 
 function mockWechat(delay) {
@@ -19,6 +20,10 @@ function mockWechat(delay) {
         let close;
         return { load: async () => {}, onLoad() {}, onClose(cb) { close = cb; }, onError() {},
             offLoad() {}, offError() {}, offClose() {}, destroy() {}, show() {
+                if (!rewarded && window.allowInterstitial) {
+                    window.closeInterstitial = () => { window.closeInterstitial = null; close(); };
+                    return Promise.resolve();
+                }
                 if (!rewarded || !window.allowReward) return Promise.reject(Error('no fill'));
                 window.closeReward = isEnded => { window.closeReward = null; close({ isEnded }); };
                 return Promise.resolve();
@@ -51,7 +56,13 @@ function mockWechat(delay) {
             const resizeCreative = window.resizeCreative = (width,height) => {
                 el.style.width = width + 'px'; el.style.height = height + 'px'; resized({width,height});
             };
-            const deliver = () => { resizeCreative(182,48); loaded(); };
+            const deliver = () => {
+                loaded();
+                const gameplay = ['endless', 'level', 'daily', 'weekly'].includes(window.entry?._adScreen);
+                // The WeChat simulator reports its native dimensions after onLoad.
+                if (gameplay) resizeCreative(300,104.4);
+                else resizeCreative(182,48);
+            };
             window.deliveries.push(deliver);
             if (!delay) setTimeout(deliver, 25);
             return ad;
@@ -130,9 +141,11 @@ async function session(browser, delayed) {
         for (const [button,popup] of [['settingsBtn','settings'], ['leaderboardBtn','leaderboard']]) {
             await tap("ui.get('home')." + button + ".node");
             await page.waitForFunction(k => ui.get(k)?.backBtn?.onClick, {}, popup);
+            await page.waitForFunction(() => document.querySelector('#mock-custom-ad')?.style.display === 'none');
             await wait(300);
             await tap("ui.get('" + popup + "').backBtn.node");
             await page.waitForFunction(k => !ui.get(k), {}, popup);
+            await visibleAd();
         }
         await tap("ui.get('home').levelsBtn.node");
         await screen('chapterMap');
@@ -156,16 +169,16 @@ async function session(browser, delayed) {
         const board = bounds(gameCtrl()._view.board.frame.node);
         const r = document.querySelector('#mock-custom-ad').getBoundingClientRect();
         return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,boardBottom:board.y+board.h/2,
-            dropLeft:btn.x-btn.w/2,dropBottom:btn.y+btn.h/2,centerDelta:Math.abs((r.top+r.bottom)/2-btn.y),
-            boardX:board.x,boardY:board.y};
+            dropTop:btn.y-btn.h/2,dropBottom:btn.y+btn.h/2,dropX:btn.x,dropWidth:btn.w,dropHeight:btn.h,
+            centerDelta:Math.abs((r.left+r.right)/2-btn.x),boardX:board.x,boardY:board.y};
     });
     const checkGameAd = pos => {
-        assert.ok(pos.top >= pos.boardBottom, JSON.stringify(pos));
-        if (pos.right < pos.dropLeft) assert.ok(pos.centerDelta < 5, JSON.stringify(pos));
-        else assert.ok(pos.top > pos.dropBottom, JSON.stringify(pos));
+        assert.ok(Math.abs(pos.dropX - pos.boardX) < 1 && pos.centerDelta < 1, JSON.stringify(pos));
+        assert.ok(pos.dropTop > pos.boardBottom && pos.top > pos.dropBottom, JSON.stringify(pos));
     };
     const pos = await gameAdPosition();
     checkGameAd(pos);
+    assert.ok(Math.abs(pos.bottom - pos.top - 104.4) < 0.1 && pos.dropWidth >= 190 && pos.dropHeight >= 66);
     await shot('endless');
     const pose = () => page.evaluate(() => { const g=gameCtrl(); return [g._piece.x,g._piece.y,g._piece.rotation]; });
     const initial = await pose();
@@ -188,6 +201,18 @@ async function session(browser, delayed) {
     await wait(300);
     await tap("ui.get('dialog').primaryBtn.node");
     await state('playing');
+    if (!delayed) {
+        await page.evaluate(() => { window.allowReward = true; gameCtrl()._fail('堆到顶了', true); });
+        await page.waitForFunction(() => ui.get('dialog')?.primaryBtn.label?.string === '看视频复活');
+        await page.waitForFunction(() => document.querySelector('#mock-custom-ad')?.style.display === 'none');
+        await wait(350);
+        await tap("ui.get('dialog').primaryBtn.node");
+        await page.waitForFunction(() => !!window.closeReward);
+        await page.evaluate(() => closeReward(true));
+        await state('playing');
+        assert.equal(await page.evaluate(() => gameCtrl()._run.adRevives), 1);
+        await visibleAd();
+    }
     await page.evaluate(() => { entry._hideApp(); entry._showApp(); gameCtrl()._fail('堆到顶了'); });
     await page.waitForFunction(() => ui.get('dialog')?.secondaryBtn.onClick);
     await wait(350);
@@ -200,6 +225,53 @@ async function session(browser, delayed) {
     }
     await tap("ui.get('dialog').secondaryBtn.node");
     await screen('home');
+    await deliverCurrent();
+    await tap("ui.get('home').weeklyBtn.node");
+    await page.waitForFunction(() => ui.get('dialog')?.tagLabel.string === '周挑战' &&
+        document.querySelector('#mock-custom-ad')?.style.display === 'none');
+    await wait(300);
+    await tap("ui.get('dialog').primaryBtn.node");
+    await screen('weekly');
+    await state('playing');
+    await deliverCurrent();
+    assert.equal(await page.evaluate(() => calls.create.at(-1)), ids.home);
+    checkGameAd(await gameAdPosition());
+    await shot('weekly');
+    await tap("gameCtrl()._view.hud.pauseBtn.node");
+    await page.waitForFunction(() => ui.get('dialog')?.primaryBtn.onClick &&
+        document.querySelector('#mock-custom-ad')?.style.display === 'none');
+    await wait(300);
+    await tap("ui.get('dialog').primaryBtn.node");
+    await state('playing');
+    await visibleAd();
+    // The delayed session has finished one endless round. Its second weekly result qualifies.
+    await page.evaluate(enabled => { window.allowInterstitial = enabled; }, delayed);
+    for (let round = 0; round < (delayed ? 2 : 1); round++) {
+        await page.evaluate(() => gameCtrl()._fail('挑战完成'));
+        await page.waitForFunction(() => ui.get('dialog')?.isResult && ui.get('dialog').tagLabel.string === '周挑战');
+        await visibleAd();
+        await wait(350);
+        const resultFits = await page.evaluate(() => {
+            const card = bounds(ui.get('dialog').card);
+            return document.querySelector('#mock-custom-ad').getBoundingClientRect().top >= card.y + card.h / 2;
+        });
+        assert.ok(resultFits, '周挑战原生广告应在结算卡下方');
+        if (delayed && round === 0) {
+            await tap("ui.get('dialog').primaryBtn.node");
+            await state('playing');
+            await visibleAd();
+            checkGameAd(await gameAdPosition());
+        } else {
+            await tap("ui.get('dialog').secondaryBtn.node");
+            if (delayed) {
+                await page.waitForFunction(() => !!window.closeInterstitial &&
+                    document.querySelector('#mock-custom-ad')?.style.display === 'none');
+                await page.evaluate(() => closeInterstitial());
+            }
+        }
+    }
+    await screen('home');
+    await page.evaluate(() => { window.allowInterstitial = false; });
     await page.evaluate(async () => {
         for (let i=0;i<4;i++) await Promise.all([entry._openChapter(1),entry._openHome()]);
         await entry._startEndless();
@@ -209,6 +281,22 @@ async function session(browser, delayed) {
     const geometry = () => page.evaluate(() => [
         bounds(gameCtrl()._view.pad.dropBtn.node), bounds(gameCtrl()._view.board.frame.node)
     ]);
+    if (!delayed) {
+        await viewport(320,568);
+        await page.evaluate(() => notifyWindowResize());
+        const placementResized = () => page.waitForFunction(() => {
+            const ad = document.querySelector('#mock-custom-ad').getBoundingClientRect();
+            return Math.abs(ad.bottom - wx.getWindowInfo().safeArea.bottom) < 1;
+        });
+        await placementResized();
+        await visibleAd();
+        checkGameAd(await gameAdPosition());
+        await shot('endless-320');
+        await viewport(375,667);
+        await page.evaluate(() => notifyWindowResize());
+        await placementResized();
+        await visibleAd();
+    }
     const original = await geometry();
     await page.evaluate(() => resizeCreative(320,48));
     await visibleAd();
@@ -225,22 +313,60 @@ async function session(browser, delayed) {
     await page.evaluate(() => entry._startLevel(1));
     await screen('level');
     await deliverCurrent();
-    for (const mode of ['level', 'daily']) {
-        if (mode === 'daily') {
+    for (const mode of ['level', 'daily', 'dailyWin']) {
+        if (mode !== 'level') {
             await page.evaluate(() => entry._openDaily());
             await screen('dailyPanel');
             await deliverCurrent();
-            await page.evaluate(() => entry._startDaily(2));
+            await page.evaluate(id => entry._startDaily(id), mode === 'dailyWin' ? 332 : 2);
             await screen('daily');
             await deliverCurrent();
         }
-        const coins = await page.evaluate(() => {
-            window.allowReward = true;
-            gameCtrl()._fail('步数用尽');
-            return entry._coins();
-        });
+        const coins = await page.evaluate(() => { window.allowReward = true; return entry._coins(); });
+        if (mode === 'dailyWin') {
+            for (const move of dailySolution) {
+                await state('playing');
+                await page.evaluate(([rotation, column]) => {
+                    const game = gameCtrl();
+                    for (let i = 0; i < rotation; i++) game.rotate();
+                    while (game._piece.x !== column) {
+                        if (!game.tryMove(Math.sign(column - game._piece.x), 0)) throw Error('每日题参考解横移失败');
+                    }
+                    game.hardDrop();
+                }, move);
+            }
+            await state('over');
+            assert.ok(await page.evaluate(() => gameCtrl()._run.goal.done));
+        } else {
+            await page.evaluate(() => gameCtrl()._fail('步数用尽'));
+        }
         await page.waitForFunction(() => ui.get('dialog')?.rewardBtn.node.active);
         await wait(350);
+        await visibleAd();
+        const layout = await page.evaluate(() => {
+            const d = ui.get('dialog'), card = bounds(d.card), reward = bounds(d.rewardBtn.node);
+            const native = document.querySelector('#mock-custom-ad').getBoundingClientRect();
+            return { inside: reward.y + reward.h / 2 < card.y + card.h / 2,
+                below: native.top >= card.y + card.h / 2, gold: d.backdrops[0].active,
+                text: d.rewardBtn.label.string };
+        });
+        const bonus = mode === 'dailyWin' ? 10 : 5;
+        assert.ok(layout.inside && layout.below, JSON.stringify(layout));
+        assert.equal(layout.gold, mode === 'dailyWin');
+        assert.equal(layout.text, '看视频领 ' + bonus + ' 金币');
+        if (out && !delayed) await page.waitForFunction(() => !ui.get('toast'));
+        await shot(mode + '-result-ad');
+        if (!delayed && mode === 'level') {
+            await page.evaluate(() => { window.allowReward = false; });
+            await tap("ui.get('dialog').rewardBtn.node");
+            await wait(300);
+            assert.equal(await page.evaluate(() => entry._coins()), coins);
+            assert.ok(await page.evaluate(() => ui.get('dialog').rewardBtn.interactable && !window.closeReward));
+            // The next request prepares a replacement after a failed SDK show.
+            await page.evaluate(() => { window.allowReward = true; });
+            await tap("ui.get('dialog').rewardBtn.node");
+            await wait(300);
+        }
         await tap("ui.get('dialog').rewardBtn.node");
         await page.waitForFunction(() => !!window.closeReward &&
             document.querySelector('#mock-custom-ad')?.style.display === 'none');
@@ -254,17 +380,56 @@ async function session(browser, delayed) {
         await tap("ui.get('dialog').rewardBtn.node");
         await page.waitForFunction(() => !!window.closeReward);
         await page.evaluate(() => closeReward(true));
-        await page.waitForFunction(target => entry._coins() === target, {}, coins + 5);
+        await page.waitForFunction(target => entry._coins() === target, {}, coins + bonus);
         assert.ok(await page.evaluate(() => !ui.get('dialog').rewardBtn.interactable));
         await tap("ui.get('dialog').rewardBtn.node");
         assert.equal(await page.evaluate(() => window.closeReward), null);
+    }
+    if (!delayed) {
+        await page.evaluate(() => entry._startEndless());
+        await state('playing');
+        await visibleAd();
+        const purse = await page.evaluate(() => {
+            const run = gameCtrl()._run;
+            if (run.config.talents) throw Error('正式无尽模式应禁用天赋');
+            // Only this isolated run exercises the optional talent screen.
+            run.config = { ...run.config, talents: true };
+            return entry._coins();
+        });
+        for (const [groups, skip] of [[6, false], [12, true]]) {
+            await page.evaluate(groups => {
+                const g = gameCtrl(); g._run.groupCount = groups;
+                void g._maybeTalent(g._run);
+            }, groups);
+            await page.waitForFunction(() => ui.get('talentPicker')?._cards?.length === 3);
+            await page.waitForFunction(() => document.querySelector('#mock-custom-ad')?.style.display === 'none');
+            await wait(500);
+            await tap(skip ? "ui.get('talentPicker').skipBtn.node" : "ui.get('talentPicker')._cards[0].button.node");
+            await state('playing');
+            await visibleAd();
+            assert.equal(await page.evaluate(() => gameCtrl()._run.talents.owned.length), 1);
+            assert.equal(await page.evaluate(() => entry._coins()), purse + (skip ? 15 : 0));
+        }
+        await page.evaluate(() => {
+            window.allowInterstitial = true;
+            gameCtrl()._fail('堆到顶了');
+        });
+        await page.waitForFunction(() => ui.get('dialog')?.isResult);
+        await wait(350);
+        await tap("ui.get('dialog').secondaryBtn.node");
+        await page.waitForFunction(() => !!window.closeInterstitial);
+        assert.ok(await page.evaluate(() => ui.get('dialog')?.isResult &&
+            document.querySelector('#mock-custom-ad')?.style.display === 'none'));
+        await page.evaluate(() => closeInterstitial());
+        await screen('home');
+        await visibleAd();
     }
     const trace = await page.evaluate(() => calls);
     assert.ok(trace.create.length >= 6);
     assert.equal(trace.create.length, trace.destroy + 1);
     assert.equal(trace.create[0], ids.home);
     if (!delayed) assert.equal(trace.create[1], ids.chapterMap);
-    assert.equal(trace.rewarded.at(-1),ids.bonus);
+    assert.ok(trace.rewarded.includes(ids.bonus));
     assert.equal(trace.load, 0);
     assert.equal(trace.listeners.length, trace.create.length * 3);
     assert.ok(trace.rewarded.includes(ids.revive) && trace.rewarded.includes(ids.bonus) && trace.interstitial.includes(ids.interstitial));

@@ -17,6 +17,7 @@ import { sys } from 'cc';
 import { Logger } from '../utils/Logger';
 
 interface SafeInsets {
+    windowScale: number;
     top: number;
     bottom: number;
     /** 顶部到微信胶囊下方留白的距离，设计单位。 */
@@ -68,7 +69,7 @@ class PlatformAdapterImpl {
         const wx = this._wx;
         try {
             const info = wx?.getWindowInfo?.() ?? wx?.getSystemInfoSync?.();
-            if (!info) return { top: 0, bottom: 0, capsuleBottom: 0 };
+            if (!info) return { top: 0, bottom: 0, capsuleBottom: 0, windowScale: 1 };
             const w = info.windowWidth || info.screenWidth || designWidth;
             const h = info.windowHeight || info.screenHeight;
             const scale = designHeight && h ? Math.min(w / designWidth, h / designHeight) : w / designWidth;
@@ -79,13 +80,14 @@ class PlatformAdapterImpl {
             const bottom = info.safeArea && h ? h + origin - info.safeArea.bottom : 0;
             const capsule = designHeight ? this._getCapsuleBottom(info.statusBarHeight ?? safeTop) : 0;
             return {
+                windowScale: scale,
                 top: Math.max(0, top - margin) / scale,
                 bottom: Math.max(0, bottom - margin) / scale,
                 capsuleBottom: Math.max(0, capsule - origin - margin) / scale,
             };
         } catch (err) {
             Logger.warn('Platform', '读取安全区失败', err);
-            return { top: 0, bottom: 0, capsuleBottom: 0 };
+            return { top: 0, bottom: 0, capsuleBottom: 0, windowScale: 1 };
         }
     }
 
