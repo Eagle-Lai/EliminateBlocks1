@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .page-title { position: absolute; left: 0; right: 0; top: 56px; text-align: center; font-size: 40px; font-weight: 900;
+    letter-spacing: 8px; color: #3B2450; text-shadow: 0 4px 0 rgba(255,255,255,.9); }
+
+  .month { position: absolute; left: 50%; transform: translateX(-50%); top: 132px; display: flex; align-items: center; gap: 28px; }
+  .month .mv { width: 64px; height: 64px; border-radius: 50%; background: rgba(255,253,248,.95);
+    border: 3px solid #fff; box-shadow: 0 5px 0 #E8CFB4, 0 12px 20px -10px rgba(150,90,60,.4);
+    display: flex; align-items: center; justify-content: center; color: var(--ink); }
+  .month .lb { font-size: 34px; font-weight: 900; letter-spacing: 4px; color: #3B2450; }
+
+  .cal { position: absolute; left: 34px; right: 34px; top: 208px; padding: 22px 24px 24px; }
+  .wk { display: grid; grid-template-columns: repeat(7, 82px); gap: 10px; margin-bottom: 14px; }
+  .wk span { text-align: center; font-size: 19px; font-weight: 800; color: #C0A78F; letter-spacing: 1px; }
+  .days { display: grid; grid-template-columns: repeat(7, 82px); gap: 10px; }
+  .dc { position: relative; width: 82px; height: 82px; border-radius: 24px; background: #FFF6E8;
+    display: flex; align-items: center; justify-content: center; font-size: 27px; font-weight: 900; color: #A8917A;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.9); }
+  .dc.done { background: linear-gradient(180deg, #5BE6C4, #0FB69A); color: #fff;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.55), 0 6px 12px -5px rgba(15,182,154,.55); }
+  .dc.done::after { content: ''; position: absolute; right: 9px; bottom: 9px; width: 13px; height: 7px;
+    border-left: 3px solid #fff; border-bottom: 3px solid #fff; transform: rotate(-45deg); opacity: .95; }
+  .dc.today { background: linear-gradient(180deg, #FFA273, #FF5F42); color: #fff;
+    box-shadow: 0 0 0 5px rgba(255,95,66,.18), 0 12px 20px -6px rgba(255,95,66,.55), inset 0 3px 0 rgba(255,255,255,.4); }
+  .dc.today::after { content: ''; position: absolute; left: 50%; bottom: 11px; transform: translateX(-50%);
+    width: 20px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.85); }
+  .dc.blank { background: transparent; }
+
+  .goal { position: absolute; left: 34px; right: 34px; top: 764px; height: 172px; padding: 22px 28px; display: flex; align-items: center; }
+  .goal .lf { flex: 1; }
+  .goal .k { font-size: 21px; font-weight: 800; color: #B79E8B; letter-spacing: 2px; }
+  .goal .v { font-size: 46px; font-weight: 900; color: var(--coral-2); letter-spacing: 2px; margin-top: 2px;
+    text-shadow: 0 3px 0 rgba(255,255,255,.9); }
+  .goal .m { font-size: 21px; font-weight: 700; color: var(--ink-3); margin-top: 6px; letter-spacing: 1px; }
+  .goal .rt { width: 132px; height: 132px; border-radius: 34px; flex: 0 0 auto;
+    background: linear-gradient(160deg, #FFF2E6, #FFDDC6); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; box-shadow: inset 0 3px 0 rgba(255,255,255,.95), 0 6px 14px -8px rgba(180,70,42,.4); }
+  .goal .rt b { font-size: 40px; font-weight: 900; color: #B4462A; line-height: 1; }
+  .goal .rt i { font-style: normal; font-size: 17px; font-weight: 800; color: #C0765A; margin-top: 3px; letter-spacing: 1px; }
+
+  .acts { position: absolute; left: 52px; right: 52px; top: 972px; }
+  .acts .btn + .btn { margin-top: 26px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div><div class="vig"></div></div>
+
+  <div class="topbar">
+    <div class="left">
+      <div class="icon-btn white sm">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </div>
+    </div>
+    <div class="right">
+      <div class="icon-btn white sm">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-3.5 10.9c.5.4.8 1 .8 1.6v.5h5.4v-.5c0-.6.3-1.2.8-1.6A6 6 0 0 0 12 3z"/><path d="M9.5 19h5M10.5 21.5h3"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-title">每 日 残 局</div>
+
+  <div class="month">
+    <div class="mv"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+    <div class="lb">12 月</div>
+    <div class="mv"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
+  </div>
+
+  <div class="cal card">
+    <div class="wk"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div class="days">
+      <div class="dc blank"></div>
+      <div class="dc done">1</div><div class="dc done">2</div><div class="dc done">3</div>
+      <div class="dc done">4</div><div class="dc done">5</div><div class="dc done">6</div>
+
+      <div class="dc today">7</div>
+      <div class="dc">8</div><div class="dc">9</div><div class="dc">10</div><div class="dc">11</div>
+      <div class="dc">12</div><div class="dc">13</div>
+
+      <div class="dc">14</div><div class="dc">15</div><div class="dc">16</div><div class="dc">17</div>
+      <div class="dc">18</div><div class="dc">19</div><div class="dc">20</div>
+
+      <div class="dc">21</div><div class="dc">22</div><div class="dc">23</div><div class="dc">24</div>
+      <div class="dc">25</div><div class="dc">26</div><div class="dc">27</div>
+
+      <div class="dc">28</div><div class="dc">29</div><div class="dc">30</div><div class="dc">31</div>
+    </div>
+  </div>
+
+  <div class="goal card">
+    <div class="lf">
+      <div class="k">今 日 目 标</div>
+      <div class="v">消除 51 格</div>
+      <div class="m">12 月 7 日 · 简单 · 限 10 步</div>
+    </div>
+    <div class="rt">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="#FF7A4A" style="margin-bottom:4px"><path d="M12 2c.6 3.2-1.4 4.6-2.7 6.2C7.8 10 6.5 11.7 6.5 14a5.5 5.5 0 0 0 11 0c0-2.4-1.2-4-2.3-5.4-.6 1-1.3 1.6-2.2 1.9.5-2.9-.3-6-1-8.5z"/></svg>
+      <b>0</b><i>连续天数</i>
+    </div>
+  </div>
+
+  <div class="acts">
+    <div class="btn coral lg"><span>开 始 挑 战</span></div>
+    <div class="btn white"><span>提示 · 30 金币</span></div>
+  </div>
+</div>
+</body>
+</html>

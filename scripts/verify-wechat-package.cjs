@@ -5,7 +5,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, '../build/wechatgame'));
-const expected = ['resources', 'audio-bgm', 'audio-sfx', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6', 'daily'];
+const expected = ['resources', 'candy-ui', 'audio-bgm', 'audio-sfx', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6', 'daily'];
 const mib = 1024 * 1024;
 const format = bytes => (bytes / mib).toFixed(3) + ' MiB';
 const errors = [];

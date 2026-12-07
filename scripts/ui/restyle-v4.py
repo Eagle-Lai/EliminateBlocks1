@@ -11,7 +11,7 @@ Prefab 换皮 v4「极光糖晶」：只改表现（颜色/描边/贴图/尺寸/
   3. 用汉字充当图标的按钮（设/重/‖/旋/←/→/爆/撤/灯）换成图标子节点，并绑定 UIButton.iconSprite/iconNode。
   4. 列表格子（关卡格/日历格/天赋卡）的按钮皮从 secondary 改为 tile（玻璃卡）。
   5. 首页补游戏名标题（Label），弹窗内容按新边框重排。
-可重复执行（幂等）。运行：python scripts/ui/restyle-v4.py
+默认重新导出当前糖果游园设计图层。历史 v4 换皮需显式传入 --legacy-v4。
 """
 import copy
 import glob
@@ -1971,4 +1971,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    import subprocess
+
+    parser = argparse.ArgumentParser(description="重新导出游戏 UI 设计图层")
+    parser.add_argument("--legacy-v4", action="store_true", help="对旧工程应用 v4 Prefab 配色")
+    if parser.parse_args().legacy_v4:
+        main()
+    else:
+        subprocess.run(["node", os.path.join(ROOT, "scripts", "ui", "export-candy-art.cjs")], cwd=ROOT, check=True)

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .scene { position: absolute; inset: 0; }
+  .scene .dim { position: absolute; inset: 0;
+    backdrop-filter: blur(6px) saturate(1.4) brightness(1.02);
+    background:
+      radial-gradient(70% 46% at 50% 34%, rgba(216,178,246,.32) 0%, rgba(126,74,144,.30) 46%, rgba(70,38,88,.54) 100%),
+      radial-gradient(96% 34% at 50% 102%, rgba(255,170,124,.44) 0%, rgba(255,170,124,0) 74%); }
+
+  .panel { position: absolute; left: 50%; transform: translateX(-50%); top: 262px; width: 626px; border-radius: 46px;
+    background: linear-gradient(180deg, #FFFDF8 0%, #FFF6E8 62%, #FFEEDC 100%);
+    box-shadow: 0 0 0 5px #EBD3D9, 0 0 0 11px rgba(255,255,255,.95), 0 40px 80px -20px rgba(40,15,40,.65), inset 0 4px 0 #fff;
+    padding: 46px 46px 40px; text-align: center; }
+
+  .ribbon { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 26px;
+    background: linear-gradient(180deg, #B7A3C4, #7E6493); color: #fff; font-size: 21px; font-weight: 900;
+    letter-spacing: 5px; box-shadow: 0 6px 0 #5C4470, 0 12px 20px -8px rgba(92,68,112,.6); }
+
+  .title { font-size: 50px; font-weight: 900; letter-spacing: 5px; margin-top: 22px; color: #3B2450; }
+
+  .score-wrap { position: relative; display: inline-block; margin-top: 12px; }
+  .score { position: relative; display: inline-block; font-size: 96px; font-weight: 900; letter-spacing: 2px; line-height: 1.15; }
+  .score .o { position: absolute; left: 0; top: 0; color: transparent; -webkit-text-stroke: 12px #4A3358; }
+  .score .f { position: relative; background: linear-gradient(180deg, #FFFFFF 4%, #E4D2F2 44%, #A98BC4 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 5px 0 rgba(74,51,88,.35)); }
+
+  .stats { font-size: 23px; font-weight: 800; color: #A98F7B; letter-spacing: 2px; margin-top: 4px; }
+
+  .tip { display: inline-flex; align-items: center; gap: 10px; margin-top: 24px; padding: 12px 24px; border-radius: 20px;
+    background: #FFF0E4; border: 2px solid #FFDCC2; font-size: 21px; font-weight: 800; color: #B4462A; letter-spacing: 1px; }
+
+  .fx { position: absolute; inset: 0; pointer-events: none; }
+  .fx i { position: absolute; display: block; }
+
+  .acts { margin-top: 30px; }
+  .acts .btn + .btn { margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div></div>
+  <div class="scene"><div class="dim"></div></div>
+  <div class="fx" id="fx"></div>
+
+  <div class="panel">
+    <div class="ribbon">GAME OVER</div>
+    <div class="title">堆 到 顶 了</div>
+    <div class="score-wrap">
+      <div class="score"><span class="o">2480</span><span class="f">2480</span></div>
+    </div>
+    <div class="stats">等级 4 · 消除 7 行 · 步数 38</div>
+    <div class="tip">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="#FF7A4A"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg>
+      再消 2 行即可通关
+    </div>
+    <div class="acts">
+      <div class="btn coral lg"><span>再 来 一 局</span></div>
+      <div class="btn white"><span>返 回 首 页</span></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const COL = ['#B79BE0', '#8E7BC4', '#FF9E86', '#FFC15E', '#7FA8DE', '#D8C6F0'];
+  let seed = 771113;
+  const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const box = document.getElementById('fx');
+  let html = '', n = 0, guard = 0;
+  while (n < 26 && guard++ < 700) {
+    const x = r() * 780 - 15, y = r() * 1360 - 20;
+    if (x > 30 && x < 720 && y > 186 && y < 900) continue;
+    const s2 = 11 + r() * 18;
+    const c = COL[Math.floor(r() * COL.length)];
+    const rot = -40 + r() * 80;
+    const op = 0.55 + r() * 0.40;
+    const round = r() > 0.55;
+    const blur = r() > 0.6 ? 'filter:blur(1.4px);' : '';
+    html += `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;width:${s2.toFixed(0)}px;height:${s2.toFixed(0)}px;background:${c};opacity:${op.toFixed(2)};border-radius:${round ? '50%' : '4px'};transform:rotate(${rot.toFixed(0)}deg);${blur}"></i>`;
+    n++;
+  }
+  box.innerHTML = html;
+})();
+</script>
+</body>
+</html>

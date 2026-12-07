@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .stage { position: absolute; inset: 0; }
+
+  .mode-chip { position: absolute; left: 30px; top: 26px; height: 64px; padding: 0 24px; border-radius: 32px;
+    background: rgba(59,36,80,.86); color: #fff; font-size: 24px; font-weight: 900; letter-spacing: 2px;
+    display: flex; align-items: center; gap: 10px; box-shadow: 0 8px 18px -8px rgba(59,36,80,.6); }
+  .mode-chip i { font-style: normal; opacity: .7; font-size: 20px; }
+
+  .top-acts { position: absolute; right: 30px; top: 22px; display: flex; gap: 14px; }
+
+  .hud { position: absolute; left: 30px; right: 30px; top: 104px; height: 118px; display: flex; align-items: stretch; padding: 0 6px; }
+  .hud .sec { flex: 1; padding: 0 18px; display: flex; flex-direction: column; justify-content: center; }
+  .hud .sec + .sec { border-left: 2px solid #F7E4CC; }
+  .hud .lb { font-size: 18px; font-weight: 800; color: #B79E8B; letter-spacing: 2px; }
+  .hud .vl { font-size: 40px; font-weight: 900; letter-spacing: 1px; line-height: 1.15; color: #3B2450; }
+  .hud .vl.coral { color: var(--coral-2); }
+  .hud .bar { margin-top: 14px; height: 22px; }
+  .hud .bar > i { border-radius: 9px; }
+  .hud .next { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .hud .next .nb { width: 30px; height: 30px; border-radius: 9px; }
+  .hud .next .nb.c-pink { background: linear-gradient(158deg, var(--pink-1), var(--pink-2)); }
+  .hud .next .nb.c-orange { background: linear-gradient(158deg, var(--orange-1), var(--orange-2)); }
+  .hud .next .nb.c-blue { background: linear-gradient(158deg, var(--blue-1), var(--blue-2)); }
+
+  .board { position: absolute; left: 94px; top: 240px; width: 561px; height: 893px; border-radius: 32px;
+    background: linear-gradient(180deg, #FBEDD9 0%, #F4E0C6 100%);
+    border: 5px solid #FFFFFF;
+    box-shadow: 0 0 0 4px #EFCFA8, 0 26px 50px -18px rgba(140,85,50,.45), inset 0 8px 18px rgba(190,140,95,.22); }
+  .board .inner { position: absolute; left: 18px; top: 18px; width: 525px; height: 843px; }
+  .cell { position: absolute; width: 48px; height: 48px; border-radius: 15px; background: #F4E4CD;
+    box-shadow: inset 0 2px 4px rgba(175,125,85,.20), inset 0 -1px 0 rgba(255,255,255,.65); }
+  .blk { width: 48px; height: 48px; border-radius: 15px; }
+  .blk::after { border-radius: 50%; }
+
+  .ghost { position: absolute; width: 48px; height: 48px; border-radius: 15px;
+    border: 3px dashed rgba(240,124,10,.55); background: rgba(255,196,107,.18); }
+
+  .rail { position: absolute; right: 26px; top: 300px; width: 46px; height: 470px; border-radius: 23px;
+    background: #F1DEC4; box-shadow: inset 0 3px 8px rgba(175,125,85,.3), 0 0 0 4px rgba(255,255,255,.75); }
+  .rail .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 46%; border-radius: 23px;
+    background: linear-gradient(180deg, #FF9DBB, #F0386F); box-shadow: inset 0 3px 0 rgba(255,255,255,.5); }
+  .rail .cap { position: absolute; left: 50%; top: -34px; transform: translateX(-50%); width: 56px; height: 56px; border-radius: 50%;
+    background: linear-gradient(180deg, #FFD35C, #F2A81C); box-shadow: 0 6px 0 #B9700A, 0 12px 18px -6px rgba(242,168,28,.6);
+    display: flex; align-items: center; justify-content: center; }
+
+  .combo { position: absolute; left: 50%; transform: translateX(-50%); top: 24px; padding: 8px 26px; border-radius: 20px;
+    background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,241,225,.96)); border: 3px solid #fff;
+    box-shadow: 0 10px 22px -10px rgba(150,88,58,.5); font-size: 24px; font-weight: 900; color: var(--coral-2);
+    letter-spacing: 2px; z-index: 5; }
+
+  .controls { position: absolute; left: 30px; right: 30px; top: 1166px; height: 104px; display: flex; align-items: center; gap: 18px; }
+  .ctl { width: 104px; height: 104px; border-radius: 34px; background: linear-gradient(180deg, #FFFFFF, #FFF1DE);
+    box-shadow: 0 8px 0 #E6CBAE, 0 18px 26px -12px rgba(150,90,60,.45);
+    display: flex; align-items: center; justify-content: center; color: var(--ink); }
+  .ctl.acc { background: linear-gradient(180deg, var(--grape-1), var(--grape-2)); color: #fff;
+    box-shadow: 0 8px 0 var(--grape-lip), 0 18px 26px -12px var(--grape-glow); }
+  .ctl.acc::before { content: ''; position: absolute; }
+  .drop { margin-left: auto; width: 296px; height: 104px; border-radius: 34px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div><div class="vig"></div></div>
+
+  <div class="mode-chip"><i>关卡</i> 12</div>
+
+  <div class="top-acts">
+    <div class="icon-btn white sm">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14H8"/></svg>
+    </div>
+    <div class="icon-btn white sm">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.8"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.8"/></svg>
+    </div>
+  </div>
+
+  <div class="hud card">
+    <div class="sec">
+      <div class="lb">得 分</div>
+      <div class="vl">12,480</div>
+    </div>
+    <div class="sec">
+      <div class="lb">目 标 1,200</div>
+      <div class="bar"><i class="coral" style="width:64%"></i></div>
+    </div>
+    <div class="sec" style="flex:.72">
+      <div class="lb">下 一 块</div>
+      <div class="next"><span class="nb c-pink"></span><span class="nb c-pink"></span></div>
+      <div class="next"><span class="nb c-orange"></span><span class="nb c-blue"></span></div>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="inner" id="grid"></div>
+    <div class="inner" id="blocks"></div>
+    <div class="combo">连击 ×2</div>
+  </div>
+
+  <div class="rail"><div class="fill"></div><div class="cap">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg>
+  </div></div>
+
+  <div class="controls">
+    <div class="ctl"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+    <div class="ctl"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
+    <div class="ctl acc"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></div>
+    <div class="btn coral drop"><span>直 落</span></div>
+  </div>
+</div>
+
+<script>
+  const C = 53; // 48 + 5 gap
+  const grid = document.getElementById('grid');
+  for (let r = 0; r < 16; r++) {
+    for (let c = 0; c < 10; c++) {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.style.left = (c * C) + 'px';
+      d.style.top = (r * C) + 'px';
+      grid.appendChild(d);
+    }
+  }
+  const stack = [
+    // 第 15 行（最底）
+    [15,0,'c-pink'],[15,1,'c-pink'],[15,2,'c-blue'],[15,3,'c-blue'],[15,5,'c-green'],[15,6,'c-green'],[15,7,'c-purple'],[15,8,'c-purple'],[15,9,'c-orange'],
+    // 第 14 行
+    [14,0,'c-orange'],[14,1,'c-blue'],[14,2,'c-blue'],[14,3,'c-purple'],[14,5,'c-green'],[14,6,'c-orange'],[14,8,'c-purple'],[14,9,'c-orange'],
+    // 第 13 行
+    [13,1,'c-blue'],[13,2,'c-pink'],[13,3,'c-pink'],[13,4,'c-orange'],[13,5,'c-orange'],[13,6,'c-green'],[13,7,'c-green'],[13,8,'c-pink'],[13,9,'c-pink'],
+    // 第 12 行
+    [12,0,'c-orange'],[12,1,'c-green'],[12,2,'c-purple'],[12,3,'c-purple'],[12,4,'c-green'],[12,5,'c-blue'],[12,6,'c-blue'],[12,8,'c-orange'],[12,9,'c-orange'],
+    // 第 11 行
+    [11,0,'c-orange'],[11,1,'c-green'],[11,2,'c-green'],[11,3,'c-orange'],[11,4,'c-orange'],[11,5,'c-purple'],[11,8,'c-pink'],[11,9,'c-pink'],
+    // 第 10 行：左侧垒高，右侧收口
+    [10,0,'c-pink'],[10,1,'c-blue'],[10,8,'c-pink'],[10,9,'c-pink'],[10,5,'c-green'],[10,6,'c-green'],
+    // 第 9 行：零散残块
+    [9,0,'c-blue'],[9,5,'c-green'],[9,6,'c-purple'],[9,8,'c-orange'],
+    // 第 8 行
+    [8,8,'c-orange'],
+    // 正在下落的骨牌（对应下方虚线落点）
+    [3,4,'c-orange'],[3,5,'c-orange'],[4,4,'c-orange'],[4,5,'c-orange']
+  ];
+  const layer = document.getElementById('blocks');
+  stack.forEach(([r, c, k]) => {
+    const b = document.createElement('div');
+    b.className = 'blk ' + k;
+    b.style.position = 'absolute';
+    b.style.left = (c * C) + 'px';
+    b.style.top = (r * C) + 'px';
+    layer.appendChild(b);
+  });
+  [[9, 4], [9, 5], [10, 4], [10, 5]].forEach(([r, c]) => {
+    const g = document.createElement('div');
+    g.className = 'ghost';
+    g.style.left = (c * C) + 'px';
+    g.style.top = (r * C) + 'px';
+    layer.appendChild(g);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .page-title { position: absolute; left: 0; right: 0; top: 56px; text-align: center; font-size: 30px; font-weight: 900;
+    letter-spacing: 6px; color: rgba(59,36,80,.72); }
+
+  .chap { position: absolute; left: 34px; right: 34px; top: 118px; height: 196px; display: flex; align-items: center; padding: 0 26px 0 32px; }
+  .chap .info { flex: 1; }
+  .chap .idx { font-size: 20px; font-weight: 800; letter-spacing: 3px; color: #C0A187; }
+  .chap .name { font-size: 48px; font-weight: 900; letter-spacing: 3px; margin-top: 2px; }
+  .chap .meta { font-size: 22px; font-weight: 700; color: var(--ink-3); margin-top: 8px; }
+  .chap .bar { margin-top: 16px; width: 330px; }
+  .chap .emblem { position: relative; width: 138px; height: 138px; border-radius: 50%; flex: 0 0 auto;
+    background: linear-gradient(160deg, #FFE6F1, #FFB6D3);
+    box-shadow: inset 0 6px 12px rgba(255,255,255,.75), inset 0 -10px 18px rgba(190,31,80,.20), 0 12px 22px -8px rgba(240,56,111,.45);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .chap .emblem::before { content: ''; position: absolute; inset: 10px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.85), rgba(255,255,255,0) 62%); }
+  .chap .emblem .star { width: 52px; height: 52px; position: relative; }
+  .chap .emblem b { position: relative; font-size: 26px; font-weight: 900; color: #A8332F; letter-spacing: 1px;
+    text-shadow: 0 2px 0 rgba(255,255,255,.8); }
+
+  .tabs { position: absolute; left: 43px; right: 43px; top: 334px; display: flex; flex-wrap: wrap; gap: 14px; }
+  .tab { position: relative; width: 212px; height: 84px; border-radius: 26px; background: rgba(255,253,248,.92);
+    border: 3px solid #fff; box-shadow: 0 0 0 2px #FFE7C8, 0 8px 16px -8px rgba(150,88,58,.35);
+    display: flex; align-items: center; padding: 0 16px; gap: 10px; }
+  .tab .dot { width: 34px; height: 34px; border-radius: 11px; flex: 0 0 auto; box-shadow: inset 0 2px 4px rgba(255,255,255,.6), 0 3px 6px rgba(90,50,60,.25); }
+  .tab .nm { font-size: 22px; font-weight: 900; letter-spacing: .5px; line-height: 1.1; }
+  .tab .pg { font-size: 16px; font-weight: 800; color: var(--ink-3); margin-top: 2px; }
+  .tab.on { background: linear-gradient(180deg, var(--coral-1), var(--coral-2)); border-color: rgba(255,255,255,.5);
+    box-shadow: 0 6px 0 var(--coral-lip), 0 16px 22px -12px var(--coral-glow); }
+  .tab.on .nm { color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.14); }
+  .tab.on .pg { color: rgba(255,255,255,.86); }
+  .tab .lk { position: absolute; right: 10px; top: 10px; opacity: .5; }
+
+  .grid { position: absolute; left: 39px; top: 506px; display: grid; grid-template-columns: repeat(4, 156px); gap: 13px; }
+  .lv { position: relative; height: 122px; border-radius: 26px; background: linear-gradient(180deg, #FFFFFF, #FFFBF1);
+    border: 3px solid #fff; box-shadow: 0 0 0 2px #FFE7C8, 0 10px 18px -10px rgba(150,88,58,.42);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .lv .no { position: absolute; left: 12px; top: 8px; font-size: 26px; font-weight: 900; color: #C4A78F; letter-spacing: .5px; }
+  .lv .st { display: flex; gap: 3px; margin-top: 8px; }
+  .lv .tag { position: absolute; bottom: 8px; font-size: 16px; font-weight: 800; color: #A98F7B;
+    background: #FFF0DA; padding: 2px 11px; border-radius: 9px; letter-spacing: .5px; }
+  .lv.cur { background: linear-gradient(180deg, #FFF8F1, #FFE7D8); box-shadow: 0 0 0 3px #FF8A6A, 0 12px 22px -8px rgba(255,95,66,.55); }
+  .lv.cur .no { color: var(--coral-2); }
+  .lv.cur::after { content: '继续'; position: absolute; top: -14px; right: 8px;
+    background: linear-gradient(180deg, var(--coral-1), var(--coral-2)); color: #fff; font-size: 15px; font-weight: 900;
+    padding: 3px 12px; border-radius: 11px; border: 2px solid #fff; box-shadow: 0 4px 8px rgba(200,60,40,.4); letter-spacing: 1px; }
+  .lv.lock { background: linear-gradient(180deg, #F6EBDD, #EDDCC6); box-shadow: 0 0 0 2px #E4CEB2, 0 8px 14px -10px rgba(150,88,58,.34), inset 0 2px 0 rgba(255,255,255,.7); }
+  .lv.lock .no { color: #A88E76; }
+  .lv.lock .tag { color: #9C836C; background: #E7D5BE; }
+  .lv.lock .star.off { background: #D9C3A8; opacity: .95; }
+
+  .bottom { position: absolute; left: 34px; right: 34px; bottom: 26px; display: flex; align-items: center; gap: 18px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div><div class="vig"></div></div>
+
+  <div class="topbar">
+    <div class="left">
+      <div class="icon-btn white sm">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </div>
+    </div>
+    <div class="right">
+      <div class="icon-btn white sm">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M17 5h2.5a2.5 2.5 0 0 1 0 5H17M7 5H4.5a2.5 2.5 0 0 0 0 5H7"/><path d="M12 15v3M8 21h8"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-title">关 卡 地 图</div>
+
+  <div class="chap card">
+    <div class="info">
+      <div class="idx">第 1 章</div>
+      <div class="name">糖霜庭院</div>
+      <div class="meta">本章 12 / 20 · 已获 24 星</div>
+      <div class="bar"><i class="coral" style="width:60%"></i></div>
+    </div>
+    <div class="emblem"><i class="star"></i><b>24 星</b></div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab on"><span class="dot" style="background:linear-gradient(160deg,#FF9DBB,#F0386F)"></span><div><div class="nm">糖霜庭院</div><div class="pg">12 / 20</div></div></div>
+    <div class="tab"><span class="dot" style="background:linear-gradient(160deg,#FFC46B,#F07C0A)"></span><div><div class="nm">镜厅回廊</div><div class="pg">0 / 20</div></div></div>
+    <div class="tab"><span class="dot" style="background:linear-gradient(160deg,#7DEBC4,#12B37E)"></span><div><div class="nm">倒悬工坊</div><div class="pg">0 / 20</div></div></div>
+    <div class="tab"><span class="dot" style="background:linear-gradient(160deg,#8CC0FF,#2A72EA)"></span><div><div class="nm">迷雾糖林</div><div class="pg">0 / 20</div></div><svg class="lk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9C87A8" stroke-width="2.4"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></div>
+    <div class="tab"><span class="dot" style="background:linear-gradient(160deg,#CBA6FF,#8B3FF0)"></span><div><div class="nm">棱镜实验室</div><div class="pg">0 / 20</div></div><svg class="lk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9C87A8" stroke-width="2.4"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></div>
+    <div class="tab"><span class="dot" style="background:linear-gradient(160deg,#FF9DBB,#F0386F)"></span><div><div class="nm">终局剧场</div><div class="pg">0 / 20</div></div><svg class="lk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9C87A8" stroke-width="2.4"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></div>
+  </div>
+
+  <div class="grid">
+    <!-- 1 -->
+    <div class="lv"><div class="no">1</div><div class="st"><i class="star sm"></i><i class="star sm"></i><i class="star sm"></i></div><div class="tag">消除</div></div>
+    <div class="lv"><div class="no">2</div><div class="st"><i class="star sm"></i><i class="star sm"></i><i class="star sm"></i></div><div class="tag">得分</div></div>
+    <div class="lv"><div class="no">3</div><div class="st"><i class="star sm"></i><i class="star sm"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv"><div class="no">4</div><div class="st"><i class="star sm"></i><i class="star sm"></i><i class="star sm off"></i></div><div class="tag">双目标</div></div>
+    <!-- 5 -->
+    <div class="lv cur"><div class="no">5</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv lock"><div class="no">6</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">得分</div></div>
+    <div class="lv lock"><div class="no">7</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv lock"><div class="no">8</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">得分</div></div>
+    <!-- 9 -->
+    <div class="lv lock"><div class="no">9</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">双目标</div></div>
+    <div class="lv lock"><div class="no">10</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv lock"><div class="no">11</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">得分</div></div>
+    <div class="lv lock"><div class="no">12</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <!-- 13 -->
+    <div class="lv lock"><div class="no">13</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">得分</div></div>
+    <div class="lv lock"><div class="no">14</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv lock"><div class="no">15</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">双目标</div></div>
+    <div class="lv lock"><div class="no">16</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <!-- 17 -->
+    <div class="lv lock"><div class="no">17</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">得分</div></div>
+    <div class="lv lock"><div class="no">18</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv lock"><div class="no">19</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">消除</div></div>
+    <div class="lv lock"><div class="no">20</div><div class="st"><i class="star sm off"></i><i class="star sm off"></i><i class="star sm off"></i></div><div class="tag">双目标</div></div>
+  </div>
+
+  <div class="bottom">
+    <div class="btn white sm" style="width:200px;letter-spacing:4px"><span>返 回</span></div>
+    <div class="btn gold sm" style="flex:1;color:#7A4700;text-shadow:0 2px 0 rgba(255,255,255,.35)"><span>领 取 章 节 奖 励</span></div>
+  </div>
+</div>
+</body>
+</html>

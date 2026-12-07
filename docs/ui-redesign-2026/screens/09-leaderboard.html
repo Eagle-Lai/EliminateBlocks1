@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .dim { position: absolute; inset: 0;
+    backdrop-filter: blur(4px) saturate(1.55) brightness(1.05);
+    background:
+      radial-gradient(70% 46% at 50% 40%, rgba(255,218,178,.40) 0%, rgba(206,116,132,.20) 46%, rgba(128,60,86,.36) 78%, rgba(88,42,64,.50) 100%); }
+
+  .panel { position: absolute; left: 50%; transform: translateX(-50%); top: 236px; width: 664px; border-radius: 48px;
+    background: linear-gradient(180deg, #FFFDF8 0%, #FFF6E8 60%, #FFEFDD 100%);
+    box-shadow: 0 0 0 5px #FFE0B4, 0 0 0 11px rgba(255,255,255,.95), 0 44px 84px -24px rgba(40,15,40,.7), inset 0 4px 0 #fff;
+    padding: 40px 34px 34px; }
+
+  .pt { font-size: 44px; font-weight: 900; letter-spacing: 5px; color: #3B2450; text-align: center; }
+
+  .me { margin-top: 24px; height: 116px; border-radius: 30px; padding: 0 24px; display: flex; align-items: center;
+    background: linear-gradient(180deg, #FFEEDC, #FFDCC2); border: 3px solid #fff;
+    box-shadow: 0 0 0 3px #FFD3AE, 0 12px 24px -12px rgba(180,100,60,.5); }
+  .me .rk { font-size: 40px; font-weight: 900; color: #B4462A; width: 92px; letter-spacing: 1px; }
+  .me .av { width: 66px; height: 66px; border-radius: 50%; background: linear-gradient(160deg,#FFD9E3,#FF9DBB);
+    display: flex; align-items: center; justify-content: center; margin-right: 16px; border: 3px solid #fff; }
+  .me .nm { font-size: 27px; font-weight: 900; }
+  .me .sc { margin-left: auto; font-size: 30px; font-weight: 900; color: #B4462A; letter-spacing: 1px; }
+
+  .list { margin-top: 16px; }
+  .li { height: 92px; display: flex; align-items: center; padding: 0 8px; border-radius: 24px; }
+  .li:nth-child(odd) { background: #FFF6E9; }
+  .li .rk { width: 72px; font-size: 28px; font-weight: 900; color: #B79E8B; text-align: center; }
+  .li .md { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 900; color: #fff; margin-right: 8px; }
+  .li .av { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    border: 2px solid #fff; margin-right: 16px; }
+  .li .nm { font-size: 25px; font-weight: 800; color: #4A3358; }
+  .li .sc { margin-left: auto; font-size: 26px; font-weight: 900; color: #7A5F86; letter-spacing: .5px; }
+
+  .back { margin-top: 26px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div></div>
+  <div class="dim"></div>
+
+  <div class="panel">
+    <div class="pt">无 尽 全 服 排 行</div>
+
+    <div class="me">
+      <div class="rk">128</div>
+      <div class="av"><svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+      <div class="nm">我的排名</div>
+      <div class="sc">8,240</div>
+    </div>
+
+    <div class="list">
+      <div class="li">
+        <div class="rk"></div>
+        <div class="md" style="background:linear-gradient(160deg,#FFE08A,#F2A81C);box-shadow:0 4px 0 #B9700A">1</div>
+        <div class="av" style="background:linear-gradient(160deg,#FFD9E3,#FF9DBB)"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+        <div class="nm">糖果小队长</div>
+        <div class="sc">42,180</div>
+      </div>
+      <div class="li">
+        <div class="rk"></div>
+        <div class="md" style="background:linear-gradient(160deg,#E6ECF5,#A8B6C8);box-shadow:0 4px 0 #7C8A9C">2</div>
+        <div class="av" style="background:linear-gradient(160deg,#CFE6FF,#8CC0FF)"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+        <div class="nm">落块达人</div>
+        <div class="sc">38,920</div>
+      </div>
+      <div class="li">
+        <div class="rk"></div>
+        <div class="md" style="background:linear-gradient(160deg,#F0C9A8,#C98A5A);box-shadow:0 4px 0 #9A6136">3</div>
+        <div class="av" style="background:linear-gradient(160deg,#D8F5E6,#7DEBC4)"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+        <div class="nm">甜筒不加冰</div>
+        <div class="sc">35,460</div>
+      </div>
+      <div class="li">
+        <div class="rk">4</div>
+        <div style="width:60px"></div>
+        <div class="av" style="background:linear-gradient(160deg,#E8DBFF,#B591FF)"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+        <div class="nm">方块收藏家</div>
+        <div class="sc">31,050</div>
+      </div>
+      <div class="li">
+        <div class="rk">5</div>
+        <div style="width:60px"></div>
+        <div class="av" style="background:linear-gradient(160deg,#FFE3C4,#FFC46B)"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+        <div class="nm">一颗小方糖</div>
+        <div class="sc">28,730</div>
+      </div>
+      <div class="li">
+        <div class="rk">6</div>
+        <div style="width:60px"></div>
+        <div class="av" style="background:linear-gradient(160deg,#FFD9E3,#FF7A9C)"><svg width="28" height="28" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/></svg></div>
+        <div class="nm">旋转大师</div>
+        <div class="sc">26,410</div>
+      </div>
+    </div>
+
+    <div class="back"><div class="btn white"><span>返 回</span></div></div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .dim { position: absolute; inset: 0;
+    backdrop-filter: blur(4px) saturate(1.55) brightness(1.05);
+    background:
+      radial-gradient(70% 46% at 50% 40%, rgba(255,218,178,.40) 0%, rgba(206,116,132,.20) 46%, rgba(128,60,86,.36) 78%, rgba(88,42,64,.50) 100%); }
+
+  .panel { position: absolute; left: 50%; transform: translateX(-50%); top: 300px; width: 640px; border-radius: 48px;
+    background: linear-gradient(180deg, #FFFDF8 0%, #FFF6E8 60%, #FFEFDD 100%);
+    box-shadow: 0 0 0 5px #FFE0B4, 0 0 0 11px rgba(255,255,255,.95), 0 44px 84px -24px rgba(40,15,40,.7), inset 0 4px 0 #fff;
+    padding: 42px 40px 38px; }
+
+  .pt { font-size: 46px; font-weight: 900; letter-spacing: 6px; color: #3B2450; text-align: center; }
+
+  .rows { margin-top: 26px; }
+  .row { display: flex; align-items: center; height: 104px; padding: 0 6px; }
+  .row + .row { border-top: 2px solid #F8E7D2; }
+  .row .ic { width: 60px; height: 60px; border-radius: 20px; display: flex; align-items: center; justify-content: center;
+    background: #FFF1DE; margin-right: 18px; }
+  .row .tx { font-size: 30px; font-weight: 900; letter-spacing: 1px; }
+  .row .sw { margin-left: auto; }
+
+  .back { margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div></div>
+  <div class="dim"></div>
+
+  <div class="panel">
+    <div class="pt">设 置</div>
+    <div class="rows">
+      <div class="row">
+        <div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#F2A81C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7"/><path d="M19 5.5a8.5 8.5 0 0 1 0 13"/></svg></div>
+        <div class="tx">音效</div>
+        <div class="sw switch on"></div>
+      </div>
+      <div class="row">
+        <div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#F2A81C" stroke-width="2.2" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="3"/><path d="M4 8v8M20 8v8"/></svg></div>
+        <div class="tx">震动</div>
+        <div class="sw switch on"></div>
+      </div>
+      <div class="row">
+        <div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#C0A78F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></div>
+        <div class="tx">低动效</div>
+        <div class="sw switch"></div>
+      </div>
+      <div class="row">
+        <div class="ic"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#C0A78F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></div>
+        <div class="tx">高对比方块</div>
+        <div class="sw switch"></div>
+      </div>
+    </div>
+    <div class="back"><div class="btn white"><span>返 回</span></div></div>
+  </div>
+</div>
+</body>
+</html>

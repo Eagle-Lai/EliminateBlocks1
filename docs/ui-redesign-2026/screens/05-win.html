@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .scene { position: absolute; inset: 0; }
+  .scene .board { display: none; position: absolute; left: 94px; top: 150px; width: 561px; height: 879px; border-radius: 40px;
+    background: linear-gradient(180deg, #FBEDD9, #F4E0C6); border: 5px solid #fff; }
+  .scene .cell { position: absolute; width: 48px; height: 48px; border-radius: 15px; background: #F1DEC4; }
+  .scene .blk { position: absolute; width: 48px; height: 48px; border-radius: 15px; }
+  .scene .blur { position: absolute; inset: 0; backdrop-filter: blur(5px) saturate(1.55) brightness(1.06); }
+  .scene .dim { position: absolute; inset: 0;
+    background:
+      radial-gradient(68% 44% at 50% 38%, rgba(255,208,168,.34) 0%, rgba(176,86,122,.24) 46%, rgba(96,40,80,.46) 78%, rgba(60,24,54,.62) 100%); }
+
+  .rays { position: absolute; left: 50%; top: 640px; width: 1100px; height: 1100px; transform: translate(-50%,-50%);
+    background: conic-gradient(from 0deg, rgba(255,255,255,.30) 0deg 6deg, rgba(255,255,255,0) 6deg 30deg);
+    opacity: .5; -webkit-mask: radial-gradient(circle, #000 0%, transparent 62%); }
+
+  .glow { position: absolute; left: 50%; top: 660px; width: 900px; height: 900px; transform: translate(-50%,-50%);
+    background: radial-gradient(circle, rgba(255,226,170,.45) 0%, rgba(255,226,170,0) 62%); pointer-events: none; }
+  .panel { position: absolute; left: 50%; transform: translateX(-50%); top: 236px; width: 626px; border-radius: 46px;
+    background: linear-gradient(180deg, #FFFDF8 0%, #FFF6E8 62%, #FFEEDC 100%);
+    box-shadow: 0 0 0 5px #FFE0B4, 0 0 0 11px rgba(255,255,255,.95), 0 40px 80px -20px rgba(40,15,40,.65), 0 0 120px 40px rgba(255,214,150,.35), inset 0 4px 0 #fff;
+    padding: 46px 46px 40px; text-align: center; }
+
+  .ribbon { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 26px;
+    background: linear-gradient(180deg, #FFE08A, #F2A81C); color: #7A4700; font-size: 21px; font-weight: 900;
+    letter-spacing: 5px; box-shadow: 0 6px 0 #B9700A, 0 12px 20px -8px rgba(242,168,28,.6); }
+
+  .title { font-size: 50px; font-weight: 900; letter-spacing: 5px; margin-top: 22px; color: #3B2450; }
+
+  .score-wrap { position: relative; display: inline-block; margin-top: 10px; }
+  .score { position: relative; display: inline-block; font-size: 104px; font-weight: 900; letter-spacing: 2px; line-height: 1.15; }
+  .score .o { position: absolute; left: 0; top: 0; color: transparent; -webkit-text-stroke: 12px #8A4A05; }
+  .score .f { position: relative; background: linear-gradient(180deg, #FFFBE0 4%, #FFDE7A 42%, #F5A210 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 5px 0 rgba(138,74,5,.45)); }
+
+  .stats { font-size: 23px; font-weight: 800; color: #A98F7B; letter-spacing: 2px; margin-top: 4px; }
+
+  .stars { display: flex; justify-content: center; gap: 18px; margin-top: 22px; }
+  .stars .star { width: 96px; height: 96px; filter: drop-shadow(0 6px 0 rgba(185,112,10,.5)) drop-shadow(0 0 22px rgba(255,200,80,.85)); }
+
+  .fx { position: absolute; inset: 0; pointer-events: none; }
+  .fx i { position: absolute; display: block; }
+  .fx i.rib { border-radius: 3px; }
+  .fx i.curl { border-radius: 50% / 22%; }
+
+  .acts { margin-top: 30px; }
+  .acts .btn + .btn { margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div></div>
+
+  <div class="scene">
+    <div class="board" id="board"></div>
+    <div class="blur"></div>
+    <div class="dim"></div>
+  </div>
+
+  <div class="rays"></div>
+  <div class="glow"></div>
+  <div class="fx" id="fx"></div>
+
+  <!-- confetti -->
+  <div class="confetti" style="left:64px;top:300px;width:16px;height:26px;background:#FF7A6B;transform:rotate(24deg)"></div>
+  <div class="confetti" style="left:120px;top:430px;width:14px;height:22px;background:#4FE0BE;transform:rotate(-32deg)"></div>
+  <div class="confetti" style="left:88px;top:560px;width:18px;height:14px;background:#FFD35C;transform:rotate(12deg)"></div>
+  <div class="confetti" style="left:150px;top:700px;width:12px;height:20px;background:#A98BFF;transform:rotate(40deg)"></div>
+  <div class="confetti" style="left:70px;top:840px;width:16px;height:16px;background:#FF9DBB;transform:rotate(-18deg)"></div>
+  <div class="confetti" style="right:66px;top:320px;width:14px;height:24px;background:#4FE0BE;transform:rotate(-22deg)"></div>
+  <div class="confetti" style="right:112px;top:452px;width:18px;height:14px;background:#FF7A6B;transform:rotate(36deg)"></div>
+  <div class="confetti" style="right:78px;top:590px;width:12px;height:22px;background:#FFD35C;transform:rotate(-40deg)"></div>
+  <div class="confetti" style="right:146px;top:716px;width:16px;height:16px;background:#A98BFF;transform:rotate(20deg)"></div>
+  <div class="confetti" style="right:74px;top:852px;width:14px;height:24px;background:#FF9DBB;transform:rotate(-10deg)"></div>
+  <div class="confetti" style="left:250px;top:210px;width:14px;height:20px;background:#FFD35C;transform:rotate(48deg)"></div>
+  <div class="confetti" style="right:250px;top:196px;width:16px;height:14px;background:#FF7A6B;transform:rotate(-28deg)"></div>
+
+  <div class="panel">
+    <div class="ribbon">LEVEL CLEAR</div>
+    <div class="title">完 美 通 关</div>
+    <div class="score-wrap">
+      <div class="score"><span class="o">3600</span><span class="f">3600</span></div>
+    </div>
+    <div class="stats">等级 3 · 消除 4 行 · 步数 21</div>
+    <div class="stars"><i class="star"></i><i class="star"></i><i class="star"></i></div>
+    <div class="acts">
+      <div class="btn coral lg"><span>下 一 关</span></div>
+      <div class="btn white"><span>返 回 首 页</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const C = 53;
+  const board = document.getElementById('board');
+  const inner = document.createElement('div');
+  inner.style.cssText = 'position:absolute;left:18px;top:18px;width:525px;height:843px';
+  board.appendChild(inner);
+  for (let r = 0; r < 16; r++) for (let c = 0; c < 10; c++) {
+    const d = document.createElement('div');
+    d.className = 'cell'; d.style.left = c * C + 'px'; d.style.top = r * C + 'px';
+    inner.appendChild(d);
+  }
+  const stack = [];
+  const colors = ['c-pink', 'c-orange', 'c-green', 'c-blue', 'c-purple'];
+  for (let r = 11; r < 16; r++) for (let c = 0; c < 10; c++) {
+    if (Math.random() > 0.42) stack.push([r, c, colors[(r * 3 + c * 7) % 5]]);
+  }
+  stack.forEach(([r, c, k]) => {
+    const b = document.createElement('div');
+    b.className = 'blk ' + k; b.style.left = c * C + 'px'; b.style.top = r * C + 'px';
+    inner.appendChild(b);
+  });
+</script>
+<script>
+(function () {
+  const COL = ['#FF7F6B', '#FFC15E', '#4FE0BE', '#7FB6FF', '#C79BFF', '#FF9DBB', '#FFFFFF', '#FFE9A8'];
+  let seed = 20261207;
+  const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const box = document.getElementById('fx');
+  let html = '', n = 0, guard = 0;
+  while (n < 40 && guard++ < 900) {
+    const x = r() * 780 - 15, y = r() * 1360 - 20;
+    if (x > 24 && x < 726 && y > 196 && y < 936) continue;
+    const w = 8 + r() * 7, h = 24 + r() * 26;
+    const c = COL[Math.floor(r() * COL.length)];
+    const rot = -70 + r() * 140;
+    const op = 0.80 + r() * 0.20;
+    const kind = r() > 0.62 ? 'curl' : 'rib';
+    const glow = r() > 0.7 ? 'box-shadow:0 0 12px 2px rgba(255,255,255,.45);' : '';
+    html += `<i class="${kind}" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;width:${w.toFixed(0)}px;height:${h.toFixed(0)}px;background:${c};opacity:${op.toFixed(2)};transform:rotate(${rot.toFixed(0)}deg);${glow}"></i>`;
+    n++;
+  }
+  box.innerHTML = html;
+})();
+</script>
+</body>
+</html>

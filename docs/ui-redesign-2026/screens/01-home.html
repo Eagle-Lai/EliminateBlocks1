@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .hero { position: absolute; left: 0; right: 0; top: 132px; height: 330px; }
+  .motif { position: absolute; left: 50%; top: 0; width: 460px; height: 176px; transform: translateX(-50%); }
+  .motif .blk { width: 86px; height: 86px; }
+  .logo-wrap { position: absolute; left: 0; right: 0; top: 196px; text-align: center; }
+  .logo { position: relative; display: inline-block; font-size: 92px; font-weight: 900; letter-spacing: 6px; line-height: 1; }
+  .logo .o { position: absolute; left: 0; top: 0; color: transparent; -webkit-text-stroke: 14px #3B2450; }
+  .logo .f { position: relative;
+    background: linear-gradient(180deg, #FFFFFF 30%, #FFFAEE 68%, #FFE6C4 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 11px 0 rgba(59,36,80,.15)) drop-shadow(0 24px 34px rgba(255,110,80,.32)); }
+  .sub { position: absolute; left: 0; right: 0; top: 306px; text-align: center; font-size: 24px; font-weight: 800;
+    letter-spacing: 6px; color: #7A5F86; }
+
+  .cta { position: absolute; left: 52px; right: 52px; top: 506px; }
+  .mode-hero { position: relative; height: 128px; border-radius: 38px; }
+  .mode-hero .ic { position: absolute; left: 16px; top: 14px; width: 100px; height: 100px; border-radius: 50%;
+    background: rgba(255,255,255,.24); box-shadow: inset 0 3px 8px rgba(0,0,0,.10); display: flex; align-items: center; justify-content: center; }
+  .mode-hero .txt { position: absolute; left: 0; right: 0; top: 22px; text-align: center; }
+  .mode-hero .txt b { display: block; font-size: 44px; font-weight: 900; letter-spacing: 6px; }
+  .mode-hero .txt i { display: block; font-style: normal; font-size: 21px; font-weight: 700; letter-spacing: 3px; opacity: .94; margin-top: 6px; }
+  .mode-hero .chev { position: absolute; right: 26px; top: 46px; opacity: .92; }
+
+  .duo { position: absolute; left: 34px; right: 34px; top: 664px; display: flex; gap: 22px; }
+  .duo .card { width: 330px; height: 268px; padding: 12px; }
+  .duo .art { position: relative; height: 142px; border-radius: 28px; overflow: hidden; }
+  .duo .art svg { display: block; }
+  .duo .cap { padding: 14px 12px 0; }
+  .duo .cap b { display: block; font-size: 34px; font-weight: 900; letter-spacing: 2px; }
+  .duo .cap i { display: block; font-style: normal; font-size: 20px; font-weight: 700; color: var(--ink-3); margin-top: 2px; }
+  .duo .go { position: absolute; right: 18px; top: 18px; width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(255,255,255,.94); display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 10px rgba(90,50,60,.22); }
+
+  .weekly { position: absolute; left: 34px; right: 34px; top: 968px; height: 132px; display: flex; align-items: center; padding: 0 24px; }
+  .weekly .ic { width: 88px; height: 88px; border-radius: 50%; flex: 0 0 auto;
+    background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+    box-shadow: 0 6px 0 var(--gold-lip), 0 14px 22px -8px var(--gold-glow); display: flex; align-items: center; justify-content: center; }
+  .weekly .tx { margin-left: 20px; }
+  .weekly .tx b { display: block; font-size: 31px; font-weight: 900; letter-spacing: 1px; }
+  .weekly .tx i { display: block; font-style: normal; font-size: 20px; font-weight: 700; color: var(--ink-3); margin-top: 2px; }
+  .weekly .pg { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .weekly .pg b { font-size: 30px; font-weight: 900; color: var(--coral-2); letter-spacing: 1px; }
+
+  .best { position: absolute; left: 50%; transform: translateX(-50%); top: 1140px; }
+  .foot { position: absolute; left: 0; right: 0; bottom: 40px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="bg"><div class="sun"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="dots"></div><div class="vig"></div></div>
+
+  <svg class="horizon" viewBox="0 0 750 300" preserveAspectRatio="none">
+    <path d="M0 214 Q120 168 240 204 T 480 198 T 750 208 L750 300 L0 300Z" fill="#FFC6A2" opacity=".62"/>
+    <path d="M0 250 Q140 212 280 244 T 560 240 T 750 250 L750 300 L0 300Z" fill="#FFAC8A" opacity=".48"/>
+  </svg>
+
+  <div class="topbar">
+    <div class="left">
+      <div class="chip">
+        <svg width="46" height="46" viewBox="0 0 46 46"><circle cx="23" cy="23" r="20" fill="#FFD35C" stroke="#E09A12" stroke-width="3"/><circle cx="23" cy="23" r="13" fill="none" stroke="#E09A12" stroke-width="2.5" opacity=".5"/><path d="M23 14l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L23 28.4l-5.6 2.9 1.1-6.2-4.5-4.4 6.2-.9z" fill="#E09A12"/></svg>
+        <b>1,280</b>
+        <span style="width:34px;height:34px;border-radius:50%;background:linear-gradient(180deg,#5BE6C4,#0FB69A);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 #077E69">
+          <svg width="18" height="18" viewBox="0 0 24 24" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+      </div>
+    </div>
+    <div class="right">
+      <div class="chip plain" style="height:72px">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F2A81C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="margin-right:10px"><path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M17 5h2.5a2.5 2.5 0 0 1 0 5H17M7 5H4.5a2.5 2.5 0 0 0 0 5H7"/><path d="M12 15v3M8 21h8"/></svg>
+        全服排行
+      </div>
+      <div class="icon-btn">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="motif">
+      <div class="blk c-orange" style="left:118px;top:4px;transform:rotate(-7deg)"></div>
+      <div class="blk c-pink"   style="left:222px;top:0;transform:rotate(5deg)"></div>
+      <div class="blk c-blue"   style="left:66px;top:88px;transform:rotate(-4deg)"></div>
+      <div class="blk c-green"  style="left:170px;top:92px;transform:rotate(3deg)"></div>
+      <div class="blk c-purple" style="left:274px;top:86px;transform:rotate(9deg)"></div>
+      <div class="spark" style="width:26px;height:26px;left:40px;top:16px"></div>
+      <div class="spark" style="width:18px;height:18px;left:392px;top:60px;opacity:.9"></div>
+      <div class="spark" style="width:14px;height:14px;left:346px;top:8px;opacity:.75"></div>
+    </div>
+    <div class="logo-wrap">
+      <div class="logo"><span class="o">落块乐消消</span><span class="f">落块乐消消</span></div>
+    </div>
+    <div class="sub">同 色 相 连 · 落 块 消 除</div>
+  </div>
+
+  <div class="cta">
+    <div class="btn coral lg mode-hero" style="height:128px;border-radius:38px">
+      <div class="ic">
+        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/><path d="M7.2 6.2a9 9 0 0 0 0 11.6M16.8 6.2a9 9 0 0 1 0 11.6"/></svg>
+      </div>
+      <div class="txt"><b>无尽模式</b><i>刷新最高分</i></div>
+      <svg class="chev" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+    </div>
+  </div>
+
+  <div class="duo">
+    <div class="card">
+      <div class="art">
+        <svg width="306" height="142" viewBox="0 0 306 142">
+          <defs><linearGradient id="skyA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B9E7FF"/><stop offset="1" stop-color="#ECFAFF"/></linearGradient></defs>
+          <rect width="306" height="142" fill="url(#skyA)"/>
+          <circle cx="248" cy="32" r="21" fill="#FFE08A"/>
+          <ellipse cx="70" cy="34" rx="30" ry="13" fill="#fff" opacity=".85"/>
+          <ellipse cx="92" cy="28" rx="18" ry="11" fill="#fff" opacity=".85"/>
+          <path d="M0 104 Q70 68 140 100 T306 92 L306 142 L0 142Z" fill="#A6E8C2"/>
+          <path d="M0 118 Q90 94 180 116 T306 110 L306 142 L0 142Z" fill="#6FD6AB"/>
+          <g class="wheel">
+          <g transform="translate(92,78)" stroke="#5C4A78" stroke-width="3" fill="none">
+            <circle r="29"/><circle r="4.5" fill="#5C4A78" stroke="none"/>
+            <line x1="0" y1="0" x2="0" y2="-29"/><line x1="0" y1="0" x2="20.5" y2="-20.5"/>
+            <line x1="0" y1="0" x2="29" y2="0"/><line x1="0" y1="0" x2="20.5" y2="20.5"/>
+            <line x1="0" y1="0" x2="0" y2="29"/><line x1="0" y1="0" x2="-20.5" y2="20.5"/>
+            <line x1="0" y1="0" x2="-29" y2="0"/><line x1="0" y1="0" x2="-20.5" y2="-20.5"/>
+          </g>
+          <g fill="#FF8AA8">
+            <circle cx="92" cy="49" r="5.5"/><circle cx="112.5" cy="57.5" r="5.5"/><circle cx="121" cy="78" r="5.5"/>
+            <circle cx="112.5" cy="98.5" r="5.5"/><circle cx="92" cy="107" r="5.5"/><circle cx="71.5" cy="98.5" r="5.5"/>
+            <circle cx="63" cy="78" r="5.5"/><circle cx="71.5" cy="57.5" r="5.5"/>
+          </g>
+          </g>
+          <path d="M92 107 L79 136 M92 107 L105 136" stroke="#5C4A78" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="cap"><b>关卡模式</b><i>解锁新章节</i></div>
+      <div class="go"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FF5F42" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
+    </div>
+
+    <div class="card">
+      <div class="art">
+        <svg width="306" height="142" viewBox="0 0 306 142">
+          <defs><linearGradient id="skyB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD9A8"/><stop offset="1" stop-color="#FFF6E8"/></linearGradient></defs>
+          <rect width="306" height="142" fill="url(#skyB)"/>
+          <circle cx="60" cy="34" r="23" fill="#FFB55C"/>
+          <path d="M0 108 Q76 74 152 102 T306 96 L306 142 L0 142Z" fill="#FFD3A4"/>
+          <path d="M0 122 Q96 98 192 118 T306 114 L306 142 L0 142Z" fill="#F5B47C"/>
+          <g class="calendar-sign" transform="translate(196,72)">
+            <rect x="-40" y="-16" width="80" height="76" rx="12" fill="#FFFDF8" stroke="#E8C9A6" stroke-width="2"/>
+            <path d="M-40 -4a12 12 0 0 1 12-12h56a12 12 0 0 1 12 12v10h-80z" fill="#FF7A6B"/>
+            <rect x="-8" y="-30" width="16" height="14" rx="5" fill="#5C4A78"/>
+            <text x="0" y="44" font-size="34" font-weight="900" text-anchor="middle" fill="#5C4A78" font-family="Noto Sans SC">7</text>
+          </g>
+          <g fill="#fff" opacity=".92">
+            <circle cx="120" cy="34" r="10"/><circle cx="140" cy="30" r="14"/><circle cx="160" cy="36" r="9"/>
+          </g>
+        </svg>
+      </div>
+      <div class="cap"><b>每日残局</b><i>限步解题</i></div>
+      <div class="go"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FF5F42" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
+    </div>
+  </div>
+
+  <div class="weekly card flat">
+    <div class="ic">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="4"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M12 12.6l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z" fill="#fff" stroke="none"/></svg>
+    </div>
+    <div class="tx"><b>周挑战</b><i>连消 3 次 · 还剩 1 天</i></div>
+    <div class="pg"><b>2 / 3</b><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#9C87A8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
+  </div>
+
+  <div class="best">
+    <div class="chip plain" style="background:rgba(59,36,80,.86);border-color:rgba(255,255,255,.30);color:#fff;box-shadow:0 8px 20px -8px rgba(59,36,80,.55)">
+      <span style="opacity:.72;font-size:22px;margin-right:12px;letter-spacing:2px">最高</span>
+      <b style="font-size:30px;letter-spacing:1px">3,600</b>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="hint" style="position:static">拖 动 移 动 · 轻 点 旋 转</div>
+  </div>
+</div>
+</body>
+</html>

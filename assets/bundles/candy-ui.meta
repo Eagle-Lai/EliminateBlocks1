@@ -1,0 +1,16 @@
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "35405cdf-82c3-4c8d-a607-004883f04419",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "isBundle": true,
+    "bundleName": "candy-ui",
+    "priority": 9,
+    "compressionType": {},
+    "isRemoteBundle": false,
+    "bundleConfigID": "wechat-local"
+  }
+}

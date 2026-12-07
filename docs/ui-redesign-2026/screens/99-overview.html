@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="canvas" content="1250x2340">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1250px; height: 2340px; overflow: hidden;
+    font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif; -webkit-font-smoothing: antialiased;
+    background: linear-gradient(180deg, #FFFBF3 0%, #FFF1E0 60%, #FFE6D3 100%); color: #33203F; }
+  .wrap { padding: 46px 31px 0; }
+  .hd { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 12px 26px; }
+  .hd h1 { font-size: 42px; font-weight: 900; letter-spacing: 2px; }
+  .hd p { font-size: 20px; font-weight: 700; color: #A98F7B; margin-top: 6px; letter-spacing: 1px; }
+  .hd .tag { font-size: 17px; font-weight: 800; color: #B4462A; background: #FFE6D6;
+    border: 2px solid #FFD0B4; border-radius: 14px; padding: 8px 18px; letter-spacing: 1px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 380px); gap: 26px 24px; }
+  .cell img { width: 380px; height: 676px; display: block; border-radius: 22px;
+    box-shadow: 0 18px 34px -16px rgba(120,70,50,.5), 0 0 0 3px rgba(255,255,255,.9); }
+  .cell .cap { display: flex; align-items: baseline; gap: 10px; margin-top: 12px; padding-left: 6px; }
+  .cell .cap b { font-size: 21px; font-weight: 900; letter-spacing: 1px; }
+  .cell .cap span { font-size: 15px; font-weight: 700; color: #B79E8B; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <div>
+      <h1>落块乐消消 · 糖果乐园 2.0</h1>
+      <p>九屏 UI 重设计效果图 · 750 × 1334 · 仅表现层</p>
+    </div>
+    <div class="tag">不改动任何游戏代码</div>
+  </div>
+
+  <div class="grid">
+    <div class="cell"><img src="../out/01-home.png"><div class="cap"><b>首页</b><span>HOME</span></div></div>
+    <div class="cell"><img src="../out/02-chapter.png"><div class="cap"><b>章节选关</b><span>CHAPTER</span></div></div>
+    <div class="cell"><img src="../out/03-daily.png"><div class="cap"><b>每日残局</b><span>DAILY</span></div></div>
+
+    <div class="cell"><img src="../out/04-gameplay.png"><div class="cap"><b>对局</b><span>GAMEPLAY</span></div></div>
+    <div class="cell"><img src="../out/05-win.png"><div class="cap"><b>通关结算</b><span>CLEAR</span></div></div>
+    <div class="cell"><img src="../out/06-gameover.png"><div class="cap"><b>失败结算</b><span>GAME OVER</span></div></div>
+
+    <div class="cell"><img src="../out/07-talent.png"><div class="cap"><b>天赋选择</b><span>TALENT</span></div></div>
+    <div class="cell"><img src="../out/08-settings.png"><div class="cap"><b>设置</b><span>SETTINGS</span></div></div>
+    <div class="cell"><img src="../out/09-leaderboard.png"><div class="cap"><b>排行榜</b><span>LEADERBOARD</span></div></div>
+  </div>
+</div>
+</body>
+</html>

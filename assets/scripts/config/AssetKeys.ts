@@ -9,7 +9,7 @@ export const ART = {
         daily: 'art/bg/bg_daily',
         result: 'art/bg/bg_result',
     },
-    arenaBackground: { bundle: 'bright-park', path: 'scenes/sunlit_pavilion' },
+    arenaBackground: { bundle: 'candy-ui', path: 'game' },
     chapterScene: (id: number) => `art/bg/scene_${id}`,
     blocks: [
         'art/blocks/block_0',
