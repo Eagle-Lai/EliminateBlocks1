@@ -7,7 +7,7 @@ import type { LeaderboardPage } from '../service/EndlessLeaderboard';
 import { Logger } from '../utils/Logger';
 import { weeklyBest } from '../service/WeeklyResults';
 import { metric } from '../service/LocalMetrics';
-import { popArt } from './UIMotion';
+import { setPos, setSize } from './ViewUtils';
 
 const { ccclass, property } = _decorator;
 
@@ -18,6 +18,7 @@ export class LeaderboardView extends UIView {
     @property(Label) mine: Label | null = null;
     @property(UIButton) backBtn: UIButton | null = null;
     @property(UIButton) retryBtn: UIButton | null = null;
+    @property(Label) rankLabel: Label | null = null;
     private request = 0;
     @property(Label) title: Label | null = null;
     private weekly = false;
@@ -30,7 +31,7 @@ export class LeaderboardView extends UIView {
         if (title) title.string = this.weekly ? '本周排行' : '无尽全服排行';
         this.backBtn!.onClick = data.onBack;
         this.retryBtn!.onClick = () => void this.load();
-        popArt(this.node.getChildByName('Card'), 0, 0.91);
+
         this.stopSync?.();
         this.page = null;
         this.stopSync = this.weekly ? undefined : platform.leaderboard.onSynced(() => void this.load(true));
@@ -44,7 +45,13 @@ export class LeaderboardView extends UIView {
         this.retryBtn!.setInteractable(false);
         const available = this.weekly ? platform.weeklyAvailable : platform.leaderboardAvailable;
         this.retryBtn!.node.active = available;
-        this.backBtn!.node.setPosition(available ? 116 : 0, -322);
+        const back = this.backBtn!;
+        const width = available ? 277 : 596;
+        setPos(back.node, available ? 151 : 0, -313.5);
+        setSize(back.node, width, 100);
+        setSize(back.bg?.node ?? null, width + 46, 156);
+        setSize(back.label?.node ?? null, width - 8, 88);
+
         if (!refresh) this.render(null, available ? '正在读取排名…' : '请在微信小游戏中查看');
         if (!available) return;
         try {
@@ -72,11 +79,9 @@ export class LeaderboardView extends UIView {
             const color = row?.isMe ? THEME.accentOutline : THEME.textPrimary;
             label.color = color;
             this.scores[index].color = color;
-            if (row) popArt(label.node.parent, index * 0.04, 0.93);
         });
-        const rank = page?.me
-            ? '第 ' + page.me.rank.toLocaleString('en-US') + ' 名    ·    ' + page.me.score.toLocaleString('en-US') + ' 分'
-            : status;
+        if (this.rankLabel) this.rankLabel.string = page?.me ? page.me.rank.toLocaleString('en-US') : '—';
+        const rank = page?.me ? page.me.score.toLocaleString('en-US') : status;
         const local = this.weekly ? weeklyBest() : null;
         const pending = local ? !!local.pending : platform.leaderboardAvailable && platform.leaderboard.pending;
         const syncText = pending ? '\n成绩待同步 · 本地最高 ' + (local?.best ?? platform.leaderboard.best) : '';

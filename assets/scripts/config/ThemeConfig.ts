@@ -27,9 +27,9 @@ export const BLOCK_SYMBOLS = ['+', 'O', '=', 'X', '#'] as const;
 
 export const THEME = {
     /** 设计基准底色（深色表面参考色） */
-    bgSolid: new Color(179, 231, 232, 255),
+    bgSolid: new Color(255, 220, 212, 255),
     /** 背景图边缘主色：窗口比例与设计不一致时填满留边 / 相机清屏色 / 网页底色 */
-    bgEdge: new Color(170, 220, 224, 255),
+    bgEdge: new Color(223, 176, 165, 255),
     /** 玻璃卡（panel_card 原图已含半透明，这里保持白色不染） */
     card: new Color(255, 255, 255, 255),
     cardBorder: new Color(255, 255, 255, 90),
@@ -39,8 +39,8 @@ export const THEME = {
     emptyCell: new Color(255, 255, 255, 255),
 
     /** 浅色表面文字 */
-    textPrimary: new Color(34, 61, 81, 255),
-    textSecondary: new Color(65, 82, 99, 255),
+    textPrimary: new Color(51, 32, 63, 255),
+    textSecondary: new Color(107, 84, 120, 255),
     /** 深色表面文字 */
     textOnDark: new Color(255, 255, 255, 255),
     textOnDarkSoft: new Color(200, 190, 255, 255),
@@ -48,11 +48,11 @@ export const THEME = {
     outlineDark: new Color(34, 20, 78, 255),
 
     /** 珊瑚橘主按钮、薄荷青次按钮。 */
-    primary: new Color(235, 93, 65, 255),
+    primary: new Color(255, 95, 66, 255),
     primaryPressed: new Color(215, 80, 61, 255),
     primaryShadow: new Color(178, 73, 66, 255),
     primaryOutline: new Color(142, 60, 41, 255),
-    secondary: new Color(26, 147, 163, 255),
+    secondary: new Color(15, 182, 154, 255),
     secondaryBorder: new Color(40, 113, 137, 255),
     secondaryOutline: new Color(28, 88, 105, 255),
     /** ghost 按钮文字（浅紫底） */
@@ -76,7 +76,7 @@ export const THEME = {
     ghost: new Color(255, 255, 255, 90),
 
     /** 弹窗后的蓝绿色遮罩保留场景的日光。 */
-    mask: new Color(49, 108, 122, 139),
+    mask: new Color(88, 42, 64, 125),
     /** 胶囊条（Toast / 标签 / 雾格）深色底 */
     strip: new Color(22, 14, 64, 225),
     /** 进度条 */
@@ -111,11 +111,11 @@ export const THEME = {
 
     /** 五色方块（宝石果冻；色相与 v1~v3 一致：粉/橙/绿/蓝/紫） */
     blockColors: [
-        new Color(255, 78, 140, 255),
-        new Color(255, 158, 36, 255),
-        new Color(40, 210, 140, 255),
-        new Color(58, 148, 255, 255),
-        new Color(172, 96, 255, 255),
+        new Color(240, 56, 111, 255),
+        new Color(240, 124, 10, 255),
+        new Color(18, 179, 126, 255),
+        new Color(42, 114, 234, 255),
+        new Color(139, 63, 240, 255),
     ],
     /** 方块高光/暗边 */
     blockHighlight: new Color(255, 255, 255, 72),

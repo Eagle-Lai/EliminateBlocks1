@@ -1,17 +1,15 @@
 /** 章节页签：Icon / Name / Stars / Lock。 */
-import { _decorator, Label, Node, Sprite } from 'cc';
+import { _decorator, Color, Label, Node, Sprite } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
-import { setActive, setLabel } from './ViewUtils';
-import { assets } from '../service/AssetService';
 import { ART } from '../config/AssetKeys';
+import { loadSprite, setActive, setLabel } from './ViewUtils';
 
 const { ccclass, property } = _decorator;
 
 @ccclass('ChapterTabView')
 export class ChapterTabView extends UIView {
     @property(Node) selection: Node | null = null;
-    @property(Sprite) icon: Sprite | null = null;
     @property(Label) nameLabel: Label | null = null;
     @property(Label) starsLabel: Label | null = null;
     @property(Node) lock: Node | null = null;
@@ -21,29 +19,22 @@ export class ChapterTabView extends UIView {
         this.assertRefs([['nameLabel', this.nameLabel], ['button', this.button]]);
     }
 
-    private _iconKey = '';
-
     setPager(page: number, total: number): void {
-        this._iconKey = '';
-        setActive(this.icon?.node ?? null, false);
-        setActive(this.lock, false);
-        setActive(this.selection, false);
-        setLabel(this.nameLabel, page === total ? '上一页' : '下一页');
-        setLabel(this.starsLabel, `${page} / ${total}`);
-        this.button?.setInteractable(true);
+        this.setChapter('', page === total ? '上一页' : '下一页', 0, true, false);
+        setLabel(this.starsLabel, page + ' / ' + total);
     }
 
-    setChapter(iconKey: string, name: string, stars: number, unlocked: boolean, selected: boolean): void {
+    setChapter(icon: string, name: string, stars: number, unlocked: boolean, selected: boolean): void {
+        const dot = this.node.getChildByName('Dot');
+        setActive(dot, !!icon);
+        if (dot && icon) loadSprite(dot.getComponent(Sprite), ART.icon(icon));
         setLabel(this.nameLabel, name);
-        setLabel(this.starsLabel, `${stars}/60 ★`);
+        setLabel(this.starsLabel, stars + '/60 ★');
         setActive(this.lock, !unlocked);
         setActive(this.selection, selected);
         this.button?.setInteractable(unlocked);
-        this._iconKey = iconKey;
-        setActive(this.icon?.node ?? null, true);
-        assets.loadSpriteFrame(ART.icon(iconKey)).then((sf) => {
-            if (this._iconKey === iconKey && this.icon && this.icon.isValid) this.icon.spriteFrame = sf;
-        });
+        if (this.nameLabel) this.nameLabel.color = selected ? Color.WHITE : new Color(51, 32, 63);
+        if (this.starsLabel) this.starsLabel.color = selected ? Color.WHITE : new Color(156, 135, 168);
     }
 
     bind(onClick: () => void): void {

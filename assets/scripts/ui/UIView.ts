@@ -12,7 +12,7 @@ const { ccclass } = _decorator;
 @ccclass('UIView')
 export class UIView extends Component {
     /** 由 UIManager 注入，避免循环依赖 */
-    static host: { close(key: string): void } | null = null;
+    static host: { close(key: string): void; refreshNativeAds(): void } | null = null;
 
     /** 由 UIManager 注入 */
     key = '';

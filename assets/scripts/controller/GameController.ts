@@ -139,7 +139,7 @@ export class GameController extends Component {
 
         this._tutorial?.destroy();
         this._tutorial = new TouchTutorial(this._view, () => this._finishTutorial());
-        this._view.hud?.bind(() => this.requestPause(), () => this.requestRestart(), () => this.requestTutorial());
+        this._view.hud?.bind(() => this.requestPause(), () => this.requestRestart(), () => this.requestTutorial(), () => this.requestSettings());
         this._view.pad?.bind(() => {
             if (this._fsm.state === 'tutorial') this._tutorial?.dropPracticePiece();
             else this.hardDrop();
@@ -576,7 +576,12 @@ export class GameController extends Component {
 
     private _setTitle(run: RunContext): void {
         const cfg = run.config;
-        const title = cfg.firstClearPractice ? '首消练习 · 对准落点后直落' : cfg.basicRules && cfg.levelId === 1 && run.lockCount === 0 ? '第 1 关 · 对准落点后直落' : cfg.title;
+        let title = cfg.title;
+        if (cfg.firstClearPractice) title = '首消练习 · 对准落点后直落';
+        else if (cfg.mode === 'level') {
+            const detail = cfg.levelId === 1 && !run.lockCount ? '对准落点后直落' : cfg.title;
+            title = '第 ' + cfg.levelId + ' 关 · ' + detail;
+        }
         this._view.hud?.setTitle(title);
     }
 
@@ -686,10 +691,10 @@ export class GameController extends Component {
             this._fsm.force('playing');
             return;
         }
-        const picker = pickerView as unknown as { play: (o: unknown[]) => Promise<number | null> };
+        const picker = pickerView as unknown as { play: (o: unknown[], round: number) => Promise<number | null> };
         const offers = run.talents.offer(run.rng, false, { allowHints: !!run.config.hint, allowStoneBonus: run.goal?.goal.type === 'stone' });
         audio.play('talent_appear');
-        const chosen = await picker.play(offers as unknown[]);
+        const chosen = await picker.play(offers as unknown[], run.talents.offersUsed + 1);
         if (run.cancelled) return;
         const startSugarBefore = run.mods.startSugar;
         if (chosen === null) {
@@ -744,7 +749,7 @@ export class GameController extends Component {
         const bonusCoins = run.config.mode === 'daily' ? WECHAT_ADS.bonus.dailyClearCoins :
             Math.floor(baseCoins * WECHAT_ADS.bonus.multiplier) || WECHAT_ADS.bonus.failureCoins;
         this._showResult(dialog, run, bonusCoins, {
-            tag: run.config.mode === 'daily' ? '每日挑战' : '关卡结算',
+            outcome: 'win', tag: run.config.mode === 'daily' ? '每日挑战' : '关卡结算',
             title: stars === 3 ? '完美通关' : '通关成功',
             score: String(this._score.score),
             subtitle: (run.config.mode === 'daily' ? `消除 ${run.goal!.cleared} 格 · 用了 ${run.lockCount} 步` :
@@ -1006,7 +1011,7 @@ export class GameController extends Component {
         if (!dialog) { nav.toHome(); return; }
         if (run.config.mode === 'weekly') {
             this._showResult(dialog, run, 0, {
-                tag: '周挑战 · 特殊方块',
+                outcome: 'weekly', tag: '周挑战',
                 title: reason,
                 score: String(this._score.score),
                 subtitle: '本地最佳 ' + this._best + ' 分 · 已落 ' + run.lockCount + ' 块\n' + WEEKLY.ruleText,
@@ -1024,7 +1029,8 @@ export class GameController extends Component {
             leaderboard: run.config.mode === 'endless' ? {
                 text: '全服排行', onClick: () => nav.openLeaderboard(() => void this._showFailureResult(run, reason)),
             } : undefined,
-            tag: '本局结束',
+            tip: run.goal ? (run.config.basicRules ? run.goal.levelLines().find(line => line.indexOf('已完成') < 0) : run.goal.text()) : '横竖连接同色块可消除',
+            outcome: 'over', tag: '本局结束',
             title: reason,
             score: String(this._score.score),
             subtitle: run.config.mode === 'daily' ? `消除 ${run.goal!.cleared} 格 · 用了 ${run.lockCount} 步` :
@@ -1215,6 +1221,24 @@ export class GameController extends Component {
         this._refreshProgress(run);
         this.syncPiece();
         audio.play('undo');
+    }
+
+    private requestSettings(): void {
+        const run = this._run;
+        if (!run || !this._fsm.canAcceptInput()) return;
+        const contrast = storage.getBool(StorageKey.Contrast);
+        this._stopInputForPause();
+        nav.openSettings(() => {
+            if (!this.isValid || this._run !== run || run.cancelled || this._fsm.state !== 'paused') return;
+            this._view.applyMotionPreferences();
+            if (contrast !== storage.getBool(StorageKey.Contrast)) {
+                this._view.board?.refreshBlockStyles();
+                this.syncPiece();
+                this._view.hud?.setNext(this._nextPiece, this._frames);
+            }
+            this.resume();
+            if (this._appHidden) this.requestPause();
+        });
     }
 
     requestPause(): void {

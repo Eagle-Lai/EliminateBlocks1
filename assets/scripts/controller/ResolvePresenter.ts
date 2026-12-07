@@ -164,6 +164,8 @@ export class ResolvePresenter {
                     }
                     if (info.chain >= 2 || info.biggest >= 5) {
                         this.view.flyScoreStars(board.cellToLocal(info.anchor.r, info.anchor.c), info.chain >= 2 ? 3 : 2, scoreColor, info.chain >= 3);
+                    } else {
+                        this.view.flashArena(1, scoreColor);
                     }
                 }
 

@@ -23,6 +23,7 @@ const manager = {
 const presentation = {
     'cc': { _decorator: { ccclass: () => type => type, property: () => () => {} }, Component: class {}, Vec3: class {}, sys: {}, instantiate: prefab => prefab, isValid: obj => !!obj && obj.valid !== false },
     '../ui/UIManager': { UIManager: { instance: manager } },
+    '../view/CandyAmbience': { CandyAmbience: { showPage() {} } },
     '../config/ThemeConfig': { THEME: { clearHighlights: [], blockColors: [] } },
     '../service/AudioService': { audio: { play() {}, playBgm() {} } },
     '../service/HapticService': { haptic: { light() {}, medium() {} } },
@@ -85,6 +86,49 @@ async function place(game, rotation, col) {
 }
 
 async function main() {
+    // Use the real boot and Home routing paths with a failed first Home request.
+    const bootEntry = new GameEntry();
+    bootEntry.isValid = true;
+    const bootDelays = new Map();
+    bootEntry.scheduleOnce = (fn, seconds) => bootDelays.set(fn, seconds);
+    bootEntry.unschedule = fn => bootDelays.delete(fn);
+    bootEntry._preloadHome = async () => {};
+    bootEntry._placeAd = () => {};
+    let clickRetry;
+    let tip;
+    let homeLoads = 0;
+    let homeBindings = 0;
+    const bootView = { node: { off() { clickRetry = null; }, once(event, fn) { clickRetry = fn; } },
+        setProgress(value, text) { tip = text; } };
+    const bootManager = { get: () => bootView, closeLayer() {}, open: async () =>
+        ++homeLoads === 1 ? null : { bind() { homeBindings++; } } };
+    bootEntry.uiRoot = { getComponent: () => bootManager };
+    const managerType = presentation['../ui/UIManager'].UIManager;
+    managerType.instance = bootManager;
+    presentation.cc.Node = { EventType: { TOUCH_END: 'touch-end' } };
+    const bootAssets = presentation['../service/AssetService'].assets;
+    let bundles = 0;
+    bootAssets.loadBundle = async () => ++bundles > 1;
+    try {
+        await bootEntry._boot();
+        assert.equal(bootEntry._booted, false);
+        assert.equal(bootDelays.get(clickRetry), 1);
+        await bootEntry._boot();
+        assert.equal(homeLoads, 1);
+        assert.match(tip, /重试/);
+        assert.equal(bootEntry._booted, false);
+        assert.equal(bootDelays.get(clickRetry), 2);
+        clickRetry();
+        await bootEntry._boot(); // a second tap while loading must not open another Home
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(homeBindings, 1);
+        assert.equal(bootEntry._booted, true);
+        assert.equal(bootDelays.has(bootEntry._retryBoot), false);
+    } finally {
+        managerType.instance = manager;
+        delete bootAssets.loadBundle;
+        delete presentation.cc.Node;
+    }
     const onboarding = new GameEntry();
     for (const target of [endlessConfig(71), levelConfig(LEVELS[0]), dailyConfig({
         id: 1, moveLimit: 6, goal: { type: 'cells', target: 12 },

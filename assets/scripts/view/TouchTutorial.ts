@@ -89,8 +89,10 @@ export class TouchTutorial {
         this.root.getComponent(UITransform)!.setContentSize(layout.width, layout.height);
         const help = this.view.hud!.helpBtn!.node;
         this.root.getChildByName('RestartGuide')!.setWorldPosition(help.worldPosition);
-        const helpY = this.root.getComponent(UITransform)!.convertToNodeSpaceAR(help.worldPosition).y;
-        this.root.getChildByName('Skip')!.setPosition(layout.width / 2 - 78, helpY);
+        const helpPos = this.root.getComponent(UITransform)!.convertToNodeSpaceAR(help.worldPosition);
+        const skip = this.root.getChildByName('Skip')!;
+        const gap = (help.getComponent(UITransform)!.width + skip.getComponent(UITransform)!.width) / 2 + 14;
+        skip.setPosition(helpPos.x + gap, helpPos.y);
         for (const block of this.piece.children) block.getComponent(UITransform)!.setContentSize(this.cell, this.cell);
         this.draw();
     }

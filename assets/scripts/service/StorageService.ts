@@ -7,6 +7,7 @@ const VERSION = 1;
 
 interface Wallet {
     balance: number;
+    chapterRewards: number[];
     freeHintUsed: boolean;
     lastHintDate: string;
 }
@@ -140,9 +141,19 @@ class StorageServiceImpl {
         const raw = this.getJson<Partial<Wallet> | number>(StorageKey.Coins, 0);
         return {
             balance: Math.max(0, this.getNumber(StorageKey.Coins)),
+            chapterRewards: typeof raw === 'object' && Array.isArray(raw?.chapterRewards) ? raw.chapterRewards : [],
             freeHintUsed: typeof raw === 'object' && raw?.freeHintUsed === true,
             lastHintDate: typeof raw === 'object' ? raw?.lastHintDate ?? '' : '',
         };
+    }
+
+    claimChapterReward(chapter: number, amount: number): boolean {
+        const wallet = this.wallet();
+        if (wallet.chapterRewards.indexOf(chapter) >= 0) return false;
+        wallet.balance += amount;
+        wallet.chapterRewards.push(chapter);
+        this.setJson(StorageKey.Coins, wallet);
+        return true;
     }
 
     changeCoins(amount: number): number {

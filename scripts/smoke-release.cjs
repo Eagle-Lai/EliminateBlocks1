@@ -7,10 +7,10 @@
  *
  * 每个视口检查：
  *   - 启动 → 首页；首页/局内/弹窗关键节点全部落在可视画布内（适配越界检测）
- *   - 无尽：← → 旋转 直落 生效；暂停/继续；切后台自动暂停；重开确认；堆顶判负 → 结算 → 返回首页
+ *   - 无尽：拖动、轻点旋转、直落生效，设置返回同局；暂停/继续；切后台自动暂停；重开确认；堆顶判负 → 结算 → 返回首页
  *   - 关卡：章节页 → 锁定章节提示 → 第 1 关开局 → 暂停 → 返回首页
  *   - 每日：面板 → 开始挑战 → 暂停 → 返回首页
- *   - 设置：音效开关文案切换、返回
+ *   - 设置：音效开关状态切换、返回
  *   - 日历选框、目标和实际开局日期一致；首页无回放入口
  *   - 全程 pageerror / console.error 为 0
  */
@@ -161,7 +161,7 @@ window.__sm = (() => {
             check('启动进入首页', (await stack()).includes('panel:home'));
             await sleep(500);
             timings.homeFromNavigationMs = await page.evaluate(() => Math.round(performance.now()));
-            await inside('首页', ['Home/GameTitle', 'Home/Btn_Endless', 'Home/Btn_Levels', 'Home/Btn_Daily', 'Home/Btn_Settings', 'Home/BestTag', 'Home/CoinTag', 'Home/Hint']);
+            await inside('首页', ['Home/Btn_Endless', 'Home/Btn_Levels', 'Home/Btn_Daily', 'Home/Btn_Settings', 'Home/Best', 'Home/Btn_Coins', 'Home/Hint']);
             await shot('01-home');
 
             // ── 无尽 ──
@@ -178,11 +178,11 @@ window.__sm = (() => {
             }
             check('无尽开局 playing', (await waitFor(async () => (await state()).state === 'playing', 5000)));
             timings.firstRouteWithPracticeMs = Math.round(await page.evaluate(() => performance.now()) - entryAt);
-            await inside('局内', ['HUD/Btn_Pause', 'HUD/Btn_Restart', 'HUD/ScoreCard', 'HUD/NextCard', 'HUD/Btn_Help', 'Pad/Btn_Drop', 'SugarRail/Btn_Burst', 'BoardHost/Frame']);
+            await inside('局内', ['HUD/Btn_Pause', 'HUD/Btn_Restart', 'HUD/Score', 'HUD/NextCard', 'HUD/Btn_Settings', 'HUD/Btn_Help', 'Pad/Btn_Drop', 'SugarRail/Btn_Burst', 'BoardHost/Frame']);
             const board = await rect('BoardHost/Frame');
             const x = board.x + board.w / 2;
             const y = board.y + board.h / 2;
-            const cell = board.w / 10;
+            const cell = await page.evaluate(() => cc.js.getClassByName('UIManager').instance.get('gameScreen').board.cell) * (await rect('Pad')).canvas.w / 750;
             const slide = async (offset) => {
                 if (vp.mobile) {
                     const touch = await page.touchscreen.touchStart(x, y);
@@ -206,6 +206,23 @@ window.__sm = (() => {
             else await page.mouse.click(x, y);
             const s3 = await state();
             check('轻点旋转', s3.rot !== s2.rot);
+            const controls = await ev(`(() => {
+                const screen = cc.js.getClassByName('UIManager').instance.get('gameScreen');
+                const children = screen.pad.node.children.map(n => n.name);
+                const drop = screen.pad.dropBtn.node;
+                const size = drop.getComponent(cc.js.getClassByName('cc.UITransform'));
+                return {children, centered: Math.abs(drop.worldPosition.x - screen.boardHost.worldPosition.x) < 1,
+                    enlarged: size.width >= 390 && size.height >= 136, left: [screen.hud.settingsBtn, screen.hud.helpBtn].every(b => b.node.position.x < -150)};
+            })()`);
+            check('底部只保留直落节点与热区', controls.children.join() === 'Btn_Drop');
+            check('直落在棋盘正下方居中并使用放大的触控区', controls.centered && controls.enlarged);
+            check('设置和问号位于对局左上', controls.left);
+            await tap('HUD/Btn_Settings');
+            const frozen = await state();
+            check('局内设置暂停当前局', frozen.state === 'paused' && (await stack()).includes('popup:settings'));
+            await tap('Settings/Card/Btn_Back');
+            const resumed = await state();
+            check('关闭设置恢复同一落块', resumed.state === 'playing' && resumed.x === frozen.x && resumed.rot === frozen.rot);
             await shot('02-play');
             await tap('Pad/Btn_Drop', 700);
             check('直落后生成新块', (await state()).y !== null);
@@ -302,7 +319,7 @@ window.__sm = (() => {
             // ── 每日 ──
             await tap('Home/Btn_Daily', 1400);
             check('每日面板', (await stack()).includes('panel:dailyPanel'));
-            await inside('每日面板', ['DailyPanel/Title', 'DailyPanel/Calendar', 'DailyPanel/Btn_Play', 'DailyPanel/Btn_Back', 'DailyPanel/InfoCard']);
+            await inside('每日面板', ['DailyPanel/Btn_Today', 'DailyPanel/Calendar', 'DailyPanel/Btn_Play', 'DailyPanel/Btn_Back', 'DailyPanel/InfoCard']);
             const selection = () => ev(`(() => {
                 const v = cc.js.getClassByName('UIManager').instance.get('dailyPanel');
                 const cells = v.calendar.children;
@@ -354,10 +371,10 @@ window.__sm = (() => {
             // ── 设置 ──
             await tap('Home/Btn_Settings', 900);
             check('设置弹窗', (await stack()).includes('popup:settings'));
-            const before = await ev(`__sm.label('Settings/Card/Btn_Mute/Label')`);
+            const before = await ev(`__sm.active('Settings/Card/Btn_Mute/On')`);
             await tap('Settings/Card/Btn_Mute', 500);
-            const after = await ev(`__sm.label('Settings/Card/Btn_Mute/Label')`);
-            check('音效开关文案切换', before !== after, `${before} → ${after}`);
+            const after = await ev(`__sm.active('Settings/Card/Btn_Mute/On')`);
+            check('音效开关状态切换', before !== after, `${before} → ${after}`);
             await tap('Settings/Card/Btn_Mute', 500);
             await tap('Settings/Card/Btn_LowMotion', 300);
             await tap('Settings/Card/Btn_Contrast', 300);

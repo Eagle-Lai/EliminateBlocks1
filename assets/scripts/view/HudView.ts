@@ -1,27 +1,24 @@
 /**
  * 顶部 HUD：左侧操作按钮与异变角标、右侧品牌，以及下方的对局卡片。
  */
-import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, UITransform, Vec3, instantiate, tween } from 'cc';
+import { _decorator, Label, Node, Sprite, SpriteFrame, Tween, Vec3, instantiate, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
-import { setLabel, setActive, setSize, setPos, fmt } from './ViewUtils';
+import { setLabel, setActive, setPos, setSize, fmt } from './ViewUtils';
 import { TUNING } from '../config/GameTuning';
 import { storage, StorageKey } from '../service/StorageService';
-import { BLOCK_SYMBOLS, THEME } from '../config/ThemeConfig';
+import { BLOCK_SYMBOLS } from '../config/ThemeConfig';
 import type { RunContext } from '../app/RunContext';
 import type { PieceModel } from '../core/PieceModel';
-import { popArt, scatter } from './UIMotion';
-import { RibbonFlight } from './RibbonFlight';
+import { popArt } from './UIMotion';
 
 const { ccclass, property } = _decorator;
-const CARDS_Y = -42;
 
 @ccclass('HudView')
 export class HudView extends UIView {
-    @property(Sprite) artwork: Sprite | null = null;
+    @property(UIButton) settingsBtn: UIButton | null = null;
+    @property(Node) basicDeck: Node | null = null;
     @property(Node) deck: Node | null = null;
-    @property(Node) scoreSparks: Node | null = null;
-    @property(Label) brandLabel: Label | null = null;
     @property(Label) titleLabel: Label | null = null;
     @property(Label) scoreLabel: Label | null = null;
     @property(Label) bestLabel: Label | null = null;
@@ -30,7 +27,6 @@ export class HudView extends UIView {
     @property(Label) goalValueLabel: Label | null = null;
     @property(Sprite) progressFill: Sprite | null = null;
     @property(Node) goalCard: Node | null = null;
-    @property(Sprite) goalGlint: Sprite | null = null;
     @property(Node) mutationBadgeHost: Node | null = null;
     @property(Node) nextCard: Node | null = null;
     @property(Sprite) next0: Sprite | null = null;
@@ -45,49 +41,44 @@ export class HudView extends UIView {
     private _lastScore = -1;
     private _lastLevel = -1;
     private _lastProgress = -1;
-    private _titleOffset = 0;
-    private _goalValue: string | null = null;
-    private _goalFlash = THEME.goalGlint.clone();
 
     onOpen(): void {
         this.assertRefs([
             ['scoreLabel', this.scoreLabel],
             ['levelLabel', this.levelLabel],
             ['progressFill', this.progressFill],
+            ['helpBtn', this.helpBtn],
+            ['settingsBtn', this.settingsBtn],
+            ['basicDeck', this.basicDeck],
             ['pauseBtn', this.pauseBtn],
             ['restartBtn', this.restartBtn],
         ]);
     }
 
-    bind(onPause: () => void, onRestart: () => void, onHelp: () => void): void {
+    bind(onPause: () => void, onRestart: () => void, onHelp: () => void, onSettings: () => void): void {
+        if (this.settingsBtn) this.settingsBtn.onClick = onSettings;
         if (this.helpBtn) this.helpBtn.onClick = onHelp;
         if (this.pauseBtn) this.pauseBtn.onClick = onPause;
         if (this.restartBtn) this.restartBtn.onClick = onRestart;
+    }
+
+    alignControls(capsuleOffset: number): void {
+        for (const button of [this.settingsBtn, this.helpBtn, this.restartBtn, this.pauseBtn, this.practiceSkip]) {
+            if (button) setPos(button.node, button.node.position.x, 53 + capsuleOffset);
+        }
     }
 
     setTitle(text: string): void {
         setLabel(this.titleLabel, text);
     }
 
-    setTitleOffset(offset: number): void {
-        const shift = offset - this._titleOffset;
-        if (!shift) return;
-        this._titleOffset = offset;
-        const nodes = [this.artwork?.node, this.deck, this.brandLabel?.node, this.titleLabel?.node,
-            this.scoreLabel?.node.parent, this.levelLabel?.node.parent, this.goalCard, this.nextCard];
-        for (const node of nodes) {
-            if (node) setPos(node, node.position.x, node.position.y - shift);
-        }
-    }
-
     setScore(score: number): void {
         if (this._lastScore === score) return;
         const gained = this._lastScore >= 0 && score > this._lastScore;
         this._lastScore = score;
-        setLabel(this.scoreLabel, fmt(score));
+        setLabel(this.scoreLabel, score.toLocaleString('en-US'));
         if (gained) {
             popArt(this.scoreLabel?.node, 0, 1.16);
-            scatter(this.scoreSparks, 80, 28);
         }
     }
 
@@ -106,11 +97,11 @@ export class HudView extends UIView {
     setLevel(level: number): void {
         if (this._lastLevel === level) return;
         this._lastLevel = level;
-        setLabel(this.levelLabel, String(level));
+        setLabel(this.levelLabel, '等级 ' + level);
     }
 
     setProgress(p: number): void {
-        const value = Math.max(0, Math.min(1, p));
+        const value = Math.max(0, Math.min(1, this._goalRatio ?? p));
         if (Math.abs(value - this._lastProgress) < 0.005) return;
         this._lastProgress = value;
         if (this.progressFill) {
@@ -124,86 +115,56 @@ export class HudView extends UIView {
         }
     }
 
+    private _goalRatio: number | null = null;
+
     showRunGoal(run: RunContext): void {
         const goal = run.goal;
-        if (!run.config.basicRules || !goal) {
-            this.setGoal(!!goal, goal?.text(), goal?.progressText());
+        if (!goal) {
+            this._goalRatio = null;
+            this.setGoal(false);
             return;
         }
-        const tutorial = run.config.levelId === 1 && run.lockCount === 0;
         const lines = goal.levelLines();
-        const heading = tutorial ? '把落块接到棋盘上的同色方块，横竖连成 3 格就能消除' :
-            lines.length === 2 ? '完成以下两项目标' : '本关目标';
-        const dailyHeading = `${lines.length === 2 ? '双目标' : '本题目标'} · 余 ${run.movesLeft} 步`;
-        setLabel(this.goalLabel, run.config.mode === 'daily' ? dailyHeading : heading);
-        const value = lines.join('\n');
-        const changed = this._goalValue !== null && this._goalValue !== value;
-        this._goalValue = value;
-        setLabel(this.goalValueLabel, value);
-        if (changed) this._flashGoal();
+        let heading = lines.length === 2 ? '完成以下两项目标' : '本关目标';
+        if (run.config.mode === 'daily') heading = (lines.length === 2 ? '双目标' : '本题目标') + ' · 余 ' + run.movesLeft + ' 步';
+        else if (run.config.levelId === 1 && !run.lockCount) heading = '把不同落块的同色格横竖连成 3 格';
+        const value = run.config.basicRules ? lines.join('\n') : goal.progressText();
+        if (!run.config.basicRules) heading = goal.text();
+        const changed = !!this.goalValueLabel?.string && this.goalValueLabel.string !== value;
+        this.setGoal(true, heading, value);
+        if (changed && !storage.getBool(StorageKey.LowMotion)) popArt(this.goalValueLabel?.node, 0, 1.05);
+        this._goalRatio = goal.ratio;
+        this.setProgress(goal.ratio);
     }
 
     setBasicLayout(basic: boolean): void {
-        this._goalValue = null;
-        this._clearGoalFlash();
-        setActive(this.scoreLabel?.node.parent ?? null, !basic);
-        setActive(this.levelLabel?.node.parent ?? null, !basic);
-        setSize(this.goalCard, basic ? 558 : 158, 96);
-        setSize(this.goalGlint?.node ?? null, basic ? 530 : 160, 90);
-        setPos(this.goalCard, basic ? -67 : 135, CARDS_Y - this._titleOffset);
-        setPos(this.goalLabel?.node ?? null, 0, basic ? 30 : 14);
-        if (this.goalLabel) this.goalLabel.fontSize = basic ? 20 : 18;
-        setSize(this.goalLabel?.node ?? null, basic ? 540 : 154, 28);
-        setPos(this.goalValueLabel?.node ?? null, 0, basic ? -13 : -24);
+        setActive(this.deck, !basic);
+        setActive(this.basicDeck, basic);
+        for (const item of [this.scoreLabel, this.bestLabel, this.progressFill]) setActive(item?.node ?? null, !basic);
+        setPos(this.goalCard, basic ? -96 : 32, -51);
+        setSize(this.goalCard, basic ? 468 : 234, 106);
+        setSize(this.goalLabel?.node ?? null, basic ? 456 : 221, 30);
+        setPos(this.goalLabel?.node ?? null, 0, basic ? 33 : 32);
+        setSize(this.goalValueLabel?.node ?? null, basic ? 456 : 226, basic ? 62 : 31);
+        setPos(this.goalValueLabel?.node ?? null, 0, basic ? -14 : 0);
         if (this.goalValueLabel) {
-            this.goalValueLabel.fontSize = basic ? 25 : 16;
-            this.goalValueLabel.lineHeight = basic ? 28 : 20;
+            this.goalValueLabel.fontSize = basic ? 24 : 18;
+            this.goalValueLabel.lineHeight = basic ? 28 : 21;
         }
-        if (!basic) this._layoutScoreCards(false);
-        setActive(this.goalCard, basic);
-    }
-
-    private _flashGoal(): void {
-        const width = this.goalCard?.getComponent(UITransform)?.width;
-        if (width) RibbonFlight.at(this.goalCard)?.play(-width * 0.42, -36, width * 0.42, -36, 3);
-        const glint = this.goalGlint;
-        if (!glint) return;
-        Tween.stopAllByTarget(this._goalFlash);
-        this._goalFlash.a = 112;
-        glint.color = this._goalFlash;
-        tween(this._goalFlash).to(0.46, { a: 0 }, {
-            easing: 'quadOut',
-            onUpdate: () => { glint.color = this._goalFlash; },
-        }).start();
-    }
-
-    private _clearGoalFlash(): void {
-        Tween.stopAllByTarget(this._goalFlash);
-        this._goalFlash.a = 0;
-        if (this.goalGlint) this.goalGlint.color = this._goalFlash;
+        this._goalRatio = null;
+        this._lastProgress = -1;
     }
 
     onDisable(): void {
-        this._clearGoalFlash();
         if (this.progressFill) Tween.stopAllByTarget(this.progressFill);
     }
 
     setGoal(visible: boolean, text = '', value = ''): void {
-        if (this.goalCard && visible !== this.goalCard.active) this._layoutScoreCards(visible);
         setActive(this.goalCard, visible);
+        setActive(this.levelLabel?.node ?? null, !visible);
         if (!visible) return;
         setLabel(this.goalLabel, text);
         setLabel(this.goalValueLabel, value);
-    }
-
-    private _layoutScoreCards(withGoal: boolean): void {
-        const score = this.scoreLabel?.node.parent ?? null;
-        const level = this.levelLabel?.node.parent ?? null;
-        const y = CARDS_Y - this._titleOffset;
-        setSize(score, withGoal ? 220 : 292, 96);
-        setPos(score, withGoal ? -240 : -204, y);
-        setSize(level, withGoal ? 170 : 258, 96);
-        setPos(level, withGoal ? -35 : 86, y);
     }
 
     private _extraNext: Sprite[] = [];
@@ -265,5 +226,10 @@ export class HudView extends UIView {
 
     setMutationVisible(visible: boolean): void {
         setActive(this.mutationBadgeHost, visible);
+        const mode = this.titleLabel?.node.parent;
+        if (mode) {
+            setPos(mode, visible ? 242 : 159, 53);
+            mode.setScale(visible ? 0.65 : 1, 1, 1);
+        }
     }
 }

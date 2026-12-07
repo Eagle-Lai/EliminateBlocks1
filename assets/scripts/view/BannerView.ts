@@ -4,7 +4,7 @@ import { UIView } from '../ui/UIView';
 import { setLabel } from './ViewUtils';
 import { playClip } from '../utils/Anim';
 import { TUNING } from '../config/GameTuning';
-import { THEME } from '../config/ThemeConfig';
+import { setSize } from './ViewUtils';
 
 const { ccclass, property } = _decorator;
 
@@ -16,7 +16,6 @@ export class BannerView extends UIView {
     @property(Node) panel: Node | null = null;
     @property(Label) label: Label | null = null;
     @property(Sprite) bg: Sprite | null = null;
-    @property(Node) impactPlate: Node | null = null;
 
     private _queue: Array<{ text: string; kind: BannerKind; impact?: boolean }> = [];
     private _playing = false;
@@ -51,23 +50,9 @@ export class BannerView extends UIView {
         this._playing = true;
         this.node.active = true;
         setLabel(this.label, item.text);
-        if (this.impactPlate) this.impactPlate.active = this._impact;
-        if (this.label) {
-            this.label.fontSize = this._impact ? 48 : 26;
-            this.label.lineHeight = this._impact ? 61 : 33;
-            this.label.isItalic = this._impact;
-            this.label.color = this._impact && item.kind !== 'row' ? THEME.clearGold : THEME.bannerText;
-            this.label.outlineWidth = this._impact ? 6 : 3;
-        }
-        if (this.bg) {
-            this.bg.enabled = !this._impact;
-            this.bg.color =
-                item.kind === 'level'
-                    ? THEME.bannerLevel
-                    : item.kind === 'row'
-                      ? THEME.bannerRow
-                      : THEME.bannerCombo;
-        }
+        const width = Math.max(158, Math.min(350, 54 + item.text.length * 24));
+        setSize(this.bg?.node ?? null, width + 64, 124);
+        setSize(this.label?.node ?? null, width - 22, 50);
         if (!this.panel) { this.clear(); return; }
 
         const op = this.panel.getComponent(UIOpacity) || this.panel.addComponent(UIOpacity);
@@ -75,14 +60,11 @@ export class BannerView extends UIView {
         panel.setPosition(0, 0, 0);
         panel.angle = 0;
         if (this._impact) {
-            panel.setPosition(-66, this.impactY - 10, 0);
-            panel.angle = -4;
-            panel.setScale(1.32, 0.58, 1);
+            panel.setPosition(0, this.impactY, 0);
+            panel.setScale(0.88, 0.88, 1);
             op.opacity = 255;
-            tween(panel).to(0.11, { position: new Vec3(0, this.impactY, 0), angle: 4, scale: new Vec3(1.09, 1.13, 1) }, { easing: 'quadOut' })
-                .to(0.11, { angle: 2, scale: Vec3.ONE }, { easing: 'sineOut' })
-                .delay(0.36).by(0.19, { position: new Vec3(42, 12, 0) }, { easing: 'quadIn' }).start();
-            tween(op).delay(0.58).to(0.19, { opacity: 0 }).call(() => this._next()).start();
+            tween(panel).to(0.15, { scale: Vec3.ONE }, { easing: 'backOut' }).start();
+            tween(op).delay(0.5).to(0.18, { opacity: 0 }).call(() => this._next()).start();
             return;
         }
         op.opacity = 0;

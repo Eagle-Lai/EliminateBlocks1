@@ -1,22 +1,20 @@
 /** 日期的金框表示当前选择，文字和星标表示日期状态。 */
-import { _decorator, Label, Node, Sprite } from 'cc';
+import { _decorator, Color, Label, Node, Sprite } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
-import { loadSprite, setActive, setLabel } from './ViewUtils';
 import { ART } from '../config/AssetKeys';
 import type { DailyIndexEntry } from '../config/DailyIndex';
+import { loadSprite, setActive, setLabel } from './ViewUtils';
 
 const { ccclass, property } = _decorator;
-export const GOAL_SCENE = { score: 3, cells: 2, dual: 5 };
-const GOAL_ICON = { score: 'goal_score', cells: 'goal_color', dual: 'goal_special' };
 
 @ccclass('DayCellView')
 export class DayCellView extends UIView {
     @property(Label) dayLabel: Label | null = null;
+    @property(Sprite) artwork: Sprite | null = null;
     @property(Label) stateLabel: Label | null = null;
     @property(Node) star: Node | null = null;
     @property(Node) selection: Node | null = null;
-    @property(Sprite) artwork: Sprite | null = null;
     @property(UIButton) button: UIButton | null = null;
 
     onOpen(): void {
@@ -24,16 +22,24 @@ export class DayCellView extends UIView {
         this.setSelected(false);
     }
 
-    setDay(entry: DailyIndexEntry, today: boolean, locked: boolean, done: boolean): void {
-        setLabel(this.dayLabel, String(entry.day));
+    private done = false;
+
+    setDay(day: number, locked: boolean, done: boolean, today: boolean, goal: DailyIndexEntry['goalType']): void {
+        this.done = done;
+        const icon = { score: 'goal_score', cells: 'goal_color', dual: 'goal_special' }[goal];
+        loadSprite(this.artwork, ART.icon(icon));
+        setLabel(this.stateLabel, done ? '已完成' : today ? '今天' : locked ? '未开放' : '');
+        setLabel(this.dayLabel, String(day));
         setActive(this.star, done);
-        setLabel(this.stateLabel, today ? (done ? '已完成' : '今天') : done ? '已完成' : locked ? '未开放' : '');
         this.button?.setInteractable(!locked);
-        loadSprite(this.artwork, ART.icon(GOAL_ICON[entry.goalType]));
+        this.setSelected(false);
     }
 
     setSelected(selected: boolean): void {
         setActive(this.selection, selected);
+        const ink = this.done || selected ? Color.WHITE : new Color(128, 97, 94);
+        if (this.dayLabel) this.dayLabel.color = ink;
+        if (this.stateLabel) this.stateLabel.color = ink;
     }
 
     bind(onClick: () => void): void {

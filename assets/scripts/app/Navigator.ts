@@ -6,7 +6,7 @@ export interface NavigatorHandlers {
     startLevel: (id: number) => void | Promise<void>;
     startDaily: (dayOfYear: number) => void;
     startEndless: () => void;
-    openSettings: () => void;
+    openSettings: (onBack?: () => void) => void;
     openWeeklyLeaderboard: (back?: () => void) => void;
     openLeaderboard: (back?: () => void) => void;
 }

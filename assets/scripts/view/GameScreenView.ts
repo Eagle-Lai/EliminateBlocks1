@@ -2,10 +2,11 @@
  * 局内总装：Prefab 里已经放好 Bg / BoardHost / HUD / Pad / SugarRail / ShadowBar /
  * BannerLayer / FloatLayer / FxLayer；代码只把布局数值应用到 BoardHost。
  */
-import { _decorator, Color, Node, Sprite, Tween, UIOpacity, UITransform, Vec3, Widget, tween } from 'cc';
+import { _decorator, Color, Node, Sprite, Tween, UIOpacity, UITransform, Vec3, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { storage, StorageKey } from '../service/StorageService';
 import { THEME } from '../config/ThemeConfig';
+import { CandyAmbience } from './CandyAmbience';
 import { PhoenixFlight } from '../fx/PhoenixFlight';
 import { BoardView } from './BoardView';
 import { PieceView } from './PieceView';
@@ -25,6 +26,9 @@ const { ccclass, property } = _decorator;
 export class GameScreenView extends UIView {
     @property(Sprite) bg: Sprite | null = null;
     @property(Node) boardHost: Node | null = null;
+    @property(CandyAmbience) rimLights: CandyAmbience | null = null;
+    @property(CandyAmbience) cornerLights: CandyAmbience | null = null;
+    @property(CandyAmbience) enamelLights: CandyAmbience | null = null;
     @property(BoardView) board: BoardView | null = null;
     @property(PieceView) piece: PieceView | null = null;
     @property(HudView) hud: HudView | null = null;
@@ -57,16 +61,19 @@ export class GameScreenView extends UIView {
             ['banner', this.banner],
             ['floats', this.floats],
         ]);
-        const low = storage.getBool(StorageKey.LowMotion);
-        if (this.pavilionLight) this.pavilionLight.node.active = !low;
-        if (this.arenaVortex) this.arenaVortex.active = !low;
+        this.applyMotionPreferences();
         this.clearScoreStars();
         if (this.banner) this.banner.onOpen();
         if (this.floats) this.floats.onOpen();
     }
 
-    private _hudTop: number | null = null;
-    private _padBottom: number | null = null;
+
+    applyMotionPreferences(): void {
+        const low = storage.getBool(StorageKey.LowMotion);
+        if (this.pavilionLight) this.pavilionLight.node.active = !low;
+        if (this.arenaVortex) this.arenaVortex.active = !low;
+        if (low) this.clearScoreStars();
+    }
 
     /** 从实际消除点划弧飞向分数。复用三颗星，连续结算时接续最新的轨迹。 */
     flyScoreStars(anchor: Vec3, count: number, color: Color, finisher = false): void {
@@ -132,6 +139,9 @@ export class GameScreenView extends UIView {
     /** 沿棋盘外缘扩散，文字和格区由更靠前的层覆盖。 */
     flashArena(count: number, color: Color): void {
         if (storage.getBool(StorageKey.LowMotion)) return;
+        this.rimLights?.accent();
+        this.cornerLights?.accent();
+        this.enamelLights?.accent();
         const sunlight = this.pavilionLight;
         if (sunlight && count >= 2) {
             Tween.stopAllByTarget(sunlight);
@@ -173,18 +183,9 @@ export class GameScreenView extends UIView {
 
     /** 安全区：HUD 顶对齐、Pad 底对齐的 Widget 叠加刘海/Home 条高度（只改 Widget 偏移） */
     private _applySafeArea(layout: LayoutInfo): void {
-        const hudWidget = this.hud?.node.getComponent(Widget) ?? null;
-        if (hudWidget) {
-            if (this._hudTop === null) this._hudTop = hudWidget.top;
-            hudWidget.top = this._hudTop + layout.safeTop + layout.outerGap;
-            hudWidget.updateAlignment();
-        }
-        const padWidget = this.pad?.node.getComponent(Widget) ?? null;
-        if (padWidget) {
-            if (this._padBottom === null) this._padBottom = padWidget.bottom;
-            padWidget.bottom = this._padBottom + layout.safeBottom + layout.outerGap;
-            padWidget.updateAlignment();
-        }
+        this.hud?.node.setPosition(0, layout.height / 2 - layout.safeTop - layout.titleOffset - 111);
+        this.hud?.alignControls(layout.titleOffset);
+        this.pad?.node.setPosition(layout.boardCenterX, layout.padCenterY);
     }
 
     /** 设置棋盘与右轨的位置/尺寸；HUD/Pad 的位置由 Prefab 的 Widget 决定（叠加安全区） */
@@ -192,7 +193,6 @@ export class GameScreenView extends UIView {
         this._applySafeArea(layout);
         this.bg?.node.getComponent(UITransform)?.setContentSize(layout.width, layout.height);
         this.pavilionLight?.node.setScale(layout.width / 750, layout.height / 1334, 1);
-        this.hud?.setTitleOffset(layout.titleOffset);
         if (this.boardHost) {
             const ut = this.boardHost.getComponent(UITransform);
             if (ut) ut.setContentSize(layout.boardW, layout.boardH);
@@ -200,7 +200,10 @@ export class GameScreenView extends UIView {
         }
         this.fxLayer?.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
         this.phoenix?.node.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
-        if (this.banner) this.banner.impactY = layout.boardCenterY + layout.boardH * 0.33 - this.banner.node.position.y;
+        if (this.banner) {
+            this.banner.node.setPosition(layout.boardCenterX, layout.boardCenterY + layout.boardH / 2 - 36, 0);
+            this.banner.impactY = 36 - layout.boardH * 0.17;
+        }
         this.impactRays?.node.getComponent(UITransform)?.setContentSize(layout.boardW, layout.boardH);
         this.floats?.node.setPosition(layout.boardCenterX, layout.boardCenterY, 0);
         this.floats?.node.getComponent(UITransform)?.setContentSize(layout.boardW, layout.boardH);
@@ -209,13 +212,8 @@ export class GameScreenView extends UIView {
             light?.getComponent(UITransform)?.setContentSize(layout.boardW + 265, layout.boardH + 330);
         }
         if (this.sugarRail) {
-            const ut = this.sugarRail.node.getComponent(UITransform);
-            if (ut) ut.setContentSize(this.sugarRail.node.getComponent(UITransform)?.width ?? 56, layout.boardH);
-            this.sugarRail.node.setPosition(
-                layout.boardCenterX + layout.boardW / 2 + TUNING.ui.railGap,
-                layout.boardCenterY,
-                0,
-            );
+            this.sugarRail.node.setPosition(layout.boardCenterX + layout.boardW / 2 + 61,
+                layout.boardCenterY + layout.boardH / 2 - 274, 0);
         }
         if (this.shadowBar) {
             this.shadowBar.node.setPosition(layout.boardCenterX, layout.boardCenterY + layout.boardH / 2 + TUNING.ui.shadowGap, 0);

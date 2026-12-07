@@ -34,7 +34,6 @@ export interface LayoutInfo {
 const HEADER_H = 52;
 const HEADER_GAP = 16;
 const CARDS_H = 96;
-const TOP_BAR_H = HEADER_H + HEADER_GAP + CARDS_H;
 
 export class LayoutAdapter {
     /**
@@ -61,29 +60,19 @@ export class LayoutAdapter {
 
         const headerCenterY = top - HEADER_H / 2;
         const cardsCenterY = top - titleOffset - HEADER_H - HEADER_GAP - CARDS_H / 2;
-        const topBarBottom = top - titleOffset - TOP_BAR_H;
 
         const hintCenterY = bottom + TUNING.ui.hintHeight / 2;
         const padBottom = bottom + TUNING.ui.hintHeight;
-        const padCenterY = padBottom + TUNING.ui.padHeight / 2;
+        // Keep the drop artwork's 42-unit shadow padding inside the canvas on devices without a bottom inset.
+        const padCenterY = Math.max(padBottom + 32, -height / 2 + 48) + TUNING.ui.padHeight / 2;
 
-        const boardTop = topBarBottom - TUNING.ui.shadowGap - 8;
-        const boardBottom = padBottom + TUNING.ui.padHeight + TUNING.ui.boardPadding;
-        const boardAreaH = Math.max(120, boardTop - boardBottom);
-
-        // 棋盘和右侧糖能轨作为整体居中，左边只需为边框留空。
-        const railReach = TUNING.ui.railGap + TUNING.ui.railWidth / 2;
-        const frameEdge = 12;
-        const boardMaxW = contentWidth - frameEdge - railReach;
-        const cellByWidth = boardMaxW / TUNING.board.cols;
-        const cellByHeight = (boardAreaH - 8) / TUNING.board.rows;
-        // 贴图的透明边已收紧，取回约 2% 的格心距离，保留原有糖块的可见宽度。
-        const slot = Math.max(
-            TUNING.ui.cellMin,
-            Math.min(TUNING.ui.cellMax, Math.floor(Math.min(cellByWidth, cellByHeight))),
-        );
-
-        const cell = slot * 0.98;
+        // Reserve the header, tray border and drop control in design units.
+        const boardTop = top - titleOffset - 260;
+        // The tray artwork extends 58.5 units past the cells. Leave room above the touch target.
+        const boardBottom = padCenterY + TUNING.ui.padHeight / 2 + 76;
+        const boardAreaH = boardTop - boardBottom;
+        const preferredCell = Math.max(TUNING.ui.cellMin, Math.min(55, (contentWidth - 140) / TUNING.board.cols));
+        const cell = Math.max(1, Math.min(preferredCell, boardAreaH / TUNING.board.rows));
 
         return {
             width,
@@ -94,7 +83,7 @@ export class LayoutAdapter {
             headerCenterY,
             cardsCenterY,
             outerGap: Math.max(0, (boardAreaH - cell * TUNING.board.rows) / 2 - 8),
-            boardCenterX: (frameEdge - railReach) / 2,
+            boardCenterX: 0,
             boardCenterY: (boardTop + boardBottom) / 2,
             boardW: cell * TUNING.board.cols,
             boardH: cell * TUNING.board.rows,

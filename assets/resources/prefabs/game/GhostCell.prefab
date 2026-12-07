@@ -262,12 +262,12 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 128,
-      "b": 190,
-      "a": 235
+      "g": 255,
+      "b": 255,
+      "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "8a08c29f-ad68-4bde-9592-0c6901e4596f@f9941",
+      "__uuid__": "68ac0235-20b9-4268-89bd-da62eca59bbe@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,

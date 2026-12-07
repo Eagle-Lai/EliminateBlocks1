@@ -23,8 +23,8 @@ async function main() {
             const canvas = cc.director.getScene().getComponentsInChildren(type('cc.Canvas'))[0].node;
             window.gameController = () => ui.get('gameScreen')?.node.getComponent(type('GameController'));
             window.entry = canvas.getComponent(type('GameEntry'));
-            window.touchPoint = (nodePath) => {
-                const node = ui.get('gameScreen').node.getChildByPath(nodePath);
+            window.touchPoint = (nodePath, viewKey = 'gameScreen') => {
+                const node = ui.get(viewKey).node.getChildByPath(nodePath);
                 const root = canvas.getComponent(type('cc.UITransform'));
                 const local = root.convertToNodeSpaceAR(node.worldPosition);
                 const rect = document.querySelector('canvas').getBoundingClientRect();
@@ -37,9 +37,9 @@ async function main() {
         });
         const state = name => page.waitForFunction(s => gameController()?._fsm.state === s, {timeout: 10000}, name);
         const step = index => page.waitForFunction(i => gameController()?._tutorial?.step === i, {timeout: 4000}, index);
-        const point = name => page.evaluate(p => touchPoint(p), name);
-        const tap = async name => {
-            const {x,y} = await point(name);
+        const point = (name, viewKey) => page.evaluate((p, k) => touchPoint(p, k || 'gameScreen'), name, viewKey);
+        const tap = async (name, viewKey) => {
+            const {x,y} = await point(name, viewKey);
             await page.touchscreen.tap(x,y);
         };
         const shot = async name => {
@@ -73,6 +73,8 @@ async function main() {
         async function practice(capture) {
             await state('tutorial');
             await checkSpotlight();
+            const restart = await point('TouchTutorial/RestartGuide'), skip = await point('TouchTutorial/Skip');
+            assert.ok(skip.x > restart.x && skip.x < page.viewport().width / 2 && Math.abs(skip.y - restart.y) < 2);
             const before = await board();
             const { x, y } = await point('TouchTutorial/PracticePiece');
             if (capture) await shot('guide-move');
@@ -134,6 +136,25 @@ async function main() {
             if (mode === 'daily') await page.evaluate(() => entry._startDaily(332, (new Date().getFullYear() - 1) + '-11-28'));
             await state('playing');
             assert.equal(await page.evaluate(() => gameController()._config.mode), mode);
+            const left = await point('HUD/Btn_Settings'), help = await point('HUD/Btn_Help');
+            const viewport = page.viewport();
+            assert.ok(left.x < help.x && help.x < viewport.width / 2 && help.y < viewport.height / 4);
+            await tap('HUD/Btn_Settings');
+            await state('paused');
+            const snapshot = await board();
+            await page.waitForFunction(() => !!cc.js.getClassByName('UIManager').instance.get('settings')?.backBtn.onClick);
+            await tap('Card/Btn_Contrast', 'settings');
+            await sleep(320);
+            assert.equal(await board(), snapshot);
+            await tap('Card/Btn_Back', 'settings');
+            await state('playing');
+            assert.ok(await page.evaluate(() => {
+                const v = gameController()._view;
+                const enabled = localStorage.getItem('tm.settings.highContrast') === 'true';
+                const cells = [v.hud.next0, ...v.piece._cells, ...v.piece._ghosts, ...v.board._views.values()];
+                return cells.filter(cell => cell.node.activeInHierarchy).every(cell =>
+                    cell.node.getChildByName('ColorSymbol')?.active === enabled);
+            }), '设置返回后当前块、落点、预览和盘面采用本次对比度');
             await tap('HUD/Btn_Help');
             await state('tutorial');
             const grid = await point('TouchTutorial/PracticePiece');

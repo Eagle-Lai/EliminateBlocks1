@@ -62,6 +62,9 @@ export class GameEntry extends Component {
 
     private _layout: LayoutInfo | null = null;
     private _booted = false;
+    private _booting = false;
+    private _retryDelay = 1;
+    private readonly _retryBoot = () => { void this._boot(); };
     private readonly _bootAt = Date.now();
     private _frames: (SpriteFrame | null)[] = [];
     private _route = 0;
@@ -118,6 +121,13 @@ export class GameEntry extends Component {
         view.on('canvas-resize', this._onResize, this);
         this._stopWindowResize = platform.watchWindowResize(() => this.scheduleOnce(this._onResize, 0));
 
+        exposeLocalMetrics();
+        audio.init(this.node);
+        audio.unlock();
+        const muted = storage.getBool(StorageKey.Muted, false);
+        audio.setMuted(muted);
+        haptic.setEnabled(storage.getBool(StorageKey.Vibration, true));
+
         void this._boot();
     }
 
@@ -147,44 +157,44 @@ export class GameEntry extends Component {
     }
 
     private async _boot(): Promise<void> {
-        if (this._booted) return;
-        this._booted = true;
+        if (this._booted || this._booting || !this.isValid) return;
+        this.unschedule(this._retryBoot);
         const root = this.uiRoot ?? this.node.getChildByName('UIRoot');
-        if (!root) {
-            Logger.error('GameEntry', '场景缺少 UIRoot');
-            return;
-        }
-        const manager = root.getComponent(UIManager);
+        const manager = root?.getComponent(UIManager);
         if (!manager) {
-            Logger.error('GameEntry', 'UIRoot 缺少 UIManager');
+            Logger.error('GameEntry', '场景缺少 UIRoot 或 UIManager');
             return;
         }
-
-        exposeLocalMetrics();
-        audio.init(this.node);
-        audio.unlock();
-        const muted = storage.getBool(StorageKey.Muted, false);
-        audio.setMuted(muted);
-        haptic.setEnabled(storage.getBool(StorageKey.Vibration, true));
-
-        const boot = await manager.open<BootView>('boot');
-        const total = PRELOAD_FRAMES.length + CRITICAL_SFX.length + BOOT_PREFABS.length + 1;
-        let finished = 0;
-        const advance = () => boot?.setProgress(++finished / total);
-
-        await Promise.all([
-            assets.preloadFrames(PRELOAD_FRAMES, advance),
-            audio.preload(CRITICAL_SFX, advance),
-        ]);
-        boot?.setProgress(finished / total, '布置棋盘…');
-        await assets.preloadPrefabs(BOOT_PREFABS, advance);
-
-        const blockFrames = await Promise.all(ART.blocks.map((p) => assets.loadSpriteFrame(p)));
-        this._frames = blockFrames;
-        boot?.setProgress(1, '准备就绪');
-
-        this._registerNavigator();
-        await this._openHome();
+        this._booting = true;
+        try {
+            const boot = manager.get<BootView>('boot') ?? await manager.open<BootView>('boot');
+            if (!this.isValid) return;
+            boot?.node.off(Node.EventType.TOUCH_END, this._retryBoot, this);
+            if (!(await assets.loadBundle('candy-ui'))) throw new Error('candy-ui 加载失败');
+            if (!this.isValid) return;
+            await this._preloadHome(boot);
+            if (!this.isValid) return;
+            this._registerNavigator();
+            if (!await this._openHome()) throw new Error('首页加载失败');
+            this._booted = true;
+        } catch (error) {
+            if (!this.isValid) return;
+            Logger.warn('GameEntry', '启动失败，等待重试', error);
+            try {
+                const boot = manager.get<BootView>('boot') ?? await manager.open<BootView>('boot');
+                if (!this.isValid) return;
+                boot?.setProgress(0, '加载失败，点此重试');
+                boot?.node.once(Node.EventType.TOUCH_END, this._retryBoot, this);
+            } catch (viewError) {
+                Logger.warn('GameEntry', '加载失败', viewError);
+            } finally {
+                if (this.isValid) this.scheduleOnce(this._retryBoot, this._retryDelay);
+                this._retryDelay = Math.min(30, this._retryDelay * 2);
+            }
+            return;
+        } finally {
+            this._booting = false;
+        }
         metric("home_ready", { ms: Date.now() - this._bootAt });
         this.scheduleOnce(() => void audio.preload(), 0.4);
         // 本地预览直接进入样关，仍经过正式启动、结算与存档。
@@ -195,6 +205,23 @@ export class GameEntry extends Component {
         }
     }
 
+    private async _preloadHome(boot: BootView | null): Promise<void> {
+        const total = PRELOAD_FRAMES.length + CRITICAL_SFX.length + BOOT_PREFABS.length + 1;
+        let finished = 0;
+        const advance = () => { if (boot?.isValid) boot.setProgress(++finished / total); };
+
+        await Promise.all([
+            assets.preloadFrames(PRELOAD_FRAMES, advance),
+            audio.preload(CRITICAL_SFX, advance),
+        ]);
+        if (!this.isValid) return;
+        if (boot?.isValid) boot.setProgress(finished / total, '布置棋盘…');
+        await assets.preloadPrefabs(BOOT_PREFABS, advance);
+
+        const blockFrames = await Promise.all(ART.blocks.map((p) => assets.loadSpriteFrame(p)));
+        this._frames = blockFrames;
+    }
+
     private _registerNavigator(): void {
         setNavigator({
             toHome: () => void this._openHome(),
@@ -203,7 +230,7 @@ export class GameEntry extends Component {
             startLevel: (id: number) => this._startLevel(id),
             startDaily: (day: number) => void this._startDaily(day),
             startEndless: () => void this._startEndless(),
-            openSettings: () => void this._openSettings(),
+            openSettings: back => void this._openSettings(back),
             openWeeklyLeaderboard: back => void this._openLeaderboard(back, true),
             openLeaderboard: back => void this._openLeaderboard(back),
         });
@@ -315,10 +342,10 @@ export class GameEntry extends Component {
             base.safeBottom + this._gameAdReserve, base.titleOffset) : base;
     }
 
-    private async _openHome(): Promise<void> {
+    private async _openHome(): Promise<boolean> {
         const route = this._beginRoute();
         const manager = UIManager.instance;
-        if (!manager) return;
+        if (!manager) return false;
         manager.closeLayer('popup');
         manager.closeLayer('scene');
         const view = await manager.open<HomeView>('home', {
@@ -326,8 +353,8 @@ export class GameEntry extends Component {
             best: Math.max(0, storage.endlessBest()),
             dailyDone: replayStore.dailyStatus(dateKey(new Date())).done,
         });
-        if (route !== this._route) return;
-        view?.bind({
+        if (!view || route !== this._route || !this.isValid) return false;
+        view.bind({
             onEndless: () => nav.startEndless(),
             onLevels: () => nav.toChapter(),
             onDaily: () => { metric("daily_entry"); nav.toDaily(); },
@@ -335,8 +362,9 @@ export class GameEntry extends Component {
             onLeaderboard: () => nav.openLeaderboard(),
             onWeekly: () => void this._openWeekly(),
         });
-        if (view) this._placeAd('home', view);
+        this._placeAd('home', view);
         audio.playBgm('home', 500);
+        return true;
     }
 
     private async _openChapter(chapter: number): Promise<void> {
@@ -365,7 +393,7 @@ export class GameEntry extends Component {
         void audio.playBgm('home');
         view?.bind({
             onPlay: date => void this._startDaily(dayOfYearFromDate(dateFromKey(date) ?? new Date()), date),
-            onHint: () => void manager?.toast('开始挑战后，点棋盘右侧的灯泡查看提示'),
+            onHint: () => void manager?.toast('第一块落定前点灯泡，每天限一次。首次免费，以后每次 ' + TUNING.daily.hintsCost + ' 金币'),
             onBack: () => nav.toHome(),
         });
     }
@@ -382,11 +410,13 @@ export class GameEntry extends Component {
         if (!view && route === this._route && !manager?.get('leaderboard')) onBack();
     }
 
-    private async _openSettings(): Promise<void> {
+    private async _openSettings(back?: () => void): Promise<void> {
         const manager = UIManager.instance;
         const route = this._route;
         const view = await manager?.open<SettingsView>('settings', { muted: audio.muted });
-        if (route !== this._route || !view) return;
+        if (route !== this._route) return;
+        if (!view) { back?.(); return; }
+        this._adView?.nativeAd?.refresh();
         view.bind({
             onToggleMute: () => {
                 const next = !audio.muted;
@@ -395,7 +425,10 @@ export class GameEntry extends Component {
                 return next;
             },
             onBack: () => {
+                if (route !== this._route) return;
                 manager?.close('settings');
+                this._adView?.nativeAd?.refresh();
+                back?.();
             },
         });
     }

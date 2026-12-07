@@ -143,4 +143,12 @@ assert.equal(records.list().length, 2);
 assert.equal(records.latest().id, 'b');
 storage.remove(StorageKey.ReplayPrefix + 'b');
 assert.equal(records.latest().id, 'a');
+// The chapter bonus and its claim marker share a single wallet write.
+storage.set(StorageKey.Coins, 19);
+assert.equal(storage.claimChapterReward(1, 30), true);
+assert.equal(storage.claimChapterReward(1, 30), false);
+storage.changeCoins(-5);
+assert.equal(storage.getNumber(StorageKey.Coins), 44);
+assert.deepEqual(storage.wallet().chapterRewards, [1]);
+
 console.log('存档回归通过：金币、旧星级、断签、跨年、重玩、补打、闰日、提示和对局记录');

@@ -15,6 +15,7 @@ const { ccclass, property } = _decorator;
 export class TalentPickerView extends UIView {
     @property(Node) cardsRoot: Node | null = null;
     @property(Prefab) cardPrefab: Prefab | null = null;
+    @property(Label) countLabel: Label | null = null;
     @property(Label) titleLabel: Label | null = null;
     @property(UIButton) skipBtn: UIButton | null = null;
 
@@ -30,7 +31,8 @@ export class TalentPickerView extends UIView {
     }
 
     /** 展示三张；返回选中的 id（null = 跳过） */
-    play(offers: readonly TalentDef[]): Promise<number | null> {
+    play(offers: readonly TalentDef[], round = 1): Promise<number | null> {
+        setLabel(this.countLabel, '本局第 ' + round + ' 次 · 任选其一');
         setLabel(this.titleLabel, '选择一项天赋');
         if (this.skipBtn) this.skipBtn.setText(`跳过 +${TALENT_SKIP_COINS}`);
         for (const card of this._cards) card.node.destroy();
@@ -40,6 +42,7 @@ export class TalentPickerView extends UIView {
             offers.forEach((def, i) => {
                 const node = instantiate(prefab);
                 node.setParent(this.cardsRoot);
+                node.setPosition((i - (offers.length - 1) / 2) * 214, def.rarity === 'legendary' ? 14 : 0);
                 const card = node.getComponent(TalentCardView);
                 if (!card) return;
                 card.onOpen();

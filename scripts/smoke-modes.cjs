@@ -78,6 +78,8 @@ async function main() {
                 '窄屏首关显示消除目标并收起糖能轨');
             await capture('tutorial');
             first.hardDrop();
+            await wait(() => first._view.rimLights?.accentStrength > 0 && first._view.cornerLights?.accentStrength > 0
+                && first._view.enamelLights?.accentStrength > 0, '首关普通三消点亮棋盘边框、光尾和四角光环');
             await ready();
             check(first._run.goal.cleared === 3 && first._score.score === 60 && hud.goalValueLabel.string === '还需消除 3 格',
                 '真实 T 形首块在默认落点恰好消除三格');
@@ -188,12 +190,16 @@ async function main() {
                 }
                 const result = ui.get('dialog');
                 await wait(() => Number(result.scoreLabel.string) === game._score.score, '结算分数动画');
+                check(result.backdrops[0].active && result.starRow._count > 0 &&
+                    result.rewardBtn.label.string === '看视频领 ' + (5 * result.starRow._count) + ' 金币',
+                    '关卡通关显示胜利画面和对应的视频奖励入口');
                 await capture('level-result');
                 check(game._run.goal.done && result.subtitleLabel.string.includes(game._run.goal.cleared + ' 格') &&
                     Number(result.scoreLabel.string.replace(/,/g, '')) === game._score.score, '双目标最后一落结算实际格数和分数');
             }
 
             const setSave = (unlocked, stars) => localStorage.setItem('tm.level', JSON.stringify({ v: 1, data: {unlocked, stars} }));
+            const pageButton = () => ui.get('chapterMap').pageBtn;
             const tab = i => ui.get('chapterMap').tabsRoot.children[i].getComponent(component('ChapterTabView'));
             const card = i => ui.get('chapterMap').levelGrid.children[i].getComponent(component('LevelNodeView'));
             async function playWitness(id) {
@@ -217,20 +223,29 @@ async function main() {
                 const game = controller();
                 const bundle = cc.assetManager.getBundle('ch' + theme);
                 await wait(() => {
-                    const bg = bundle?.get('bg_ch' + theme + '/spriteFrame', cc.SpriteFrame);
-                    const art = cc.resources.get('art/bg/scene_' + theme + '/spriteFrame', cc.SpriteFrame);
+                    const bg = cc.assetManager.getBundle('candy-ui')?.get('game/spriteFrame', cc.SpriteFrame);
                     const audio = cc.director.getScene().getComponentsInChildren(component('cc.AudioSource')).find(a => a.node.name === 'BgmHost');
-                    return bg && bg === game._view.bg.spriteFrame && art && art === game._view.hud.artwork.spriteFrame &&
-                        audio?.clip && audio.clip === bundle.get(clip, cc.AudioClip);
+                    return bg && bg === game._view.bg.spriteFrame &&
+                        audio?.clip && audio.clip === bundle?.get(clip, cc.AudioClip);
                 }, '章节主题、背景与音乐 ' + theme);
             }
+            setSave(21, Object.fromEntries(Array.from({length:20}, (_, i) => [i+1, 1])));
+            await entry._openChapter(1);
+            const chapter = ui.get('chapterMap'), beforeClaim = entry._coins();
+            chapter.rankBtn.onClick();
+            await wait(() => ui.get('leaderboard')?.backBtn.onClick, '章节排行入口');
+            ui.get('leaderboard').backBtn.onClick();
+            check(ui.get('chapterMap') === chapter && chapter._chapter === 1, '章节排行返回原章节');
+            chapter.rewardBtn.onClick();
+            chapter.rewardBtn.onClick();
+            check(entry._coins() === beforeClaim + 30 && !chapter.rewardBtn.interactable, '本章20关完成后章节奖励只发一次');
             setSave(120, {119: 2});
             await entry._openChapter(6);
             check(card(19).button.interactable && !tab(1).button.interactable, '旧档可选120，尚未通关时未额外开放121');
             setSave(120, {119: 2, 120: 3});
             await entry._openChapter(1);
-            tab(5).button.onClick();
-            check(tab(5).nameLabel.string === '上一页' && tab(1).button.interactable, '手机章节翻页可选第七章');
+            pageButton().onClick();
+            check(pageButton().label.string === '上一页' && tab(1).button.interactable, '手机章节翻页可选第七章');
             tab(1).button.onClick();
             card(0).button.onClick();
             await ready();
@@ -239,18 +254,17 @@ async function main() {
             const saved = JSON.parse(localStorage.getItem('tm.level')).data;
             check(saved.stars[120] === 3 && saved.stars[121] >= 1 && saved.unlocked === 122, '120历史星级保留并写入121星级');
             await entry._openChapter(7);
-            check(card(0).starsLabel.string.length === saved.stars[121] && card(1).button.interactable, '重新打开选关读取121星级及122解锁');
+            check(card(0).earned.filter(star => star.active).length === saved.stars[121] && card(1).button.interactable, '重新打开选关读取121星级及122解锁');
             setSave(179, {120: 3, 121: saved.stars[121], 140: 2, 160: 1, 178: 1});
             await entry._openChapter(1);
-            tab(5).button.onClick();
+            pageButton().onClick();
             tab(2).button.onClick();
             card(0).button.onClick();
             await ready();
             await resourcesLoaded(5, 'ch5_synth');
             await entry._openChapter(8);
             tab(3).button.onClick();
-            await wait(() => tab(3).icon.spriteFrame === cc.resources.get('art/icon/chapter_6/spriteFrame', cc.SpriteFrame) &&
-                !!tab(3).icon.spriteFrame, '第九章图标');
+            check(tab(3).selection.active && ui.get('chapterMap').indexLabel.string === '第 9 章', '第九章页签选中');
             await capture('chapter-nine');
             card(18).button.onClick();
             await ready();
@@ -264,7 +278,7 @@ async function main() {
             await capture('final-level');
             ui.get('dialog').primaryBtn.onClick();
             await wait(() => ui.get('chapterMap')?._chapter === 9, '末关返回选关');
-            check(card(19).starsLabel.string.length >= 1 && tab(5).nameLabel.string === '上一页',
+            check(card(19).earned.filter(star => star.active).length >= 1 && pageButton().label.string === '上一页',
                 '第180关结算返回第九章并显示本关星级');
 
             await home();
@@ -273,6 +287,11 @@ async function main() {
             const calendar = ui.get('dailyPanel');
             check(/得分|消除/.test(calendar.goalLabel.string) && /限 [0-9]+ 步/.test(calendar.statusLabel.string),
                 '日历标明所选题的目标和步数上限');
+            const today = calendar.selectedDay;
+            calendar.previousBtn.onClick();
+            check(calendar.selectedDay !== today && calendar.todayBtn.label.string === '返回今天', '浏览往月后可见返回今天');
+            calendar.todayBtn.onClick();
+            check(calendar.selectedDay === today && !calendar.nextBtn.interactable, '返回今天恢复选中日期并禁用未来月份');
             await capture('daily-calendar');
             await entry._startDaily(332);
             await ready();
@@ -287,7 +306,7 @@ async function main() {
             check(rail.hintBtn.node.activeInHierarchy && !rail.track.node.activeInHierarchy && !rail.burstBtn.node.activeInHierarchy &&
                 !rail.talentDots.activeInHierarchy && !rail.undoBtn.node.activeInHierarchy, '每日题保留首步灯泡并收起特殊玩法按钮');
             check(goalHud.goalLabel.string === '双目标 · 余 ' + config.moveLimit + ' 步' &&
-                goalHud.goalValueLabel.string.split('\n').length === 2 && goalHud.nextCard.activeInHierarchy,
+                daily._run.goal.levelLines().every(line => goalHud.goalValueLabel.string.includes(line)) && goalHud.nextCard.activeInHierarchy,
                 '窄屏双目标每日题同时显示格数、得分、步数和下一块');
             await capture('daily-goal');
             const occupied = () => daily._model.grid.flat().filter(Boolean).length;
@@ -314,6 +333,9 @@ async function main() {
                 daily._run.goal.cleared >= config.goal.target && daily._score.score >= config.goal.scoreTarget &&
                 dailyResult.subtitleLabel.string === '消除 ' + daily._run.goal.cleared + ' 格 · 用了 ' + dailyMoves.length + ' 步',
                 '重试同题后在限步内同时达标，结算显示实际格数、分数和用步');
+            check(dailyResult.backdrops[0].active && !dailyResult.starRow.node.active &&
+                dailyResult.rewardBtn.node.active && dailyResult.rewardBtn.label.string === '看视频领 10 金币',
+                '每日通关使用胜利画面、显示十金币视频入口');
             await capture('daily-result');
             await home();
             const now = Date.now;
@@ -446,7 +468,7 @@ async function main() {
             const counts = [];
             for (const [chapter, slot] of [[7, 1], [9, 20]]) {
                 await entry._openChapter(chapter);
-                counts.push(ui.get('chapterMap').levelGrid.children[slot - 1].getComponent(type('LevelNodeView')).starsLabel.string.length);
+                counts.push(ui.get('chapterMap').levelGrid.children[slot - 1].getComponent(type('LevelNodeView')).earned.filter(star => star.active).length);
             }
             const saved = JSON.parse(localStorage.getItem('tm.level')).data;
             return counts.every((stars, i) => stars > 0 && stars === saved.stars[[121, 180][i]]) && saved.unlocked === 180;

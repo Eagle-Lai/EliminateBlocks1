@@ -180,6 +180,7 @@ var TUNING = {
     maxCachedMonths: 2
   },
   economy: {
+    chapterClearCoins: 30,
     firstSuccessfulDailyHintFree: true
   },
   modes: {

@@ -8,6 +8,7 @@ import { assets } from '../service/AssetService';
 import { audio } from '../service/AudioService';
 import { Logger } from '../utils/Logger';
 import { UIView } from './UIView';
+import { CandyAmbience } from '../view/CandyAmbience';
 
 const { ccclass, property } = _decorator;
 
@@ -42,6 +43,7 @@ export class UIManager extends Component {
     }
 
     onDestroy(): void {
+        if (UIManager.instance === this) CandyAmbience.showPage(null);
         this._requests.clear();
         for (const { view } of this._open) view.releaseNativeAd();
         const opacity = this._touchRipple?.isValid ? this._touchRipple.getComponent(UIOpacity) : null;
@@ -100,6 +102,14 @@ export class UIManager extends Component {
         return null;
     }
 
+    get activePopup(): UIView | null {
+        return this._open.find(item => item.layer === 'popup')?.view ?? null;
+    }
+
+    refreshNativeAds(): void {
+        for (const { view } of this._open) view.nativeAd?.refresh();
+    }
+
     private _layerNode(layer: UILayer): Node | null {
         switch (layer) {
             case 'scene':
@@ -129,6 +139,7 @@ export class UIManager extends Component {
             this._requests.delete(key);
             existing.node.active = true;
             existing.onOpen(data);
+            this._syncAmbience();
             return existing;
         }
         try {
@@ -191,7 +202,8 @@ export class UIManager extends Component {
             this.close(key);
             return null;
         }
-        if (entry.layer === 'popup') audio.duck(260);
+        if (entry.layer !== 'toast') this._syncAmbience();
+        if (entry.layer === 'popup') { audio.duck(260); this.refreshNativeAds(); }
         return view;
     }
 
@@ -210,13 +222,20 @@ export class UIManager extends Component {
             item.view.node.active = false;
             if (item.entry.cache) this._cached.set(key, item.view);
             else item.view.node.destroy();
-            if (item.layer === 'popup') audio.unduck();
+            if (item.layer !== 'toast') this._syncAmbience();
+            if (item.layer === 'popup') { audio.unduck(); this.refreshNativeAds(); }
             return;
         }
     }
 
     private _cancelPending(layer: UILayer): void {
         for (const key of this._requests.keys()) if (PREFAB_MAP[key].layer === layer) this._requests.delete(key);
+    }
+
+    private _syncAmbience(): void {
+        const top = this.activePopup ?? this._open.find(item => item.layer === 'panel')?.view
+            ?? this._open.find(item => item.layer === 'scene')?.view;
+        CandyAmbience.showPage(top?.node ?? null);
     }
 
     closeLayer(layer: UILayer): void {

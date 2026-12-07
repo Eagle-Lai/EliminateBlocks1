@@ -108,12 +108,8 @@ export class BoardView extends Component {
         this.midway?.setContentSize(this._boardW, this._boardH);
 
         if (this.tray) {
-            const tu = this.tray.node.getComponent(UITransform);
-            if (tu) tu.setContentSize(this._boardW + 20, this._boardH + 20);
-        }
-        if (this.frame) {
-            const fu = this.frame.node.getComponent(UITransform);
-            if (fu) fu.setContentSize(this._boardW + 24, this._boardH + 24);
+            // The artwork includes the white rim and the external two-layer shadow.
+            this.tray.node.getComponent(UITransform)?.setContentSize(this._boardW + 103, this._boardH + 117);
         }
         if (this.rimCurrents) this.rimCurrents.active = !storage.getBool(StorageKey.LowMotion);
         this.rimCurrents?.children.forEach((edge, i) => {
@@ -152,7 +148,7 @@ export class BoardView extends Component {
             const r = Math.floor(i / this._cols);
             const c = i % this._cols;
             const ui = node.getComponent(UITransform);
-            if (ui) ui.setContentSize(this._cell, this._cell);
+            if (ui) ui.setContentSize(this._cell * 48 / 53, this._cell * 48 / 53);
             node.setPosition(
                 -this._boardW / 2 + (c + 0.5) * this._cell,
                 this._boardH / 2 - (r + 0.5) * this._cell,
@@ -240,6 +236,10 @@ export class BoardView extends Component {
             view.setCellPos(r, c, this._boardW, this._boardH, this._cell);
             view.node.setScale(1, 1, 1);
         }
+    }
+
+    refreshBlockStyles(): void {
+        for (const [block, view] of this._views) view.applyBlock(block, this._frames);
     }
 
     private _keyOf(block: BlockData): string {

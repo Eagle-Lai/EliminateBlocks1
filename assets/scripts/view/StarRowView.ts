@@ -88,6 +88,8 @@ export class StarRowView extends UIView {
             if (!sprite) return;
             const frame = i < this._count ? this._frames.filled : this._frames.empty;
             if (frame) sprite.spriteFrame = frame as never;
+            const halo = sprite.node.getChildByName('AwardHalo');
+            if (halo) halo.active = i < this._count;
         });
     }
 }

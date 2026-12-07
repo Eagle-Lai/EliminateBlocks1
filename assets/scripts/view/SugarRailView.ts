@@ -1,5 +1,5 @@
 /** 糖能轨：填充条 + 糖爆按钮 + 天赋点 + 撤销按钮。 */
-import { _decorator, Label, Node, Sprite, Tween, UITransform, Vec3, tween } from 'cc';
+import { _decorator, Color, Label, Node, Sprite, Tween, UITransform, Vec3, tween } from 'cc';
 import { UIView } from '../ui/UIView';
 import { UIButton } from '../ui/UIButton';
 import { setActive, setLabel } from './ViewUtils';
@@ -18,6 +18,7 @@ export class SugarRailView extends UIView {
     @property(Node) readyRing: Node | null = null;
     @property(Node) energyHead: Node | null = null;
 
+    private _sugarEnabled = true;
     private _ready: boolean | null = null;
     private _ratio = -1;
 
@@ -66,7 +67,8 @@ export class SugarRailView extends UIView {
 
     setBurstReady(ready: boolean): void {
         this._ready = ready;
-        this.burstBtn?.setInteractable(ready);
+        this.burstBtn?.setInteractable(ready && this._sugarEnabled);
+        if (!this._sugarEnabled && this.burstBtn?.bg) this.burstBtn.bg.color = Color.WHITE;
         const ring = this.readyRing;
         if (!ring) return;
         Tween.stopAllByTarget(ring);
@@ -87,6 +89,7 @@ export class SugarRailView extends UIView {
 
     setUndoEnabled(enabled: boolean, count = 0): void {
         setActive(this.undoBtn?.node ?? null, count > 0);
+        this.undoBtn?.setText('撤销 ×' + count);
         this.undoBtn?.setInteractable(enabled && count > 0);
     }
 
@@ -97,10 +100,12 @@ export class SugarRailView extends UIView {
     }
 
     setSugarVisible(enabled: boolean, hint: boolean): void {
+        this._sugarEnabled = enabled;
         this.node.active = enabled || hint;
         for (const part of [this.track, this.fill, this.percentLabel, this.burstBtn]) {
             if (part) part.node.active = enabled;
         }
+        this.setBurstReady(false);
         setActive(this.talentDots, enabled);
         this.setHintVisible(hint);
     }

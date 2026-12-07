@@ -35,6 +35,7 @@ export class UIButton extends Component {
 
     /** primary / secondary / ghost / icon / close / tab */
     @property skin: string = 'primary';
+    @property disabledOpacity = 210;
 
     onClick: (() => void) | null = null;
     playClickSound = true;
@@ -63,6 +64,7 @@ export class UIButton extends Component {
 
     /** 皮肤来自 ButtonSkinTable；按下/禁用只改颜色 */
     applySkin(): void {
+        if (this.skin === 'art') return;
         const skin = this._skin();
         if (this.label) {
             this.label.color = skin.textColor;
@@ -117,6 +119,7 @@ export class UIButton extends Component {
     }
 
     setKind(kind: ButtonKind): void {
+        if (this.skin === 'art') return;
         this.skin = kind;
         this.applySkin();
     }
@@ -137,7 +140,7 @@ export class UIButton extends Component {
     setInteractable(value: boolean): void {
         this._interactable = value;
         const op = this.node.getComponent(UIOpacity) || this.node.addComponent(UIOpacity);
-        op.opacity = value ? 255 : 210;
+        op.opacity = value ? 255 : this.disabledOpacity;
         if (!value) this._restore();
         else if (this.bg) this.bg.color = this._restColor();
     }
