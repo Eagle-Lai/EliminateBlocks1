@@ -864,6 +864,8 @@ export class GameController extends Component {
         this._view.pad?.setEnabled(false);
         this._view.hud?.setPractice(false);
         storage.set(StorageKey.FirstClear, completed ? 'completed' : 'skipped');
+        const current = run.config.firstClearVersion;
+        if (current) storage.set(StorageKey.FirstClearVersion[current.channel], current.version);
         metric('first_clear_result', { mode: target.mode, completed, ms: Math.round(this._practiceMs) });
         if (completed) {
             void UIManager.instance?.toast('把不同落块的同色格接成一条线');

@@ -167,6 +167,11 @@ export const StorageKey = {
     LevelBest: 'tm.level.best',
     DailyBest: 'tm.daily.best',
     FirstClear: 'tm.firstClear',
+    FirstClearVersion: {
+        release: 'tm.firstClear.releaseVersion',
+        develop: 'tm.firstClear.developVersion',
+        trial: 'tm.firstClear.trialVersion',
+    },
     BestScore: 'tm.best',
     BestLevel: 'tm.best.level',
     Muted: 'tm.muted',

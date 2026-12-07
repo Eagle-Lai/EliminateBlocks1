@@ -26,6 +26,11 @@ interface SafeInsets {
 const WECHAT_CAPSULE_GAP = 8;
 const WECHAT_CAPSULE_FALLBACK_DEPTH = 48;
 
+export interface WechatGameVersion {
+    channel: 'develop' | 'trial' | 'release';
+    version: string;
+}
+
 class PlatformAdapterImpl {
     private get _wx(): any {
         return (globalThis as any).wx ?? null;
@@ -36,11 +41,25 @@ class PlatformAdapterImpl {
     }
 
     get releaseVersion(): string {
+        const current = this.wechatGameVersion;
+        return current?.channel === 'release' ? current.version : '';
+    }
+
+    get wechatGameVersion(): WechatGameVersion | undefined {
         try {
-            const info = this._wx?.getAccountInfoSync?.().miniProgram;
-            return typeof info?.version === 'string' ? info.version.trim() : '';
+            const wx = this._wx;
+            const info = wx?.getAccountInfoSync?.()?.miniProgram;
+            const channel = info?.envVersion;
+            if (channel !== 'release' && channel !== 'develop' && channel !== 'trial') return;
+            const device = wx.getDeviceInfo?.()?.platform ?? wx.getSystemInfoSync?.()?.platform;
+            if (device === 'devtools') return;
+            const reported = typeof info.version === 'string' ? info.version.trim() : '';
+            if (reported) return { channel, version: reported };
+            // 开发版与体验版通常没有线上版本号，改用 Creator 构建时写入包内的标识。
+            const buildId = (globalThis as { __eliminateBlocksBuildId?: string }).__eliminateBlocksBuildId;
+            if (channel !== 'release' && buildId) return { channel, version: 'build-' + buildId };
         } catch {
-            return '';
+            return undefined;
         }
     }
 

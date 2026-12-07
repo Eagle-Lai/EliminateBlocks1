@@ -6,6 +6,7 @@ import type { DailyPuzzleData } from '../core/DailyPuzzle';
 import type { TrackedGoal } from '../core/GoalTracker';
 import type { PieceSpec } from '../core/PieceSource';
 import type { MutationTier } from '../config/MutationTable';
+import type { WechatGameVersion } from '../service/PlatformAdapter';
 import { TUNING } from '../config/GameTuning';
 import { WEEKLY, weeklyBoard, weeklyQueue } from '../core/WeeklyChallenge';
 
@@ -37,6 +38,7 @@ export interface RunConfig {
     dailyYear?: number;
     dailyDate?: string;
     firstClearPractice?: boolean;
+    firstClearVersion?: WechatGameVersion;
     /** 异变 id 列表（空 = 无异变） */
     mutations: number[];
     mutationTier: MutationTier;

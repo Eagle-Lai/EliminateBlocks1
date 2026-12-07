@@ -538,8 +538,14 @@ export class GameEntry extends Component {
     private _runOptions(target: RunConfig): { config: RunConfig; best: number; firstClearTarget?: RunConfig } {
         const key = target.mode === 'daily' ? StorageKey.DailyBest : StorageKey.LevelBest;
         const best = target.mode === 'endless' ? Math.max(0, storage.endlessBest()) : storage.getNumber(key);
-        if (storage.getString(StorageKey.FirstClear) || storage.getBool(StorageKey.TouchTutorialSeen)) return { config: target, best };
-        return { config: { ...levelConfig(LEVELS[0]), firstClearPractice: true }, best, firstClearTarget: target };
+        const firstTime = !storage.getString(StorageKey.FirstClear) && !storage.getBool(StorageKey.TouchTutorialSeen);
+        const current = platform.wechatGameVersion;
+        const versionChanged = current && current.version !== storage.getString(StorageKey.FirstClearVersion[current.channel]);
+        if (firstTime || versionChanged) {
+            const config = { ...levelConfig(LEVELS[0]), firstClearPractice: true, firstClearVersion: current };
+            return { config, best, firstClearTarget: target };
+        }
+        return { config: target, best };
     }
 
     private _reserveGameAd(): LayoutInfo {

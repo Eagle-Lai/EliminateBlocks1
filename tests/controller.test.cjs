@@ -115,6 +115,71 @@ async function main() {
     storage.remove(StorageKey.FirstClear);
     storage.set(StorageKey.TouchTutorialSeen, true);
     assert.equal(onboarding._runOptions(levelConfig(LEVELS[0])).config.firstClearPractice, undefined);
+
+    const returningTarget = endlessConfig(73);
+    const account = { envVersion: 'release', version: '1.0.0' };
+    globalThis.wx = { getAccountInfoSync: () => ({ miniProgram: account }), getDeviceInfo: () => ({ platform: 'ios' }) };
+    try {
+        // An old save with only the gesture tutorial flag has no release recorded yet.
+        const firstRelease = onboarding._runOptions(returningTarget);
+        assert.equal(firstRelease.firstClearTarget, returningTarget);
+        const practice = await start(firstRelease.config);
+        assert.equal(storage.getString(StorageKey.FirstClearVersion.release), '');
+        practice._firstClearTarget = firstRelease.firstClearTarget;
+        practice._finishFirstClear(false);
+        assert.equal(practice._config, returningTarget);
+        assert.equal(storage.getString(StorageKey.FirstClearVersion.release), '1.0.0');
+        assert.equal(onboarding._runOptions(returningTarget).config, returningTarget);
+
+        account.version = '1.1.0';
+        const upgrade = onboarding._runOptions(returningTarget);
+        const upgradedPractice = await start(upgrade.config);
+        upgradedPractice._firstClearTarget = upgrade.firstClearTarget;
+        upgradedPractice.scheduleOnce = callback => callback();
+        await place(upgradedPractice, 0, upgradedPractice._piece.x);
+        assert.equal(upgradedPractice._config, returningTarget);
+        assert.equal(storage.getString(StorageKey.FirstClearVersion.release), '1.1.0');
+        assert.equal(onboarding._runOptions(returningTarget).config, returningTarget);
+
+        for (const channel of ['develop', 'trial']) {
+            account.envVersion = channel;
+            for (const [reported, buildId, expected] of [
+                ['', '101', 'build-101'], ['', '102', 'build-102'], [' 1.2.0 ', '102', '1.2.0'],
+            ]) {
+                account.version = reported;
+                globalThis.__eliminateBlocksBuildId = buildId;
+                const options = onboarding._runOptions(returningTarget);
+                assert.equal(options.firstClearTarget, returningTarget);
+                assert.deepEqual(options.config.firstClearVersion, { channel, version: expected });
+                const currentPractice = await start(options.config);
+                currentPractice._firstClearTarget = options.firstClearTarget;
+                currentPractice._finishFirstClear(false);
+                assert.equal(currentPractice._config, returningTarget);
+                assert.equal(storage.getString(StorageKey.FirstClearVersion[channel]), expected);
+                assert.equal(onboarding._runOptions(returningTarget).config, returningTarget);
+            }
+        }
+        for (const envVersion of ['develop', 'trial', 'release']) {
+            Object.assign(account, { envVersion, version: envVersion === 'release' ? '1.1.0' : '1.2.0' });
+            assert.equal(onboarding._runOptions(returningTarget).config, returningTarget);
+        }
+        for (const [envVersion, version, device] of [
+            ['develop', '', 'devtools'], ['trial', '', 'devtools'],
+            ['release', '1.2.0', 'devtools'], ['release', '   ', 'android'],
+        ]) {
+            Object.assign(account, { envVersion, version });
+            globalThis.wx.getDeviceInfo = () => ({ platform: device });
+            assert.equal(onboarding._runOptions(returningTarget).config, returningTarget);
+        }
+        globalThis.wx.getAccountInfoSync = () => { throw Error('unavailable'); };
+        assert.equal(onboarding._runOptions(returningTarget).config, returningTarget);
+        assert.equal(storage.getString(StorageKey.FirstClearVersion.release), '1.1.0');
+    } finally {
+        delete globalThis.wx;
+        delete globalThis.__eliminateBlocksBuildId;
+        for (const key of Object.values(StorageKey.FirstClearVersion)) storage.remove(key);
+    }
+
     const straight = await start({ ...levelConfig(LEVELS[0]), goal: { type: 'cells', target: 99 },
         initialBoard: Array(16).fill('..........'), piecePrefix: [{ shape: 0, color: 0, x: 0 }, { shape: 0, color: 0, x: 4 }] });
     await place(straight, 0, 0);
