@@ -8,17 +8,16 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BoardModel } from '../../assets/scripts/core/BoardModel';
 import { solveGoal, placementsFor } from '../../assets/scripts/core/Solver';
 import { meetsGoal, replayDaily, verifyDaily, type Move } from './daily-proof';
 import { QueuePieceSource } from '../../assets/scripts/core/PieceSource';
 import { puzzleForDay } from '../../assets/scripts/app/DailyRepo';
 import { selectThreshold, variation } from '../../assets/scripts/core/ProgressivePieces';
 import { TUNING } from '../../assets/scripts/config/GameTuning';
-import { packDailyQueue, difficultyForWeekday, DIFFICULTY_MOVE_LIMIT, solutionRatioRange, monthDayFromDayOfYear } from '../../assets/scripts/core/DailyPuzzle';
+import { buildDailyBoard, packDailyQueue, difficultyForWeekday, DIFFICULTY_MOVE_LIMIT, solutionRatioRange, monthDayFromDayOfYear } from '../../assets/scripts/core/DailyPuzzle';
 import type { DailyGoal, DailyPuzzleData } from '../../assets/scripts/core/DailyPuzzle';
 import { Rng } from '../../assets/scripts/utils/Rng';
-import { buildQueue, buildStableBoard, hashSpec, quantile } from './lib';
+import { buildQueue, generateDailyRows, hashSpec, quantile } from './lib';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const YEAR = 2027;
@@ -57,17 +56,14 @@ function buildOne(dayOfYear: number, seen: Set<string>, previousMoves: Move[]): 
         }
     }
     let nodes = 0;
-    for (let attempt = 0; attempt < 256; attempt++) {
+    const fixedQueueAttempts = 1024;
+    for (let attempt = 0; attempt < fixedQueueAttempts + 64; attempt++) {
         const rng = new Rng(dayOfYear * 7919 + attempt * 104729);
-        const spec = buildStableBoard(rng, {
-            density: 0.32 + rng.next() * 0.13,
-            stoneCount: 0,
-            colorCount,
-        });
-        const board = attempt === 0 ? previous.board : spec.rows;
-        const queue = attempt === 0 ? previous.queue.slice() : buildQueue(rng, moveLimit, colorCount);
+        const board = generateDailyRows(rng, 5 + rng.int(4), colorCount);
+        const keepQueue = attempt < fixedQueueAttempts;
+        const queue = keepQueue ? previous.queue.slice() : buildQueue(rng, moveLimit, colorCount);
         const firstVariation = threshold.locks + 1;
-        if (demo && (attempt !== 0 || !previous.threshold)) {
+        if (demo && (!keepQueue || !previous.threshold)) {
             // A different cell count or a second color makes the lesson visible.
             const custom = variation(rng, 0, colorCount, 10, 16);
             if (custom.cells!.length === 4 && custom.cells!.every(c => c.color === custom.color)) {
@@ -81,30 +77,31 @@ function buildOne(dayOfYear: number, seen: Set<string>, previousMoves: Move[]): 
         const puzzle = { id: dayOfYear, dayOfYear, month, day, difficulty, moveLimit, goal: probe, board, queue, threshold };
         const center = QueuePieceSource.build(queue[0], board[0].length, 1).x;
         if (replayDaily(puzzle, [[0, center]])[0].cells) continue;
-        if (attempt === 0 && previousMoves && (!demo || previousMoves.length > firstVariation)) {
-            const candidate = { ...previous, threshold, queue };
+        if (keepQueue && previousMoves && (!demo || previousMoves.length > firstVariation)) {
+            const candidate = { ...previous, board, threshold, queue };
             try {
                 verifyDaily(candidate, previousMoves);
                 seen.add(key);
                 return { puzzle: candidate, witness: previousMoves, nodes };
             } catch { /* Search for a legal witness under the new rules. */ }
         }
-        const initial = BoardModel.fromPattern(board);
+        const initial = buildDailyBoard(board);
         const earliest = Math.max(minSteps, demo ? firstVariation + 1 : 1);
-        if (attempt === 0 && previous.threshold) {
-            // Try to keep the published board, queue and target by changing only the solution.
-            const retry = solveGoal(initial, queue, previous.goal, { beamWidth: 24, minSteps: earliest, maxSteps, basicRules: true });
+        if (keepQueue && previous.threshold) {
+            // Try the published queue and target on the new layout first.
+            const retry = solveGoal(initial, queue, previous.goal, { beamWidth: 5, minSteps: earliest, maxSteps, basicRules: true });
             nodes += retry.nodes;
             if (retry.solved && retry.steps >= earliest) {
                 const witness: Move[] = retry.actions.map(a => [a.rotation, a.x]);
                 const [rotation, x] = witness[0];
-                const candidate = { ...previous, solutionLength: retry.steps, hint: { shape: queue[0].shape, rotation, x } };
+                const candidate = { ...previous, board, threshold, queue, solutionLength: retry.steps, hint: { shape: queue[0].shape, rotation, x } };
                 try {
                     verifyDaily(candidate, witness);
                     seen.add(key);
                     return { puzzle: candidate, witness, nodes };
                 } catch { /* The witness must also pass the opening and replay checks. */ }
             }
+            continue;
         }
         const openings = placementsFor(initial, queue[0]).map(p => replayDaily(puzzle, [[p.rotation, p.x]])[0]);
         const result = solveGoal(initial, queue, probe, { beamWidth: 5, maxSteps, basicRules: true });
@@ -120,7 +117,7 @@ function buildOne(dayOfYear: number, seen: Set<string>, previousMoves: Move[]): 
         let goal: DailyGoal = goalType === 'dual' ? { type: 'dual', target: cells, scoreTarget: score } :
             { type: goalType, target: goalType === 'cells' ? cells : score };
         const oldLength = steps.findIndex(p => meetsGoal(previous.goal, p)) + 1;
-        if (attempt === 0 && oldLength >= earliest && oldLength <= maxSteps &&
+        if (oldLength >= earliest && oldLength <= maxSteps &&
             openings.every(p => !meetsGoal(previous.goal, p))) goal = previous.goal;
         const length = steps.findIndex(p => meetsGoal(goal, p)) + 1;
         if (length < earliest || length > maxSteps) continue;
@@ -240,7 +237,7 @@ function writeReport(all: DailyPuzzleData[], stats: { puzzles: number; nodes: nu
         '',
         '## 说明',
         '',
-        '- 每题初盘按重力堆稳，并留空列。默认首落不触发消除，单次合法候选落点的目标进度均低于目标。',
+        '- 每个堆叠行按日期种子随机留 1～3 个缺口，相邻行的缺口错开。横向双格骨牌支撑缺口上方的方块。默认首落不触发消除，任何一次合法首落都不能直接达标。',
         '- 参考解从居中出生逐次旋转、逐格平移和硬降，在该题的步数内首次完成全部目标。解长表示这条见证的长度。',
         '- 完整操作存于 scripts/gen-content/daily-solutions.json，可用 npm run verify:content 重新回放。题包及周难度按 2027 日历复用。',
         '',

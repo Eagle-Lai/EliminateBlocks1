@@ -3,6 +3,7 @@
  * 同一天所有人同题（day-of-year 取题）；2 月 29 日复用 2 月 28 日。
  */
 import type { PieceThreshold } from './ProgressivePieces';
+import { BoardModel } from './BoardModel';
 import { QueuePieceSource, type PieceSpec } from './PieceSource';
 
 export type DailyDifficulty = 'easy' | 'medium' | 'mediumPlus' | 'hard';
@@ -39,6 +40,21 @@ export function unpackDailyBoard(packed: string): string[] {
     const rows: string[] = [];
     for (let i = 0; i < cells.length; i += 10) rows.push(cells.slice(i, i + 10));
     return rows;
+}
+
+/** 缺口上方的格子与同一对中有底部支撑的邻格组成横向双格骨牌。 */
+export function buildDailyBoard(rows: readonly string[]): BoardModel {
+    const board = BoardModel.fromPattern(rows);
+    for (let r = 0; r < board.rows - 1; r++) {
+        for (let c = 0; c < board.cols; c++) {
+            const block = board.get(r, c);
+            if (!block || block.kind || board.get(r + 1, c)) continue;
+            const neighbour = c % 2 === 0 ? c + 1 : c - 1;
+            const support = board.get(r, neighbour);
+            if (support && !support.kind && board.get(r + 1, neighbour)) block.pid = support.pid;
+        }
+    }
+    return board;
 }
 
 /** Old packs contain pairs of digits. Extended packs delimit pieces, with r/c/color triples for custom cells. */

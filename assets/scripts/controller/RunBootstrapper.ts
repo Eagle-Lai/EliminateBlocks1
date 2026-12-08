@@ -1,5 +1,6 @@
 /** 开局装配：把 RunConfig 变成 BoardModel + 出牌源 + 记录器 + 异变运行时。 */
 import { BoardModel } from '../core/BoardModel';
+import { buildDailyBoard } from '../core/DailyPuzzle';
 import { buildStoneBoard } from '../core/BoardPatterns';
 import { PieceFactory } from '../core/PieceFactory';
 import { QueuePieceSource, type PieceSource } from '../core/PieceSource';
@@ -38,11 +39,13 @@ export class RunBootstrapper {
             : new PieceFactory(run.rng, model.cols, colorCount, config.piecePrefix, model.rows, config.mode);
 
         run.recorder = new InputRecorder(config.seed, config.mode, initialRows, `r${Date.now()}`, config.threshold);
+        if (config.mode === 'daily') run.recorder.recordFrame(model, 0);
         return { run, model, source, initialDump: initialRows };
     }
 
     static buildBoard(config: RunConfig): BoardModel {
         if (config.initialBoard && config.initialBoard.length > 0) {
+            if (config.mode === 'daily') return buildDailyBoard(config.initialBoard);
             return BoardModel.fromPattern(config.initialBoard);
         }
         if (config.stoneCount && config.stoneCount > 0) {

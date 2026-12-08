@@ -20,6 +20,8 @@ import { PUZZLES_2027_10 } from '../assets/scripts/config/daily/2027-10';
 import { PUZZLES_2027_11 } from '../assets/scripts/config/daily/2027-11';
 import { PUZZLES_2027_12 } from '../assets/scripts/config/daily/2027-12';
 import { dailyConfig } from '../assets/scripts/app/GameMode';
+import { RunBootstrapper } from '../assets/scripts/controller/RunBootstrapper';
+import { replayStart } from '../assets/scripts/core/InputRecorder';
 import type { DailyPuzzleData } from '../assets/scripts/core/DailyPuzzle';
 
 let passed = 0;
@@ -90,6 +92,12 @@ test('首批六关固定目标与开局', () => {
 });
 console.log('每日残局');
 test('365 条', () => assert.equal(ALL_DAILY.length, 365));
+test('每日回放初帧保留跨缺口骨牌的来源', () => {
+    const { model, run } = RunBootstrapper.create(dailyConfig(ALL_DAILY[0]));
+    const record = run.recorder!.finalize(0);
+    assert.ok(record.initialFrame?.cells.length);
+    assert.deepEqual(replayStart(record).grid, model.grid);
+});
 test('索引 1–365 无空洞', () => {
     const days = DAILY_INDEX.map((e) => e.dayOfYear).sort((a, b) => a - b);
     assert.equal(days.length, 365);

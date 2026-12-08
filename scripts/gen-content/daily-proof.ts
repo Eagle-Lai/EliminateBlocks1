@@ -5,9 +5,9 @@ import { tryRotate } from '../../assets/scripts/core/Rotator';
 import { simulateLock } from '../../assets/scripts/core/Simulator';
 import { placementsFor } from '../../assets/scripts/core/Solver';
 import { TUNING } from '../../assets/scripts/config/GameTuning';
-import { applyGravity } from '../../assets/scripts/core/GravityResolver';
+import { settleFragments } from '../../assets/scripts/core/GravityResolver';
 import { findGroups } from '../../assets/scripts/core/MatchFinder';
-import { packDailyQueue, unpackDailyQueue } from '../../assets/scripts/core/DailyPuzzle';
+import { buildDailyBoard, packDailyQueue, unpackDailyQueue } from '../../assets/scripts/core/DailyPuzzle';
 import { deepStrictEqual } from 'node:assert';
 import { solutionRatioRange, type DailyGoal, type DailyPuzzleData } from '../../assets/scripts/core/DailyPuzzle';
 
@@ -24,7 +24,7 @@ export function meetsGoal(goal: DailyGoal, progress: Progress): boolean {
 /** Replay from the real spawn, rotating first and moving one column per input. */
 export function replayDaily(puzzle: Puzzle, moves: Move[], includeBoards = false): Progress[] {
     if (moves.length > puzzle.moveLimit || moves.length > puzzle.queue.length) throw Error('解答超出步数或牌序');
-    const board = BoardModel.fromPattern(puzzle.board);
+    const board = buildDailyBoard(puzzle.board);
     const source = new QueuePieceSource(puzzle.queue, board.cols);
     const dir = 1;
     const steps: Progress[] = [];
@@ -60,7 +60,7 @@ export function replayDaily(puzzle: Puzzle, moves: Move[], includeBoards = false
 
 /** Check the shipped board and the offline witness; fail with the offending day in the caller. */
 export function verifyDaily(puzzle: DailyPuzzleData, moves: Move[]): void {
-    const board = BoardModel.fromPattern(puzzle.board);
+    const board = buildDailyBoard(puzzle.board);
     const dir = 1;
     const colors = TUNING.board.colorCount;
     const { goal } = puzzle;
@@ -78,8 +78,13 @@ export function verifyDaily(puzzle: DailyPuzzleData, moves: Move[]): void {
         QueuePieceSource.build(p, board.cols, index+1, board.rows, colors);
         if (p.cells && (!puzzle.threshold || index < puzzle.threshold.locks + 1)) throw Error('变化牌过早');
     });
-    if (board.fullRows().length || findGroups(board, TUNING.rules.minGroupSize).length ||
-        applyGravity(board.clone(), dir).length) throw Error('初盘存在满行、可消组或悬空格');
+    const stacks = puzzle.board.filter(row => /\d/.test(row));
+    if (stacks.length < 2 || stacks.some((row, i) => !row.includes('.') ||
+        [...row].some((cell, c) => cell === '.' && stacks[i + 1]?.[c] === '.'))) {
+        throw Error('相邻堆叠行的缺口必须错开');
+    }
+    if (findGroups(board, TUNING.rules.minGroupSize).length ||
+        settleFragments(board.clone(), dir).length) throw Error('初盘存在可消组或无支撑骨牌');
     const first = puzzle.queue[0];
     const center = QueuePieceSource.build(first, board.cols, 1).x;
     if (replayDaily(puzzle, [[0, center]])[0].cells) throw Error('居中首落触发消除');

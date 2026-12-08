@@ -11,53 +11,32 @@ import { solveGoal, type SolveResult } from '../../assets/scripts/core/Solver';
 import { SHAPES } from '../../assets/scripts/config/PieceShapeTable';
 import { TUNING } from '../../assets/scripts/config/GameTuning';
 
-export interface BoardSpec {
-    rows: string[];
-    density: number;
-    stones: number;
-}
-
-/** 在 16×10 内构造一个"初始稳定"（无现成可消组）的盘面 */
-export function buildStableBoard(
-    rng: Rng,
-    opts: { density: number; stoneCount: number; colorCount?: number } ,
-): BoardSpec {
-
-    const cols = TUNING.board.cols;
-    const rows = TUNING.board.rows;
-    const colorCount = opts.colorCount ?? TUNING.board.colorCount;
+/** 每行随机挖 1～3 个缺口。下层有缺口的双格在本层完整保留，以便架稳。 */
+export function generateDailyRows(rng: Rng, depth: number, colorCount: number): string[] {
+    const { cols, rows } = TUNING.board;
     const board = new BoardModel(cols, rows);
-    const well = rng.int(cols);
-    const depth = Math.round(rows * opts.density);
-    const heights = Array.from({ length: cols }, (_, c) => c === well ? 0 : Math.max(2, depth - 2 + rng.int(5)));
-    const occupied: Array<{ r: number; c: number }> = [];
-    for (let c = 0; c < cols; c++) {
-        for (let h = 0; h < heights[c]; h++) {
-            const r = rows - h - 1;
+    const pairs = Array.from({ length: cols / 2 }, (_, i) => i * 2);
+    let gapsBelow = new Set<number>();
+    for (let r = rows - 1; r >= rows - depth; r--) {
+        const available = pairs.filter(c => !gapsBelow.has(c) && !gapsBelow.has(c + 1));
+        const count = 1 + rng.int(Math.min(3, available.length));
+        const gaps = new Set<number>();
+        for (let i = 0; i < count; i++) {
+            const [left] = available.splice(rng.int(available.length), 1);
+            gaps.add(left + rng.int(2));
+        }
+        for (let c = 0; c < cols; c++) {
+            if (gaps.has(c)) continue;
+            // 从下往上、从左往右着色，三种颜色足以避开横竖两条已有的同色线。
             const first = rng.int(colorCount);
-            let placed = false;
             for (let offset = 0; offset < colorCount; offset++) {
                 board.set(r, c, { type: (first + offset) % colorCount, pid: 1000 + r * cols + c });
-                if (findGroups(board, TUNING.rules.minGroupSize, true).length === 0) {
-                    placed = true;
-                    break;
-                }
+                if (!findGroups(board, TUNING.rules.minGroupSize).length) break;
             }
-            if (!placed) {
-                board.set(r, c, null);
-                break;
-            }
-            occupied.push({ r, c });
         }
+        gapsBelow = gaps;
     }
-    const stones = Math.min(opts.stoneCount, occupied.length);
-    for (let i = 0; i < stones; i++) {
-        const j = i + rng.int(occupied.length - i);
-        [occupied[i], occupied[j]] = [occupied[j], occupied[i]];
-        const { r, c } = occupied[i];
-        board.set(r, c, { kind: 'stone', type: -1, pid: -1 });
-    }
-    return { rows: board.dump().split('\n'), density: occupied.length / (rows * cols), stones };
+    return board.dump().split('\n');
 }
 
 export function buildQueue(rng: Rng, count: number, colorCount = TUNING.board.colorCount): PieceSpec[] {

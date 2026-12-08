@@ -178,6 +178,7 @@ export class InputRecorder {
     private _snapshots: ReplaySnapshot[] = [];
     private _locks = 0;
     private _frames: ReplayFrame[] = [];
+    private _initialFrame?: ReplayFrame;
     private _lastBoard: BoardModel | null = null;
     private _beforeFrame: BoardModel | null = null;
 
@@ -219,6 +220,8 @@ export class InputRecorder {
     recordFrame(board: BoardModel, score: number): void {
         const index = this._actions.length - 1;
         if (index < 0) {
+            const frame = diffBoard(BoardModel.fromPattern(this.initialBoard), board, score);
+            this._initialFrame = frame.cells.length || score ? frame : undefined;
             this._lastBoard = board.clone();
             return;
         }
@@ -231,7 +234,8 @@ export class InputRecorder {
 
     capture() {
         return { actions: this._actions.length, frames: this._frames.length, snapshots: this._snapshots.length,
-            locks: this._locks, last: this._lastBoard, before: this._beforeFrame, lastFrame: this._frames[this._frames.length - 1] };
+            locks: this._locks, initialFrame: this._initialFrame, last: this._lastBoard,
+            before: this._beforeFrame, lastFrame: this._frames[this._frames.length - 1] };
     }
 
     restore(state: ReturnType<InputRecorder['capture']>): void {
@@ -240,6 +244,7 @@ export class InputRecorder {
         if (state.frames > 0) this._frames[state.frames - 1] = state.lastFrame;
         this._snapshots.length = state.snapshots;
         this._locks = state.locks;
+        this._initialFrame = state.initialFrame;
         this._lastBoard = state.last;
         this._beforeFrame = state.before;
     }
@@ -255,6 +260,7 @@ export class InputRecorder {
             version: 2,
             rules: this.threshold ? { version: 3, threshold: { ...this.threshold } } : undefined,
             frames: this._frames.slice(),
+            initialFrame: this._initialFrame,
             finalChecksum: replayChecksum(this._lastBoard ?? BoardModel.fromPattern(this.initialBoard), score, this._locks),
             id: this.id,
             seed: this.seed,
@@ -268,6 +274,7 @@ export class InputRecorder {
     }
 
     reset(): void {
+        this._initialFrame = undefined;
         this._frames = [];
         this._lastBoard = null;
         this._beforeFrame = null;
