@@ -30,6 +30,13 @@ for (const rel of paths) {
 
     const nodes = data.filter((o) => o.__type__ === 'cc.Node').length;
     ok(nodes <= 550, `${rel} 节点数 ${nodes} > 550`);
+    for (const [id, node] of data.entries()) {
+        if (node.__type__ !== 'cc.Node') continue;
+        for (const ref of node._children) {
+            const child = data[ref.__id__];
+            ok(child?._parent?.__id__ === id, `${rel} 的 ${node._name} 引用了父节点不匹配的子节点 ${ref.__id__}`);
+        }
+    }
     // 每个节点必须有 UITransform（UI Prefab 约定）
     const missing = data.filter((o) => o.__type__ === 'cc.Node' && !(o._components || []).some((c) => data[c.__id__].__type__ === 'cc.UITransform'));
     ok(missing.length === 0, `${rel} 有 ${missing.length} 个节点缺 UITransform`);

@@ -10,7 +10,7 @@
  *   - 无尽：拖动、轻点旋转、直落生效，设置返回同局；暂停/继续；切后台自动暂停；重开确认；堆顶判负 → 结算 → 返回首页
  *   - 关卡：章节页 → 锁定章节提示 → 第 1 关开局 → 暂停 → 返回首页
  *   - 每日：面板 → 开始挑战 → 暂停 → 返回首页
- *   - 设置：音效开关状态切换、返回
+ *   - 设置：音乐和音效独立开关、返回
  *   - 日历选框、目标和实际开局日期一致；首页无回放入口
  *   - 全程 pageerror / console.error 为 0
  */
@@ -371,11 +371,17 @@ window.__sm = (() => {
             // ── 设置 ──
             await tap('Home/Btn_Settings', 900);
             check('设置弹窗', (await stack()).includes('popup:settings'));
-            const before = await ev(`__sm.active('Settings/Card/Btn_Mute/On')`);
-            await tap('Settings/Card/Btn_Mute', 500);
-            const after = await ev(`__sm.active('Settings/Card/Btn_Mute/On')`);
-            check('音效开关状态切换', before !== after, `${before} → ${after}`);
-            await tap('Settings/Card/Btn_Mute', 500);
+            const music = 'Settings/Card/Btn_Music';
+            const effects = 'Settings/Card/Btn_Effects';
+            const audioSwitches = () => ev(`[__sm.active('${music}/On'), __sm.active('${effects}/On')].join(',')`);
+            await tap(music, 350);
+            check('只关闭音乐', await audioSwitches() === 'false,true');
+            await tap(effects, 350);
+            check('两项均可关闭', await audioSwitches() === 'false,false');
+            await tap(music, 350);
+            check('只开启音乐', await audioSwitches() === 'true,false');
+            await tap(effects, 350);
+            check('两项均可开启', await audioSwitches() === 'true,true');
             await tap('Settings/Card/Btn_LowMotion', 300);
             await tap('Settings/Card/Btn_Contrast', 300);
             check('辅助开关保存', await page.evaluate(() =>

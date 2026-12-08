@@ -16,7 +16,8 @@ export const CRITICAL_SFX: readonly SfxKey[] = [
 class AudioServiceImpl {
     private _sfx: AudioSource | null = null;
     private _bgm: AudioSource | null = null;
-    private _muted = false;
+    private _musicEnabled = true;
+    private _effectsEnabled = true;
     private _unlocked = false;
     private _sfxVolume = 0.8;
     private _bgmVolume = 0.6;
@@ -80,13 +81,13 @@ class AudioServiceImpl {
         return task;
     }
 
-    setMuted(muted: boolean): void {
-        this._muted = muted;
+    setMusicEnabled(enabled: boolean): void {
+        this._musicEnabled = enabled;
         this._applyVolume();
     }
 
-    get muted(): boolean {
-        return this._muted;
+    setEffectsEnabled(enabled: boolean): void {
+        this._effectsEnabled = enabled;
     }
 
     setBusVolume(bus: 'bgm' | 'sfx', value: number): void {
@@ -104,7 +105,7 @@ class AudioServiceImpl {
     }
 
     play(key: SfxKey, volumeScale = 1): void {
-        if (this._hidden || this._adVisible || this._muted || !this._unlocked || !this._sfx) return;
+        if (this._hidden || this._adVisible || !this._effectsEnabled || !this._unlocked || !this._sfx) return;
         const clip: AudioClip | null = this._clips.get(key) ?? assets.getClip(SFX_PATHS[key]);
         if (!clip) { void this._load(key); return; }
         try {
@@ -177,7 +178,7 @@ class AudioServiceImpl {
     }
 
     private _applyVolume(): void {
-        if (this._bgm) this._bgm.volume = this._muted ? 0 : this._gain * this._bgmVolume;
+        if (this._bgm) this._bgm.volume = this._musicEnabled ? this._gain * this._bgmVolume : 0;
     }
 
     private _fadeTo(target: number, ms: number, done?: () => void): void {

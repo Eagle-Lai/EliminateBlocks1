@@ -115,6 +115,15 @@ async function main() {
                 await snap(theme + '-digit-' + i, '.score', '', 8);
             }
         }
+        async function settingsBackground() {
+            await open('08-settings','modal');
+            await snap('settings',null,'.switch,.back');
+            await bounds('settings-', {rows:'.row',switches:'.switch'});
+        }
+        if (process.argv.includes('--settings')) {
+            await settingsBackground();
+            return;
+        }
         // Keep the middle flags behind the printed score badge. Animate the two free ends.
         const flags = ',.bunting g:nth-of-type(-n+5),.bunting g:nth-last-of-type(-n+5)';
         await open('01-home','home');
@@ -213,15 +222,12 @@ async function main() {
         }
         await snap('skip','.skip .btn','.skip span',16);
         await bounds('talent-', {cards:'.tc',name:'.tc .nm',effect:'.tc .ef',icon:'.tc .ico',count:'.ps'});
-        await open('08-settings','modal');
-        await page.evaluate(() => { const rows = document.querySelector('.rows'); rows.appendChild(rows.children[1]); });
-        await snap('settings',null,'.switch,.back');
+        await settingsBackground();
         await snap('modal',null,'.panel');
         await snap('switch-on','.switch.on','',5);
         await snap('switch-off','.switch:not(.on)','',5);
         await snap('settings-back','.back .btn','',16);
         await snap('paper','.panel','.panel > *',14);
-        await bounds('settings-', {rows:'.row',switches:'.switch'});
         await open('09-leaderboard','modal');
         await page.evaluate(() => document.querySelector('.list .li:last-child').remove());
         await snap('leaderboard',null,'.pt,.me .rk,.me .sc,.li .nm,.li .sc,.back');

@@ -125,8 +125,8 @@ export class GameEntry extends Component {
         exposeLocalMetrics();
         audio.init(this.node);
         audio.unlock();
-        const muted = storage.getBool(StorageKey.Muted, false);
-        audio.setMuted(muted);
+        audio.setMusicEnabled(storage.soundEnabled(StorageKey.Music));
+        audio.setEffectsEnabled(storage.soundEnabled(StorageKey.Effects));
         haptic.setEnabled(storage.getBool(StorageKey.Vibration, true));
 
         void this._boot();
@@ -413,17 +413,11 @@ export class GameEntry extends Component {
     private async _openSettings(back?: () => void): Promise<void> {
         const manager = UIManager.instance;
         const route = this._route;
-        const view = await manager?.open<SettingsView>('settings', { muted: audio.muted });
+        const view = await manager?.open<SettingsView>('settings');
         if (route !== this._route) return;
         if (!view) { back?.(); return; }
         this._adView?.nativeAd?.refresh();
         view.bind({
-            onToggleMute: () => {
-                const next = !audio.muted;
-                audio.setMuted(next);
-                storage.set(StorageKey.Muted, next);
-                return next;
-            },
             onBack: () => {
                 if (route !== this._route) return;
                 manager?.close('settings');

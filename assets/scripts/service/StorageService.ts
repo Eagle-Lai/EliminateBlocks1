@@ -77,6 +77,10 @@ class StorageServiceImpl {
         return raw === 'true' || raw === '1';
     }
 
+    soundEnabled(key: typeof StorageKey.Music | typeof StorageKey.Effects): boolean {
+        return this.getBool(key, !this.getBool(StorageKey.Muted));
+    }
+
     /** 读 JSON：损坏时清坏键并回退默认值 */
     getJson<T>(key: string, fallback: T): T {
         const raw = this.getString(key, '');
@@ -191,6 +195,8 @@ export const StorageKey = {
     BestScore: 'tm.best',
     BestLevel: 'tm.best.level',
     Muted: 'tm.muted',
+    Music: 'tm.settings.music',
+    Effects: 'tm.settings.effects',
     LastInterstitial: 'tm.ads.interstitial.last',
     PlayCount: 'tm.plays',
     Coins: 'tm.coins',
