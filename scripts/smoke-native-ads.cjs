@@ -106,15 +106,21 @@ async function session(browser, delayed) {
         if (delayed) await page.evaluate(() => deliveries.at(-1)());
         await visibleAd();
     };
-    const checkBottom = async isMap => {
-        const box = await page.evaluate(map => {
-            const control = bounds(map ? ui.get('chapterMap').levelGrid.children.at(-1) : ui.get('home').dailyBtn.node);
+    const checkBottom = async () => {
+        const box = await page.evaluate(() => {
+            const panel = entry._adView;
+            const controls = [panel.bestLabel, panel.hintLabel, panel.hintBtn, panel.backBtn, panel.rewardBtn].filter(Boolean);
+            const bottom = Math.max(...controls.map(c => { const b = bounds(c.node); return b.y + b.h/2; }));
+            const bg = bounds(panel.node.getChildByName('Bg'));
             const rect = document.querySelector('#mock-custom-ad').getBoundingClientRect();
             const safe = wx.getWindowInfo().safeArea;
-            return { gap: rect.top - (control.y + control.h/2), bottomDelta: safe.bottom - rect.bottom,
+            return { scale: panel.node.scale.x, gap: rect.top - bottom, bottomDelta: safe.bottom - rect.bottom,
+                coversScreen: bg.x - bg.w/2 <= 1 && bg.x + bg.w/2 >= innerWidth - 1 &&
+                    bg.y - bg.h/2 <= 1 && bg.y + bg.h/2 >= innerHeight - 1,
                 centerDelta: (safe.left + safe.right - rect.left - rect.right) / 2 };
-        }, isMap);
-        assert.ok(box.gap >= 0 && Math.abs(box.bottomDelta) < 1 && Math.abs(box.centerDelta) < 1,JSON.stringify(box));
+        });
+        assert.ok(box.scale === 1 && box.coversScreen && box.gap >= 0 && Math.abs(box.bottomDelta) < 1 &&
+            Math.abs(box.centerDelta) < 1, JSON.stringify(box));
     };
     const shot = async name => {
         await wait(350);
@@ -132,12 +138,38 @@ async function session(browser, delayed) {
         assert.equal(await page.evaluate(() => calls.show), 0);
     } else {
         await page.waitForFunction(() => calls.show === 1);
-        await checkBottom(false);
+        await checkBottom();
         await page.evaluate(() => { window.mockInset = 40; notifyWindowResize(); });
         await page.waitForFunction(() => Math.abs(mockAd.style.top + 48 - (innerHeight - 40)) < 1);
         await page.evaluate(() => { delete window.mockInset; notifyWindowResize(); });
         await page.waitForFunction(() => Math.abs(mockAd.style.top + 48 - (innerHeight - 24)) < 1);
+        const originalHint = await page.evaluate(() => ui.get('home').hintLabel.node.position.y);
+        await page.evaluate(() => { window.mockInset = 34; notifyWindowResize(); resizeCreative(300,104.4); });
+        await visibleAd();
+        await checkBottom();
+        await page.evaluate(() => resizeCreative(390,400));
+        await page.waitForFunction(() => document.querySelector('#mock-custom-ad').style.display === 'none');
+        assert.equal(await page.evaluate(() => ui.get('home').hintLabel.node.position.y), originalHint);
+        await page.evaluate(() => resizeCreative(300,104.4));
+        await visibleAd();
+        await checkBottom();
         await shot('home');
+        await viewport(320,568);
+        await page.evaluate(() => { window.mockInset = 0; notifyWindowResize(); });
+        await page.waitForFunction(() => entry._layout.height === 1334 &&
+            document.querySelector('#mock-custom-ad').style.display === 'none');
+        assert.equal(await page.evaluate(() => ui.get('home').node.scale.x), 1);
+        await page.evaluate(() => resizeCreative(182,48));
+        await visibleAd();
+        await checkBottom();
+        await viewport(360,828);
+        await page.evaluate(() => { window.mockInset = 34; notifyWindowResize(); resizeCreative(300,104.4); });
+        await page.waitForFunction(() => entry._layout.height === 1725);
+        await visibleAd();
+        await checkBottom();
+        await viewport(390,844);
+        await page.evaluate(() => notifyWindowResize());
+        await page.waitForFunction(() => entry._layout.height === Math.round(750*844/390));
         for (const [button,popup] of [['settingsBtn','settings'], ['leaderboardBtn','leaderboard']]) {
             await tap("ui.get('home')." + button + ".node");
             await page.waitForFunction(k => ui.get(k)?.backBtn?.onClick, {}, popup);
@@ -150,12 +182,15 @@ async function session(browser, delayed) {
         await tap("ui.get('home').levelsBtn.node");
         await screen('chapterMap');
         await visibleAd();
+        await page.evaluate(() => resizeCreative(300,104.4));
+        await visibleAd();
         await shot('chapter-map');
-        await checkBottom(true);
+        await checkBottom();
         await tap("ui.get('chapterMap').backBtn.node");
         await screen('home');
         await visibleAd();
         await viewport(375,667);
+        await page.evaluate(() => { delete window.mockInset; notifyWindowResize(); });
         await page.waitForFunction(() => entry._layout.height === 1334);
         await tap("ui.get('home').endlessBtn.node");
     }
@@ -318,6 +353,7 @@ async function session(browser, delayed) {
             await page.evaluate(() => entry._openDaily());
             await screen('dailyPanel');
             await deliverCurrent();
+            await checkBottom();
             await page.evaluate(id => entry._startDaily(id), mode === 'dailyWin' ? 332 : 2);
             await screen('daily');
             await deliverCurrent();

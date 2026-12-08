@@ -24,6 +24,7 @@ import type { CloudAdConfig } from '../service/CloudAdConfig';
 import { TUNING } from '../config/GameTuning';
 import { THEME } from '../config/ThemeConfig';
 import { LayoutAdapter, type LayoutInfo } from '../ui/LayoutAdapter';
+import { PanelAdLayout } from '../ui/PanelAdLayout';
 import { assets } from '../service/AssetService';
 import { haptic } from '../service/HapticService';
 import { audio, CRITICAL_SFX } from '../service/AudioService';
@@ -267,14 +268,14 @@ export class GameEntry extends Component {
         this._adView?.releaseNativeAd();
         this._adScreen = screen;
         this._adView = view;
-        if (view.layer === 'panel') view.node.setScale(1, 1, 1);
-        view.nativeAd = platform.ads.createNativePlacement(screen, bounds => this._nativePosition(screen, view, bounds), () => {
-            if (view.layer === 'panel') view.node.setScale(1, 1, 1);
-        });
+        const panel = view.layer === 'panel' ? PanelAdLayout.forView(view) : null;
+        view.nativeAd = platform.ads.createNativePlacement(screen,
+            bounds => this._nativePosition(screen, view, bounds, panel), () => panel?.reset());
         view.nativeAd.refresh();
     }
 
-    private _nativePosition(screen: NativePage, view: UIView, { window, safe, size }: NativeLayout): { left: number; top: number } | null {
+    private _nativePosition(screen: NativePage, view: UIView, { window, safe, size }: NativeLayout,
+        panel: PanelAdLayout | null): { left: number; top: number } | null {
         const layout = this._layout;
         if (this._hidden || !layout || !view.node.activeInHierarchy) return null;
         const scale = Math.min(window.width / layout.width, window.height / layout.height);
@@ -312,23 +313,10 @@ export class GameEntry extends Component {
             metric('native_ad_layout', { screen, result: 'creative_does_not_fit', width: size.width, height: size.height });
             return null;
         }
-        let control: Node | undefined;
-        if (screen === 'home') {
-            control = (view as HomeView).hintLabel?.node;
-        } else if (screen === 'chapterMap') {
-            const map = view as ChapterMapView;
-            control = map.backBtn?.node;
-        } else {
-            control = (view as DailyPanelView).hintBtn?.node;
-        }
-        if (!control) return null;
-        const mid = window.height / 2;
-        const depth = (bounds(control).bottom - mid) / view.node.scale.y;
-        if (!(depth > 0)) return null;
-        const fit = Math.min(1, (bottom - gap - mid) / depth);
-        if (fit < 0.78) { view.node.setScale(1, 1, 1); return null; }
-        if (view.node.scale.y !== fit) view.node.setScale(fit, fit, 1);
-        return { left, top: bottom };
+        const floor = (window.height / 2 - bottom + gap) / scale;
+        const ceiling = layout.height / 2 - layout.safeTop;
+        return panel?.fit(floor, ceiling, ceiling - layout.titleOffset, -layout.height / 2)
+            ? { left, top: bottom } : null;
     }
 
     private _coins(): number {

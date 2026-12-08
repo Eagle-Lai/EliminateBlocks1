@@ -265,7 +265,10 @@ export class WechatAds {
             const failed = (err: unknown) => {
                 if (slot !== current) return;
                 current.changingVisibility = false;
-                if (visible) current.visible = false;
+                if (visible) {
+                    current.visible = false;
+                    resetLayout();
+                }
                 Logger.warn('WechatAds', page, err);
             };
             try {
@@ -285,6 +288,7 @@ export class WechatAds {
             }
             if (!unit) return;
             if (this.active) {
+                resetLayout();
                 if (slot) setVisible(slot, false);
                 return;
             }
@@ -307,6 +311,7 @@ export class WechatAds {
                 bottom: Math.min(h, (safeArea?.bottom ?? h + offset) - offset),
             };
             if (!(safe.right > safe.left && safe.bottom > safe.top)) {
+                resetLayout();
                 if (slot) setVisible(slot, false);
                 return;
             }
@@ -326,7 +331,11 @@ export class WechatAds {
                     placement.refresh();
                 };
                 const failed = (error: unknown) => {
-                    if (slot === current) Logger.warn('WechatAds', page, error);
+                    if (slot !== current) return;
+                    current.loaded = false;
+                    resetLayout();
+                    setVisible(current, false);
+                    Logger.warn('WechatAds', page, error);
                 };
                 const current: NativeSlot = {
                     ad, unit, width, loaded: false, visible: false, changingVisibility: false,
@@ -349,7 +358,10 @@ export class WechatAds {
                 }
                 return;
             }
-            if (!slot.loaded) return;
+            if (!slot.loaded) {
+                setVisible(slot, false);
+                return;
+            }
             const style = slot.ad.style;
             const realWidth = style.realWidth ?? 0;
             const realHeight = style.realHeight ?? 0;
@@ -359,6 +371,7 @@ export class WechatAds {
             const point = position({ window: { width: w, height: h }, safe, size });
             if (!point || point.left < safe.left || point.top < safe.top ||
                 point.left + size.width > safe.right + 0.01 || point.top + size.height > safe.bottom + 0.01) {
+                resetLayout();
                 setVisible(slot, false);
                 return;
             }
@@ -375,6 +388,7 @@ export class WechatAds {
                 disposed = true;
                 this.nativePlacements.delete(placement);
                 release();
+                resetLayout();
             },
         };
         this.nativePlacements.add(placement);
