@@ -1,139 +1,163 @@
-"""晴日游园. Sixteenth-note charts, with concert-pitch MIDI numbers for the hooks."""
+"""Courtyard Sessions. Bars are written in eighth notes, C = C4, c = C5.
+A dash holds the preceding note and a dot is an eighth rest.
+"""
 from dataclasses import dataclass
 
 import numpy as np
 
-from voices import RATE, drum, note
+from music_voices import play_note, brushes
+from voices import RATE
 
 
-# Bass and upper voicings are independent so the electric piano moves by small intervals.
+# Bass note and an independently voiced upper chord, low string to high string.
 CHORDS = {
-    "C": (36, (59, 62, 64, 67)), "C6": (36, (57, 60, 64, 67)),
-    "Dm": (38, (57, 60, 64, 65)), "Em": (40, (55, 59, 62, 64)),
-    "F": (41, (57, 60, 64, 67)), "G": (43, (55, 59, 62, 65)),
-    "Gs": (43, (55, 60, 62, 65)), "Am": (45, (55, 60, 64, 69)),
-    "Bb": (34, (57, 60, 62, 65)),
+    "C6": (36, (55, 60, 64, 69)), "CE": (40, (55, 60, 64, 67)),
+    "C9": (36, (55, 59, 62, 64)), "F6": (41, (53, 57, 62, 65)),
+    "F9": (41, (55, 57, 60, 64)), "Dm": (38, (53, 57, 60, 64)),
+    "Em": (40, (55, 59, 62, 67)), "Am": (45, (55, 59, 60, 64)),
+    "A7": (45, (55, 57, 61, 64)), "G6": (43, (55, 59, 62, 64)),
+    "Gs": (43, (53, 57, 60, 62)), "G7": (43, (53, 59, 62, 67)),
+    "Bb": (34, (53, 57, 62, 65)), "Fm6": (41, (53, 56, 60, 62)),
 }
+PITCH = dict(zip("CDEFGABcdefgab", (60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83), strict=True))
 
 
 @dataclass(frozen=True)
 class Chart:
     bpm: int
-    swing: float              # delay applied only to odd sixteenths, in sixteenths
-    voice: str
+    groove: str
+    lead: str
     chords: str
-    kick: tuple
-    bass: tuple               # (sixteenth, semitones above bass root)
-    comp: tuple               # off-beat chord accents
-    hook: tuple               # call and answer, followed by a contrasting B phrase
-    backbeat: str = "clap"
+    melody: str
 
 
 SCORES = {
-    "home": Chart(112, .14, "reed", "C6 Am Dm G Em Am F Gs",
-        (0, 7, 10), ((0, 0), (3, 12), (7, 7), (10, 0), (14, 7)), (2, 6, 11, 14),
-        (((0, 67), (3, 72), (6, 76), (11, 74)), ((2, 72), (6, 69), (12, 67)),
-         ((0, 76), (6, 79), (9, 76), (14, 74)), ((1, 72), (4, 69), (10, 67)))),
-    "endless": Chart(126, .07, "keys", "Am F C G Am Em F Gs",
-        (0, 4, 8, 12), ((0, 0), (3, 12), (6, 0), (9, 7), (12, 0), (14, 12)), (2, 7, 10, 14),
-        (((2, 69), (5, 72), (8, 76), (14, 72)), ((0, 69), (6, 67), (10, 72)),
-         ((0, 76), (3, 79), (7, 81), (12, 79)), ((2, 76), (8, 74), (11, 72)))),
-    "daily": Chart(102, .21, "mallet", "F C Dm Am F Em Dm Gs",
-        (0, 10), ((0, 0), (7, 7), (10, 12)), (3, 10),
-        (((2, 72), (6, 69), (12, 67)), ((0, 64), (9, 67)),
-         ((0, 69), (4, 72), (10, 76)), ((3, 74), (9, 69))), "rim"),
-    "ch1_musicbox": Chart(116, .16, "mallet", "C6 F Em G C6 Am Dm G",
-        (0, 6, 10), ((0, 0), (6, 7), (10, 12), (15, 7)), (2, 6, 12),
-        (((0, 72), (3, 76), (7, 79), (12, 76)), ((2, 72), (6, 69), (11, 67)),
-         ((1, 67), (4, 72), (8, 76), (14, 79)), ((0, 77), (6, 74), (12, 72))), "rim"),
-    "ch2_bells": Chart(120, .04, "glass", "Dm G Em Am F Em Dm G",
-        (0, 7, 8, 14), ((0, 0), (4, 12), (7, 7), (10, 0)), (3, 6, 11),
-        (((1, 69), (4, 74), (10, 77)), ((1, 77), (4, 74), (10, 69)),
-         ((0, 79), (6, 76), (9, 72)), ((0, 72), (6, 76), (9, 79)))),
-    "ch3_waltz": Chart(122, .03, "mallet", "Dm Bb F C Dm Am Gs G",
-        (0, 6, 12), ((0, 0), (6, 7), (12, 12)), (3, 9, 14),
-        (((0, 74), (3, 69), (6, 77), (12, 76)), ((0, 74), (6, 72), (12, 69)),
-         ((0, 65), (3, 69), (6, 72), (12, 77)), ((0, 76), (6, 74), (12, 67))), "rim"),
-    "ch4_pads": Chart(104, .20, "keys", "Am Em F C Dm Am F Gs",
-        (0, 9), ((0, 0), (7, 7), (11, 0)), (2, 10),
-        (((3, 76), (8, 72)), ((1, 71), (6, 67), (13, 69)),
-         ((2, 72), (7, 74), (12, 76)), ((0, 74), (9, 69))), "rim"),
-    "ch5_synth": Chart(130, .02, "glass", "Em Am F G Em C Dm G",
-        (0, 4, 8, 12), ((0, 0), (2, 12), (6, 7), (8, 0), (11, 12), (14, 7)), (3, 7, 10, 15),
-        (((0, 71), (2, 74), (6, 79), (11, 76)), ((0, 72), (6, 76), (10, 81)),
-         ((1, 79), (4, 76), (6, 74), (12, 71)), ((2, 69), (7, 74), (11, 79)))),
-    "ch6_ensemble": Chart(124, .12, "reed", "Am Dm F G Am Em F G",
-        (0, 6, 8, 14), ((0, 0), (5, 7), (8, 0), (11, 12), (14, 7)), (2, 6, 10, 14),
-        (((0, 69), (5, 76), (8, 79), (14, 76)), ((0, 77), (6, 74), (12, 69)),
-         ((0, 76), (3, 79), (6, 81), (12, 84)), ((1, 81), (5, 77), (10, 74)))),
-    "result": Chart(96, .22, "keys", "C6 Em F Gs Am Em Dm Gs",
-        (0, 10), ((0, 0), (9, 7)), (2, 10),
-        (((2, 67), (5, 72), (10, 76)), ((0, 74), (9, 67)),
-         ((0, 72), (6, 69), (12, 67)), ((2, 65), (8, 62))), "rim"),
+    "home": Chart(98, "bossa", "nylon",
+        "C6 CE F9 Gs Em A7 Dm G7 F9 Fm6 CE Am Dm G7 C6 Gs",
+        ".Gce-dc-|B--G-.EG|Ac-e-dc-|A---..GA|Bde-g-e-|e--d-.cA|Fc-e-dA-|G---..EG|"
+        "Ac-f--ed|c---d-c-|BG-E--GA|c--B-AEG|FAc-d-e-|d--B-G-D|EG-c--A-|G---..ED"),
+    "endless": Chart(114, "samba", "piano",
+        "Am Dm G6 C9 F9 Em Dm G7 Am Em F9 C6 Dm G7 Em A7",
+        "A-.ce-cA|d--A-.FA|B-d-e-dB|G--E-.EG|Ac-e-g-e|d-B-G--E|FA-cd--A|B---.GAB|"
+        "c--eg--a|g-ed-B-G|Ac-f--e-|g--e-cGE|F-Ad--cA|G-.Bd--f|e--d-B-G|A--E-.GE"),
+    "daily": Chart(82, "picking", "piano",
+        "F9 CE Dm Am Bb F9 Dm Gs F9 Em Dm Am F9 Gs CE C6",
+        "..Ac--G-|E---..GE|F--A-c--|B-A---..|F--d-cA-|G---..FE|D-F-A---|G-----..|"
+        "A--c-e--|d---B-G-|A--F-D--|E-----..|.GAc--A-|G--D--F-|E---..DG|C-----.."),
+    "ch1_musicbox": Chart(103, "bossa", "vibes",
+        "C6 Am Dm G7 CE F9 Dm Gs F9 G6 Em Am Dm G7 C6 G7",
+        "EG-c--GE|A--E-.EG|FA-d--cA|B--G-.DG|EG-B-c-e|c--A-.GF|D-FA--c-|G---..CD|"
+        "F-Ac-f-e|d-G--B-d|e--d-B-G|c--A--GE|F--Ac--d|B-d-G--B|c--G-E--|D---..GD"),
+    "ch2_bells": Chart(94, "picking", "vibes",
+        "Dm G7 CE Am Dm Em F9 Gs F9 CE Dm Am Bb F9 Gs G7",
+        "D-A-d---|d-B-G-..|E-G-c---|c-A-E-..|F-A-d--e|d-B-G---|c--A-G-F|D-----..|"
+        ".Ac-e--c|B--G-.EG|.FA-d--A|c--B-A--|d--c-A-F|G-A-c---|A---G-D-|G---..FE"),
+    "ch3_waltz": Chart(116, "waltz", "nylon",
+        "Dm Am Bb F9 Dm G7 CE A7 Dm F9 CE Am Bb G7 Dm A7",
+        "D-Ad-F|E--A--|FD-Fd-|c--A--|.FAd-e|d-B-G-|E-Gc--|A---.E|"
+        "F-Ad-f|e-c-A-|G-EG-c|B-A-E-|F--d-c|B-G-D-|F-Ad--|E---.A"),
+    "ch4_pads": Chart(86, "picking", "flute",
+        "Am Em F9 CE Dm Am F9 Gs F9 G6 Em Am Bb F9 Dm Gs",
+        ".EGA--c-|B---G---|A--GE-F-|E-----..|.DFA--c-|B--A-.GE|F---A-G-|D-----..|"
+        "A--c-e--|d---B-G-|G--B-d--|c---A---|.FAd--c-|A--G-.EF|D--F-A--|G----.GE"),
+    "ch5_synth": Chart(110, "samba", "vibes",
+        "Em Am F9 G6 CE Dm Gs G7 Am Em F9 C6 Dm G7 CE Gs",
+        ".GBd--BG|A-.ce-cA|.FAc--Ac|B-d-G---|E-.GB--c|A-c-d--A|G-.Ac--A|B---..GD|"
+        "e--cA-ce|d--BG-Bd|c--AF-Ac|G-E-G--E|F-A-cd-c|B--G-.DG|E-G-Bc--|A--G--D-"),
+    "ch6_ensemble": Chart(106, "bossa", "flute",
+        "C6 Dm Em F9 Am Dm Gs G7 F9 G6 Em A7 Dm G7 C6 Gs",
+        "G-c-e--d|c-A-F--A|B-d-g--e|c---A---|E-A-c--e|f-e-d--A|G-c-d--c|B---..DG|"
+        "A-c-f--e|d--B-.Gd|g--e-dB-|e--A--GA|F-A-d--c|B-d-f--d|e-c-G---|A---G---"),
+    "result": Chart(80, "ballad", "piano",
+        "C6 CE F9 Gs C6 Am Dm G7 F9 Fm6 CE Am Dm Gs C6 C6",
+        "..G-c-e-|d---G---|A-c--A-G|D-----..|E-G-c---|B--A--..|F--A-D--|G-----..|"
+        "A--c-f--|d---c---|G--E-G--|A---E---|F--A-c--|G---D---|E-G-C---|......DE"),
 }
 
 
 def render(chart, rng):
-    step = 60 / chart.bpm / 4
-    bars = 16
-    out = np.zeros(round(bars * 16 * step * RATE))
-    kit = {name: drum(name, rng) for name in ("kick", "clap", "rim", "hat", "open")}
-    changes = chart.chords.split()
+    bars = chart.melody.split("|")
+    chords = chart.chords.split()
+    width = 6 if chart.groove == "waltz" else 8
+    assert len(bars) == len(chords) and all(len(bar) == width for bar in bars)
+    eighth = 30 / chart.bpm
+    out = np.zeros(round(len(bars) * width * eighth * RATE))
+    kit = brushes(rng)
 
-    def put(position, sound, gain):
-        # Carry releases and delay taps across the repeat, including pickups on the last bar.
-        time = position + (chart.swing if int(position) % 2 else 0)
-        start = round(time * step * RATE) % len(out)
-        first = min(len(sound), len(out)-start)
-        out[start:start+first] += gain * sound[:first]
-        out[:len(sound)-first] += gain * sound[first:]
+    def mix(time, sound, gain):
+        # Include notes released over the bar line and early attacks before beat one.
+        start = round(time * RATE) % len(out)
+        first = min(len(sound), len(out) - start)
+        out[start:start + first] += sound[:first] * gain
+        out[:len(sound) - first] += sound[first:] * gain
 
-    for bar in range(bars):
-        start = bar * 16
-        root, voicing = CHORDS[changes[bar % len(changes)]]
-        # A / answer / two-bar drum break and rebuild / full-band return.
-        stripped = bar in (8, 9)
-        full = 4 <= bar < 8 or bar >= 12
-        for hit in ((0,) if stripped else chart.kick):
-            put(start+hit, kit["kick"], .60 if hit % 4 == 0 else .43)
-        if not stripped:
-            for hit in (4, 12):
-                put(start+hit+.06, kit[chart.backbeat], .35 if hit == 12 else .29)
-                if chart.backbeat == "clap":
-                    put(start+hit, kit["rim"], .115)
-            for hit in range(2 if bar % 2 == 0 else 0, 16, 2):
-                put(start+hit, kit["open" if full and hit == 14 else "hat"],
-                    (.14 if hit % 4 == 2 else .084) * rng.uniform(.86, 1.06))
-            if bar in (3, 7, 11, 15):
-                put(start+13, kit["rim"], .14)
-                put(start+15, kit["clap"], .17)
-        bass = chart.bass[:1] if stripped else chart.bass
-        for index, (hit, interval) in enumerate(bass):
-            next_hit = bass[index+1][0] if index+1 < len(bass) else 16
-            dur = min(next_hit-hit-.35, 3.8 if hit == 0 else 2.3) * step
-            put(start+hit+.055, note(root+interval, dur, "bass"), .40 if hit == 0 else .31)
-        if stripped or (chart.backbeat == "rim" and bar % 2 == 0):
-            for pitch in voicing[1:]:
-                put(start, note(pitch, step*14, "pad"), .067)
-        for hit in (chart.comp[:1] if stripped else chart.comp):
-            for i, pitch in enumerate(voicing):
-                put(start+hit+.038*i, note(pitch, step*1.65, "keys"), .12 if i in (1, 3) else .088)
+    for bar, (phrase, chord_name) in enumerate(zip(bars, chords, strict=True)):
+        root, chord = CHORDS[chord_name]
+        start = bar * width * eighth
+        lifted = 8 <= bar < 14
 
-        phrase = chart.hook[(2 if 4 <= bar < 12 else 0) + bar % 2]
-        for i, (hit, pitch) in enumerate(phrase):
-            if stripped and i % 2:  # leave the back half of each call to the piano
+        def tone(at, pitch, length, voice, gain):
+            velocity = rng.uniform(.90, 1.04)
+            sound = play_note(voice, pitch, length * eighth, velocity)
+            mix(start + at * eighth + rng.uniform(-.006, .007), sound, gain * velocity)
+
+        def strum(at, length, gain):
+            for string, pitch in enumerate(chord):
+                tone(at + .032 * string, pitch, length, "nylon", gain)
+
+        # A written melodic line, including breaths, held cadences and a pickup.
+        for pos, symbol in enumerate(phrase):
+            if symbol in ".-":
                 continue
-            following = phrase[i+1][0] if i+1 < len(phrase) else 16
-            length = min(4.5, following-hit-.18) * step
-            lead = note(pitch, length, chart.voice)
-            put(start+hit, lead, .25 if i == 0 else .215)
-            put(start+hit+3, lead, .043)
-        if full and bar % 2:
-            # A soft, low answering figure in the gap before the next downbeat.
-            for hit, pitch in zip((11, 14), (voicing[2], voicing[1])):
-                put(start+hit, note(pitch+12, step*1.5, "mallet"), .12)
+            end = pos + 1
+            while end < width and phrase[end] == "-":
+                end += 1
+            tone(pos, PITCH[symbol], (end - pos) * .91, chart.lead, .31 if pos % 2 else .34)
 
-    out = np.tanh(out * 1.1)
-    # Leave peak headroom and match average level between sparse and busy arrangements.
-    out *= min(.70 / np.max(np.abs(out)), .15 / np.sqrt(np.mean(out*out)))
+        if chart.groove in ("bossa", "samba"):
+            brisk = chart.groove == "samba"
+            strum(0 if bar % 2 else 1, 1.9, .102)
+            strum(3 if bar % 2 else 4, 1.4, .093)
+            if brisk or lifted:
+                strum(6.5 if bar % 2 else 7, .80, .072)
+            tone(0, root, 2.9, "bass", .43)
+            tone(4, root + (7 if root <= 41 else -5), 2.3, "bass", .33)
+            if brisk and bar % 2:
+                next_root = CHORDS[chords[(bar + 1) % len(chords)]][0]
+                tone(7, next_root - 1, .76, "bass", .24)
+            for pos in (0, 4):
+                mix(start + pos * eighth, kit["foot"], .21 if brisk else .13)
+            for pos in ((2, 5, 7) if brisk and bar % 2 else (2, 6)):
+                mix(start + pos * eighth + .018, kit["stick"], .16 if pos == 6 else .12)
+            for pos in range(8):
+                mix(start + pos * eighth + .012, kit["shaker"][pos % 3],
+                    (.12 if pos % 2 else .064) * rng.uniform(.8, 1.05))
+        elif chart.groove == "waltz":
+            tone(0, root, 3.4, "bass", .43)
+            strum(2, 1.25, .12)
+            strum(4, 1.45, .088)
+            mix(start + 2 * eighth, kit["shaker"][0], .11)
+            mix(start + 4 * eighth, kit["stick"], .13)
+        else:
+            tone(0, root, 4.3, "bass", .33)
+            positions = (0, 3, 5) if chart.groove == "ballad" else (0, 2, 4, 5, 7)
+            strings = (0, 1, 3, 2, 1) if bar % 2 == 0 else (0, 2, 3, 1, 2)
+            for pos, string in zip(positions, strings):
+                tone(pos, chord[string], 2.95, "nylon", .16 if pos == 0 else .13)
+            if lifted and chart.groove == "picking":
+                mix(start + 6 * eighth, kit["shaker"][1], .11)
+
+        # A second player takes the low harmony in the bridge, then leaves the return open.
+        if lifted and bar % 2 == 0:
+            reply = "piano" if chart.lead in ("flute", "vibes") else "vibes"
+            tone(width / 2, chord[1], 2.2, reply, .12)
+            tone(width - 1, chord[-1], 1.8, reply, .091)
+
+    # Early room reflections, circular so the last phrase rings into the first.
+    dry = out.copy()
+    for delay, gain in ((.033, .095), (.057, .063), (.089, .049), (.143, .031), (.213, .018)):
+        out += gain * np.roll(dry, round(delay * RATE))
+    out -= np.mean(out)
+    target = .104 if chart.groove in ("ballad", "picking") else .121
+    out *= min(.78 / np.max(np.abs(out)), target / np.sqrt(np.mean(out * out)))
     return out
